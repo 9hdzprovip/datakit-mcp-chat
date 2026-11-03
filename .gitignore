@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+
+.venv/
+__pycache__/
+*.pyc
+
+application_default_credentials.json
+*service-account*.json
+credentials.json
+
+.vscode/
+.idea/
