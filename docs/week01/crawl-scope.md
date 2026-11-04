@@ -25,7 +25,7 @@ Dry run tháng 9 và tháng 10, với DE hoặc DE/FR/ES, đều cho cùng bytes
 Bảng hiện không có phân vùng theo thời gian hoặc khoảng số; không chia từng nước/tháng chỉ để kỳ vọng giảm bytes.
 
 - SQL: [source_scope.sql](../../sql/source_scope.sql), tham số `regions`, `start_date`, `end_date`.
-- Chi tiết dry run lưu cục bộ ở `artifacts/week01/scope-estimate.json`. Chạy lại: `.\.venv\Scripts\python.exe scripts/estimate_scope.py`.
+- Chạy lại dry run: `.\.venv\Scripts\python.exe scripts/estimate_scope.py`; kết quả hiển thị trên màn hình.
 - Đã kiểm tra khóa và chạy 15 câu SQL trên cùng snapshot: [kết quả kiểm chứng](verification-results.md).
 - Việc tiếp theo: triển khai crawler pilot bằng mẫu nhỏ, đếm và ghi log ngày lỗi trước khi lọc/nạp; đối chiếu local trước khi nạp đầy đủ.
 

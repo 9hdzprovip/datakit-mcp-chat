@@ -1,5 +1,6 @@
 """So sánh mẫu tháng 9/10-2026 và dry run SQL crawl; không chạy query thật."""
 
+import argparse
 import json
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -21,6 +22,9 @@ def parse_date(value):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Dry run scope; print results unless --output is set.")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
     retry = Retry(deadline=30)
     sql = (ROOT / "sql/source_scope.sql").read_text(encoding="utf-8")
     with bigquery.Client(project="bigquery-learning-513215") as client:
@@ -69,9 +73,9 @@ def main():
             "estimates": estimates,
             "limitation": "Preview is not random or representative. Dry run validates SQL and estimates scanned bytes; it does not count exported rows or measure local storage. No query was executed.",
         }
-    output = ROOT / "artifacts/week01/scope-estimate.json"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))
 
 

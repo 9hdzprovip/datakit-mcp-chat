@@ -15,8 +15,6 @@ from google.cloud import bigquery
 from validate_business_queries import load_queries
 
 ROOT = Path(__file__).resolve().parents[1]
-REPORT = ROOT / "artifacts/week01/source-verification.json"
-FULL_REPORT = ROOT / "artifacts/week01/source-verification.full.json.gz"
 COLUMNS = (
     "advertiser_id", "advertiser_disclosed_name", "advertiser_location",
     "advertiser_verification_status", "creative_id", "ad_format_type", "topic",
@@ -56,11 +54,14 @@ def main():
             stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--output", type=Path, help="Lưu JSON và bản nén đầy đủ khi cần")
     parser.add_argument("--max-bytes", type=int, default=80_000_000_000)
     args = parser.parse_args()
     if args.max_bytes <= 0:
         parser.error("--max-bytes must be positive")
-    if args.execute and (REPORT.exists() or FULL_REPORT.exists()):
+    output_path = args.output
+    full_path = output_path.with_suffix(".full.json.gz") if output_path else None
+    if args.execute and output_path and (output_path.exists() or full_path.exists()):
         parser.error("Report already exists; inspect it before explicitly starting another paid run")
     scope = (ROOT / "sql/source_scope.sql").read_text(encoding="utf-8").strip().removesuffix(";")
     prefix = "WITH scoped AS (\n" + scope + "\n)\n"
@@ -82,16 +83,18 @@ def main():
               "limitation": "Kết quả và kiểm tra nhất quán trên cùng snapshot BigQuery; chưa đối chiếu PostgreSQL. Chất lượng ngày chỉ kiểm tra trong phạm vi đã lọc, không đo dòng ngày lỗi bị loại ngoài phạm vi."}
 
     def save():
-        REPORT.parent.mkdir(parents=True, exist_ok=True)
-        report["full_report_file"] = FULL_REPORT.name
-        with gzip.open(FULL_REPORT, "wt", encoding="utf-8") as output:
+        if not output_path:
+            return
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        report["full_report_file"] = full_path.name
+        with gzip.open(full_path, "wt", encoding="utf-8") as output:
             json.dump(report, output, ensure_ascii=False, default=str)
         summary = dict(report)
         summary["questions"] = [dict(item, rows=item["rows"][:20],
                                      row_count=len(item["rows"]),
                                      preview_truncated=len(item["rows"]) > 20)
                                 for item in report["questions"]]
-        REPORT.write_text(json.dumps(summary, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
+        output_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
 
     session = None
     billed = 0
@@ -150,6 +153,8 @@ def main():
             for qid, title, full_sql in questions:
                 body = full_sql[len(prefix):].replace("FROM scoped", "FROM _SESSION.scoped")
                 rows = run(body, qid)
+                print(json.dumps({"question": qid, "row_count": len(rows), "preview": rows[:20]},
+                                 ensure_ascii=True, default=str), flush=True)
                 report["questions"].append({"question": qid, "title": title,
                                              "status": "executed", "rows": rows})
                 save()

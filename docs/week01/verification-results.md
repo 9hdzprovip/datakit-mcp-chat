@@ -30,9 +30,9 @@ NULL ở hai cận được giữ nguyên, không thay bằng 0.
 
 ## Bằng chứng
 
-- Kết quả chi tiết lưu cục bộ trong `artifacts/week01/`, không commit: `source-verification.json` (xem nhanh) và `source-verification.full.json.gz` (đầy đủ).
-- Bản nén giữ toàn bộ kết quả, gồm 109.424 nhóm đơn vị tài trợ ở Q09; tài liệu này là bản tóm tắt để review trong PR.
+- Giữ bản tóm tắt này để review; các file JSON và bản nén chi tiết đã được dọn theo yêu cầu.
+- Q09 đã trả 109.424 nhóm đơn vị tài trợ; không đưa toàn bộ danh sách vào tài liệu.
 - [SQL kiểm tra chất lượng](../../sql/source_quality.sql) và [script kiểm chứng](../../scripts/verify_source.py).
 
-Script mặc định chỉ dry run; `--execute` mới chạy thật. Báo cáo cũ được bảo vệ khỏi ghi đè.
+Script mặc định chỉ dry run; `--execute` mới chạy thật. Chỉ xuất JSON/bản nén khi thêm `--output ten-file.json`, không ghi đè kết quả đã có.
 Các kiểm tra trên xác nhận số liệu nhất quán trong BigQuery; khi có dữ liệu local cần đối chiếu lại.

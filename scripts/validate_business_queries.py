@@ -1,5 +1,6 @@
 """Dry run 15 câu hỏi theo cùng phạm vi; không thực thi truy vấn lấy kết quả."""
 
+import argparse
 import json
 import re
 from datetime import date, datetime, timezone
@@ -25,6 +26,9 @@ def load_queries():
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Dry run 15 queries; save JSON only with --output.")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
     queries = load_queries()
     results = []
     with bigquery.Client(project="bigquery-learning-513215") as client:
@@ -50,9 +54,9 @@ def main():
         "questions": results,
         "limitation": "Chỉ kiểm tra cú pháp/schema và bytes ước tính bằng dry run. Chưa có kết quả số liệu, chưa đối chiếu PostgreSQL.",
     }
-    output = ROOT / "artifacts/week01/business-query-validation.json"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

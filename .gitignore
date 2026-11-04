@@ -6,9 +6,6 @@
 __pycache__/
 *.pyc
 
-# Kết quả sinh tự động, chỉ lưu trên máy
-/artifacts/
-
 application_default_credentials.json
 *service-account*.json
 credentials.json

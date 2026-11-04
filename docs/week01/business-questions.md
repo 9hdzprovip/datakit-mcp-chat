@@ -220,5 +220,5 @@ ORDER BY lower_bound_group;
 
 Chạy `.\.venv\Scripts\python.exe scripts/validate_business_queries.py` để dry run cả 15 câu.
 Tóm tắt: [kết quả kiểm chứng](verification-results.md).
-JSON dry run, kết quả thật và bản nén đầy đủ lưu cục bộ trong `artifacts/week01/`, không commit.
+Script mặc định hiển thị kết quả; thêm `--output ten-file.json` khi cần xuất file.
 Việc tuần 2: đối chiếu cùng phạm vi/mẫu dữ liệu local sau khi có crawler.

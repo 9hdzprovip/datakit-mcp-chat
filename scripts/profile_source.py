@@ -10,7 +10,6 @@ from pathlib import Path
 
 
 TABLE_ID = "bigquery-public-data.google_ads_transparency_center.creative_stats"
-ROOT = Path(__file__).resolve().parents[1]
 DATE_FIELDS = (
     "first_shown", "last_shown", "times_shown_start_date",
     "times_shown_end_date", "times_shown_availability_date",
@@ -107,7 +106,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", default="bigquery-learning-513215")
     parser.add_argument("--sample-size", type=int, default=100)
-    parser.add_argument("--output", type=Path, default=ROOT / "artifacts/week01/source-sample.json")
+    parser.add_argument("--output", type=Path, help="Lưu JSON khi cần; mặc định chỉ hiển thị")
     args = parser.parse_args()
     if not 1 <= args.sample_size <= 1000:
         parser.error("--sample-size phải nằm trong khoảng 1–1000")
@@ -139,10 +138,12 @@ def main():
             "method": "tabledata.list; no query job; unfiltered preview, not random sampling",
             "limitation": "Kết quả chỉ thuộc mẫu; chưa xác nhận khóa trên toàn nguồn hoặc phạm vi DE/FR/ES.",
         })
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, ensure_ascii=True, indent=2))
-    print(f"Saved: {args.output}")
+    if args.output:
+        print(f"Saved: {args.output}")
 
 
 if __name__ == "__main__":

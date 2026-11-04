@@ -37,7 +37,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe scripts/profile_source.py --sample-size 100
 ```
 
-Script đọc mẫu bằng API xem trước, không tạo query job; lưu thống kê vào
-`artifacts/week01/source-sample.json`. Thư mục `artifacts/` chỉ lưu trên máy và không commit.
+Script đọc mẫu bằng API xem trước, không tạo query job; mặc định chỉ hiển thị kết quả.
+Khi cần lưu JSON, thêm `--output ten-file.json`; các script kiểm tra khác cũng hỗ trợ tùy chọn này.
 Mẫu không lọc vùng/thời gian và không ngẫu nhiên,
 nên chưa xác nhận được khóa trên toàn bộ nguồn. Xem thêm [ví dụ BigQuery](https://docs.cloud.google.com/bigquery/docs/samples/bigquery-browse-table).
