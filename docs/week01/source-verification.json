@@ -1,0 +1,880 @@
+{
+  "status": "completed",
+  "started_at_utc": "2026-11-04T02:57:07.050975+00:00",
+  "regions": [
+    "DE",
+    "FR",
+    "ES"
+  ],
+  "region_parameter": "DE",
+  "start_date": "2026-10-01",
+  "end_date": "2026-10-31",
+  "scope_sha256": "11e98b00cc779d7e5c690b55c76fe014a8ae96f7bdb7c2af2f6016a00327df40",
+  "source_columns": [
+    "advertiser_id",
+    "advertiser_disclosed_name",
+    "advertiser_location",
+    "advertiser_verification_status",
+    "creative_id",
+    "ad_format_type",
+    "topic",
+    "is_funded_by_google_ad_grants",
+    "ad_funded_by",
+    "region_code",
+    "first_shown",
+    "last_shown",
+    "times_shown_lower_bound",
+    "times_shown_upper_bound"
+  ],
+  "budget_bytes": 80000000000,
+  "jobs": [
+    {
+      "step": "session",
+      "job_id": "week01_verify_fca55d90f6d74de5a23db4a1de643edc",
+      "status": "completed",
+      "processed_bytes": 0,
+      "billed_bytes": 0
+    },
+    {
+      "step": "source_snapshot",
+      "job_id": "week01_verify_1c5bf5abf03c44c492c08053fa6bd945",
+      "status": "completed",
+      "processed_bytes": 41125039324,
+      "billed_bytes": 41125150720
+    },
+    {
+      "step": "quality",
+      "job_id": "week01_verify_f51eacab16004697b45d99833de30882",
+      "status": "completed",
+      "processed_bytes": 5756390073,
+      "billed_bytes": 5756682240
+    },
+    {
+      "step": "Q01",
+      "job_id": "week01_verify_5cdebb3eb90c4347a82a3519e167c75e",
+      "status": "completed",
+      "processed_bytes": 1044238968,
+      "billed_bytes": 1044381696
+    },
+    {
+      "step": "Q02",
+      "job_id": "week01_verify_f39f70213d0a4ad0be29d30ff33d7d18",
+      "status": "completed",
+      "processed_bytes": 3058389867,
+      "billed_bytes": 3058696192
+    },
+    {
+      "step": "Q03",
+      "job_id": "week01_verify_c34c139af62b49b4b0f2a1306455f2d4",
+      "status": "completed",
+      "processed_bytes": 1218275830,
+      "billed_bytes": 1218445312
+    },
+    {
+      "step": "Q04",
+      "job_id": "week01_verify_efbb3948c54546ac820d22dc0d85501a",
+      "status": "completed",
+      "processed_bytes": 1481103392,
+      "billed_bytes": 1481637888
+    },
+    {
+      "step": "Q05",
+      "job_id": "week01_verify_99215ab2bae64e2bb1edcabd52e935f8",
+      "status": "completed",
+      "processed_bytes": 1044238968,
+      "billed_bytes": 1044381696
+    },
+    {
+      "step": "Q06",
+      "job_id": "week01_verify_2119f3ef38d64d78be3bfe9b69dc0abe",
+      "status": "completed",
+      "processed_bytes": 1313737668,
+      "billed_bytes": 1313865728
+    },
+    {
+      "step": "Q07",
+      "job_id": "week01_verify_bff99dd494484eeab1e0d2b07d0010dd",
+      "status": "completed",
+      "processed_bytes": 1865662463,
+      "billed_bytes": 1866465280
+    },
+    {
+      "step": "Q08",
+      "job_id": "week01_verify_e05112ae45fc4e3ebb9ad1f96e99b3ab",
+      "status": "completed",
+      "processed_bytes": 1087748925,
+      "billed_bytes": 1088421888
+    },
+    {
+      "step": "Q09",
+      "job_id": "week01_verify_5456c5e0e1b646b5b64bce7080c20567",
+      "status": "completed",
+      "processed_bytes": 1284161916,
+      "billed_bytes": 1284505600
+    },
+    {
+      "step": "Q10",
+      "job_id": "week01_verify_d7679827810a47f392288cbd6d370cd7",
+      "status": "completed",
+      "processed_bytes": 1218278796,
+      "billed_bytes": 1218445312
+    },
+    {
+      "step": "Q11",
+      "job_id": "week01_verify_1782903fc5524eb38f391df874cfd3ab",
+      "status": "completed",
+      "processed_bytes": 3232429695,
+      "billed_bytes": 3232759808
+    },
+    {
+      "step": "Q12",
+      "job_id": "week01_verify_fe17c574c6854b8dae48a1d9e7b01f9e",
+      "status": "completed",
+      "processed_bytes": 1740398280,
+      "billed_bytes": 1740636160
+    },
+    {
+      "step": "Q13",
+      "job_id": "week01_verify_1bb3ef4656264b2aa67abcd6368163c4",
+      "status": "completed",
+      "processed_bytes": 1740398280,
+      "billed_bytes": 1740636160
+    },
+    {
+      "step": "Q14",
+      "job_id": "week01_verify_beab19841e06481d8dd69324fddfd0ac",
+      "status": "completed",
+      "processed_bytes": 773361252,
+      "billed_bytes": 773849088
+    },
+    {
+      "step": "Q15",
+      "job_id": "week01_verify_9c87df4ee5e849e38934111b4ebcfe10",
+      "status": "completed",
+      "processed_bytes": 1517939508,
+      "billed_bytes": 1518338048
+    },
+    {
+      "step": "cleanup",
+      "job_id": "week01_verify_66f6332b372f42828d9f6a17ce9a83a9",
+      "status": "completed",
+      "processed_bytes": 0,
+      "billed_bytes": 0
+    }
+  ],
+  "questions": [
+    {
+      "question": "Q01",
+      "title": "Có bao nhiêu nhà quảng cáo trong phạm vi?",
+      "status": "executed",
+      "rows": [
+        {
+          "total_advertisers": 1151187
+        }
+      ],
+      "row_count": 1,
+      "preview_truncated": false
+    },
+    {
+      "question": "Q02",
+      "title": "Top 10 nhà quảng cáo có nhiều creative nhất trong phạm vi?",
+      "status": "executed",
+      "rows": [
+        {
+          "advertiser_id": "AR02934798844673654785",
+          "advertiser_name": "Booking.com",
+          "total_creatives": 5533568
+        },
+        {
+          "advertiser_id": "AR09188314108603138049",
+          "advertiser_name": "Amazon Europe Core S.à r.l.",
+          "total_creatives": 3970743
+        },
+        {
+          "advertiser_id": "AR03683844439630938113",
+          "advertiser_name": "Idealo Internet GmbH",
+          "total_creatives": 2135432
+        },
+        {
+          "advertiser_id": "AR03640586078781440001",
+          "advertiser_name": "GetYourGuide Deutschland GmbH",
+          "total_creatives": 481571
+        },
+        {
+          "advertiser_id": "AR13129532367502835713",
+          "advertiser_name": "CHECK24 GmbH",
+          "total_creatives": 392149
+        },
+        {
+          "advertiser_id": "AR05371537613662453761",
+          "advertiser_name": "Bookiply Spain, S.L.",
+          "total_creatives": 390037
+        },
+        {
+          "advertiser_id": "AR11646208580821975041",
+          "advertiser_name": "Panther Holding GmbH",
+          "total_creatives": 347304
+        },
+        {
+          "advertiser_id": "AR16131593973444640769",
+          "advertiser_name": "VGL Publishing AG",
+          "total_creatives": 252637
+        },
+        {
+          "advertiser_id": "AR16138687197833330689",
+          "advertiser_name": "Kayak Europe GmbH",
+          "total_creatives": 213919
+        },
+        {
+          "advertiser_id": "AR15908226811872411649",
+          "advertiser_name": "Airbnb, Inc.",
+          "total_creatives": 192615
+        }
+      ],
+      "row_count": 10,
+      "preview_truncated": false
+    },
+    {
+      "question": "Q03",
+      "title": "Phân bố nhà quảng cáo theo vị trí đăng ký trong phạm vi?",
+      "status": "executed",
+      "rows": [
+        {
+          "location": "DE",
+          "total_advertisers": 163748
+        },
+        {
+          "location": "US",
+          "total_advertisers": 142482
+        },
+        {
+          "location": "FR",
+          "total_advertisers": 131095
+        },
+        {
+          "location": "ES",
+          "total_advertisers": 82288
+        },
+        {
+          "location": "GB",
+          "total_advertisers": 65349
+        },
+        {
+          "location": "NL",
+          "total_advertisers": 46911
+        },
+        {
+          "location": "PL",
+          "total_advertisers": 39797
+        },
+        {
+          "location": "IT",
+          "total_advertisers": 36862
+        },
+        {
+          "location": "CH",
+          "total_advertisers": 24818
+        },
+        {
+          "location": "CA",
+          "total_advertisers": 22265
+        },
+        {
+          "location": "TR",
+          "total_advertisers": 19493
+        },
+        {
+          "location": "CZ",
+          "total_advertisers": 19290
+        },
+        {
+          "location": "AT",
+          "total_advertisers": 18288
+        },
+        {
+          "location": "CN",
+          "total_advertisers": 18120
+        },
+        {
+          "location": "BE",
+          "total_advertisers": 15961
+        },
+        {
+          "location": "BR",
+          "total_advertisers": 14871
+        },
+        {
+          "location": "AU",
+          "total_advertisers": 14533
+        },
+        {
+          "location": "UA",
+          "total_advertisers": 14151
+        },
+        {
+          "location": "SE",
+          "total_advertisers": 12703
+        },
+        {
+          "location": "DK",
+          "total_advertisers": 12612
+        }
+      ],
+      "row_count": 221,
+      "preview_truncated": true
+    },
+    {
+      "question": "Q04",
+      "title": "Có bao nhiêu nhà quảng cáo theo từng trạng thái xác minh?",
+      "status": "executed",
+      "rows": [
+        {
+          "verification_status": "VERIFIED",
+          "total_advertisers": 1079879
+        },
+        {
+          "verification_status": "UNVERIFIED",
+          "total_advertisers": 71308
+        }
+      ],
+      "row_count": 2,
+      "preview_truncated": false
+    },
+    {
+      "question": "Q05",
+      "title": "Có bao nhiêu creative khác nhau trong phạm vi?",
+      "status": "executed",
+      "rows": [
+        {
+          "total_creatives": 35698569
+        }
+      ],
+      "row_count": 1,
+      "preview_truncated": false
+    },
+    {
+      "question": "Q06",
+      "title": "Phân bố creative theo định dạng trong phạm vi?",
+      "status": "executed",
+      "rows": [
+        {
+          "ad_format": "TEXT",
+          "total_creatives": 29423973
+        },
+        {
+          "ad_format": "IMAGE",
+          "total_creatives": 4169268
+        },
+        {
+          "ad_format": "VIDEO",
+          "total_creatives": 2105328
+        }
+      ],
+      "row_count": 3,
+      "preview_truncated": false
+    },
+    {
+      "question": "Q07",
+      "title": "Top 10 chủ đề có nhiều creative nhất trong phạm vi?",
+      "status": "executed",
+      "rows": [
+        {
+          "topic": "Travel & Tourism",
+          "total_creatives": 11612798
+        },
+        {
+          "topic": "Business & Industrial",
+          "total_creatives": 4073633
+        },
+        {
+          "topic": "Home & Garden",
+          "total_creatives": 2462158
+        },
+        {
+          "topic": "Apparel",
+          "total_creatives": 2284713
+        },
+        {
+          "topic": "Hobbies, Games & Leisure",
+          "total_creatives": 1975055
+        },
+        {
+          "topic": "Autos & Vehicles",
+          "total_creatives": 1426983
+        },
+        {
+          "topic": "Computers & Consumer Electronics",
+          "total_creatives": 1407739
+        },
+        {
+          "topic": "Family & Community",
+          "total_creatives": 1184755
+        },
+        {
+          "topic": "Health",
+          "total_creatives": 1117325
+        },
+        {
+          "topic": "Beauty & Personal Care",
+          "total_creatives": 915541
+        }
+      ],
+      "row_count": 10,
+      "preview_truncated": false
+    },
+    {
+      "question": "Q08",
+      "title": "Bao nhiêu creative được đánh dấu tài trợ Google Ad Grants?",
+      "status": "executed",
+      "rows": [
+        {
+          "funded_creatives": 134095,
+          "total_creatives": 35698569
+        }
+      ],
+      "row_count": 1,
+      "preview_truncated": false
+    },
+    {
+      "question": "Q09",
+      "title": "Phân bố creative theo đơn vị tài trợ trong phạm vi?",
+      "status": "executed",
+      "rows": [
+        {
+          "funded_by": "",
+          "total_creatives": 28446526
+        },
+        {
+          "funded_by": "Booking.com B.V.",
+          "total_creatives": 5516077
+        },
+        {
+          "funded_by": "TripAdvisor Ltd",
+          "total_creatives": 135978
+        },
+        {
+          "funded_by": "Google Ad Grants",
+          "total_creatives": 134134
+        },
+        {
+          "funded_by": "Homeaway.com, Inc.",
+          "total_creatives": 60229
+        },
+        {
+          "funded_by": "VGL Publishing AG",
+          "total_creatives": 58362
+        },
+        {
+          "funded_by": "Hotels21.com Company",
+          "total_creatives": 54806
+        },
+        {
+          "funded_by": "TripAdvisor LLC",
+          "total_creatives": 37005
+        },
+        {
+          "funded_by": "MightyHive, INC.",
+          "total_creatives": 25970
+        },
+        {
+          "funded_by": "BlueVision Interactive Limited",
+          "total_creatives": 22907
+        },
+        {
+          "funded_by": "Sinointeractive Digital Marketing Co., Ltd.",
+          "total_creatives": 20761
+        },
+        {
+          "funded_by": "BOOKING.COM TRANSPORT LIMITED",
+          "total_creatives": 19714
+        },
+        {
+          "funded_by": "GLOBAL INTEGRATED MARKETING COMMUNICATION GROUP HOLDINGS LIMITED",
+          "total_creatives": 14573
+        },
+        {
+          "funded_by": "DQ&A Technology NL BV",
+          "total_creatives": 11580
+        },
+        {
+          "funded_by": "WHATECH MOBILE CO., LIMITED",
+          "total_creatives": 11459
+        },
+        {
+          "funded_by": "PUBLICIS WEBFORMANCE SAS",
+          "total_creatives": 11247
+        },
+        {
+          "funded_by": "Mes Bagages",
+          "total_creatives": 10910
+        },
+        {
+          "funded_by": "BOOKING COM BRASIL SERVICOS DE RESERVA DE HOTEIS LTDA",
+          "total_creatives": 10731
+        },
+        {
+          "funded_by": "HAVAS Business Science",
+          "total_creatives": 9823
+        },
+        {
+          "funded_by": "Trakken GmbH",
+          "total_creatives": 9607
+        }
+      ],
+      "row_count": 109424,
+      "preview_truncated": true
+    },
+    {
+      "question": "Q10",
+      "title": "DE, FR hay ES có nhiều creative nhất trong phạm vi?",
+      "status": "executed",
+      "rows": [
+        {
+          "region_code": "DE",
+          "total_creatives": 20215697
+        },
+        {
+          "region_code": "FR",
+          "total_creatives": 12719259
+        },
+        {
+          "region_code": "ES",
+          "total_creatives": 10575001
+        }
+      ],
+      "row_count": 3,
+      "preview_truncated": false
+    },
+    {
+      "question": "Q11",
+      "title": "Top 10 nhà quảng cáo có nhiều creative nhất tại vùng được chọn?",
+      "status": "executed",
+      "rows": [
+        {
+          "advertiser_id": "AR02934798844673654785",
+          "advertiser_name": "Booking.com",
+          "total_creatives": 2626315
+        },
+        {
+          "advertiser_id": "AR03683844439630938113",
+          "advertiser_name": "Idealo Internet GmbH",
+          "total_creatives": 1980440
+        },
+        {
+          "advertiser_id": "AR09188314108603138049",
+          "advertiser_name": "Amazon Europe Core S.à r.l.",
+          "total_creatives": 1215786
+        },
+        {
+          "advertiser_id": "AR13129532367502835713",
+          "advertiser_name": "CHECK24 GmbH",
+          "total_creatives": 373315
+        },
+        {
+          "advertiser_id": "AR11646208580821975041",
+          "advertiser_name": "Panther Holding GmbH",
+          "total_creatives": 305216
+        },
+        {
+          "advertiser_id": "AR05371537613662453761",
+          "advertiser_name": "Bookiply Spain, S.L.",
+          "total_creatives": 253385
+        },
+        {
+          "advertiser_id": "AR03640586078781440001",
+          "advertiser_name": "GetYourGuide Deutschland GmbH",
+          "total_creatives": 237863
+        },
+        {
+          "advertiser_id": "AR16131593973444640769",
+          "advertiser_name": "VGL Publishing AG",
+          "total_creatives": 216076
+        },
+        {
+          "advertiser_id": "AR18299857188618764289",
+          "advertiser_name": "Wassersleben Beteiligungs UG (haftungsbeschränkt)",
+          "total_creatives": 141649
+        },
+        {
+          "advertiser_id": "AR12910272019299303425",
+          "advertiser_name": "Expedia Inc",
+          "total_creatives": 126762
+        }
+      ],
+      "row_count": 10,
+      "preview_truncated": false
+    },
+    {
+      "question": "Q12",
+      "title": "Mỗi ngày tháng 10 có bao nhiêu creative được ghi nhận lần đầu tại vùng chọn?",
+      "status": "executed",
+      "rows": [
+        {
+          "day": "2026-10-01",
+          "total_creatives": 66426
+        },
+        {
+          "day": "2026-10-02",
+          "total_creatives": 50661
+        },
+        {
+          "day": "2026-10-03",
+          "total_creatives": 27606
+        },
+        {
+          "day": "2026-10-04",
+          "total_creatives": 25869
+        },
+        {
+          "day": "2026-10-05",
+          "total_creatives": 45182
+        },
+        {
+          "day": "2026-10-06",
+          "total_creatives": 44845
+        },
+        {
+          "day": "2026-10-07",
+          "total_creatives": 45156
+        },
+        {
+          "day": "2026-10-08",
+          "total_creatives": 48989
+        },
+        {
+          "day": "2026-10-09",
+          "total_creatives": 48916
+        },
+        {
+          "day": "2026-10-10",
+          "total_creatives": 29793
+        },
+        {
+          "day": "2026-10-11",
+          "total_creatives": 26783
+        },
+        {
+          "day": "2026-10-12",
+          "total_creatives": 46982
+        },
+        {
+          "day": "2026-10-13",
+          "total_creatives": 56944
+        },
+        {
+          "day": "2026-10-14",
+          "total_creatives": 63427
+        },
+        {
+          "day": "2026-10-15",
+          "total_creatives": 62470
+        },
+        {
+          "day": "2026-10-16",
+          "total_creatives": 46234
+        },
+        {
+          "day": "2026-10-17",
+          "total_creatives": 29791
+        },
+        {
+          "day": "2026-10-18",
+          "total_creatives": 24248
+        },
+        {
+          "day": "2026-10-19",
+          "total_creatives": 49071
+        },
+        {
+          "day": "2026-10-20",
+          "total_creatives": 45730
+        }
+      ],
+      "row_count": 31,
+      "preview_truncated": true
+    },
+    {
+      "question": "Q13",
+      "title": "Mỗi ngày tháng 10 có bao nhiêu creative mang ngày ghi nhận cuối tại vùng chọn?",
+      "status": "executed",
+      "rows": [
+        {
+          "day": "2026-10-01",
+          "total_creatives": 134716
+        },
+        {
+          "day": "2026-10-02",
+          "total_creatives": 114452
+        },
+        {
+          "day": "2026-10-03",
+          "total_creatives": 108100
+        },
+        {
+          "day": "2026-10-04",
+          "total_creatives": 146875
+        },
+        {
+          "day": "2026-10-05",
+          "total_creatives": 167375
+        },
+        {
+          "day": "2026-10-06",
+          "total_creatives": 152422
+        },
+        {
+          "day": "2026-10-07",
+          "total_creatives": 151498
+        },
+        {
+          "day": "2026-10-08",
+          "total_creatives": 158817
+        },
+        {
+          "day": "2026-10-09",
+          "total_creatives": 142656
+        },
+        {
+          "day": "2026-10-10",
+          "total_creatives": 123215
+        },
+        {
+          "day": "2026-10-11",
+          "total_creatives": 184201
+        },
+        {
+          "day": "2026-10-12",
+          "total_creatives": 194541
+        },
+        {
+          "day": "2026-10-13",
+          "total_creatives": 198681
+        },
+        {
+          "day": "2026-10-14",
+          "total_creatives": 189083
+        },
+        {
+          "day": "2026-10-15",
+          "total_creatives": 197015
+        },
+        {
+          "day": "2026-10-16",
+          "total_creatives": 190864
+        },
+        {
+          "day": "2026-10-17",
+          "total_creatives": 192816
+        },
+        {
+          "day": "2026-10-18",
+          "total_creatives": 249458
+        },
+        {
+          "day": "2026-10-19",
+          "total_creatives": 264042
+        },
+        {
+          "day": "2026-10-20",
+          "total_creatives": 267424
+        }
+      ],
+      "row_count": 31,
+      "preview_truncated": true
+    },
+    {
+      "question": "Q14",
+      "title": "Tỷ lệ bản ghi vùng đủ hai cận lượt hiển thị là bao nhiêu?",
+      "status": "executed",
+      "rows": [
+        {
+          "region_code": "DE",
+          "total_region_records": 20215697,
+          "records_with_bounds": 17522223,
+          "availability_percent": 86.68
+        },
+        {
+          "region_code": "ES",
+          "total_region_records": 10575001,
+          "records_with_bounds": 9125228,
+          "availability_percent": 86.29
+        },
+        {
+          "region_code": "FR",
+          "total_region_records": 12719259,
+          "records_with_bounds": 10810138,
+          "availability_percent": 84.99
+        }
+      ],
+      "row_count": 3,
+      "preview_truncated": false
+    },
+    {
+      "question": "Q15",
+      "title": "Phân bố creative theo nhóm cận dưới lượt hiển thị tại vùng chọn?",
+      "status": "executed",
+      "rows": [
+        {
+          "lower_bound_group": "0-999",
+          "total_creatives": 11535005
+        },
+        {
+          "lower_bound_group": "1000-9999",
+          "total_creatives": 3767931
+        },
+        {
+          "lower_bound_group": "10000-99999",
+          "total_creatives": 1592369
+        },
+        {
+          "lower_bound_group": "100000+",
+          "total_creatives": 626918
+        },
+        {
+          "lower_bound_group": "UNKNOWN",
+          "total_creatives": 2693474
+        }
+      ],
+      "row_count": 5,
+      "preview_truncated": false
+    }
+  ],
+  "temporary_table_deleted": true,
+  "limitation": "Kết quả và kiểm tra nhất quán trên cùng snapshot BigQuery; chưa đối chiếu PostgreSQL. Chất lượng ngày chỉ kiểm tra trong phạm vi đã lọc, không đo dòng ngày lỗi bị loại ngoài phạm vi.",
+  "source_estimated_bytes": 41125039324,
+  "total_billed_bytes": 70507298816,
+  "quality": {
+    "region_records": 43509957,
+    "missing_creative_id": 0,
+    "missing_advertiser_id": 0,
+    "missing_region_code": 0,
+    "first_after_last": 0,
+    "missing_lower_bound": 6052368,
+    "missing_upper_bound": 6052368,
+    "lower_above_upper": 0,
+    "negative_bounds": 0,
+    "duplicate_creative_region_keys": 0,
+    "extra_region_records": 0,
+    "creatives_by_grouping": 35698569,
+    "creatives_with_multiple_advertisers": 0,
+    "creatives_with_multiple_formats": 0,
+    "advertisers_by_grouping": 1151187,
+    "advertisers_with_multiple_profiles": 0
+  },
+  "consistency_checks": {
+    "creative_total_matches_grouping": true,
+    "advertiser_total_matches_grouping": true,
+    "grant_count_within_total": true,
+    "grant_denominator_matches_total": true,
+    "region_union_bounds": true,
+    "region_record_total_matches_quality": true,
+    "first_shown_daily_total_within_DE": true,
+    "last_shown_daily_total_within_DE": true,
+    "region_counts_match_unique_keys": true,
+    "DE_bound_groups_cover_DE": true,
+    "format_counts_match_total": true
+  },
+  "local_keys_supported_in_scope": true,
+  "finished_at_utc": "2026-11-04T02:58:40.091789+00:00",
+  "full_report_file": "source-verification.full.json.gz"
+}

@@ -13,7 +13,7 @@
 | Tạm hoãn | `removed_creative_stats`, thống kê surface, chi tiết đối tượng |
 | Bytes quét dự kiến | 73.352.840.341 bytes, khoảng 73,35 GB (68,31 GiB) theo dry run SQL lấy 19 cột |
 | Giới hạn dự kiến | `maximum_bytes_billed = 80000000000`; dry run lại trước mỗi lần chạy thật, vượt giới hạn thì dừng |
-| Số dòng / dung lượng local | Chưa đo; bytes quét không phải dung lượng tải về |
+| Số dòng vùng trong phạm vi | 43.509.957, tương ứng 35.698.569 creative và 1.151.187 advertiser; chưa đo dung lượng local |
 
 ## Căn cứ chọn tháng 10
 
@@ -26,8 +26,10 @@ Bảng hiện không có phân vùng theo thời gian hoặc khoảng số; khô
 
 - SQL: [source_scope.sql](../../sql/source_scope.sql), tham số `regions`, `start_date`, `end_date`.
 - Bằng chứng: [scope-estimate.json](scope-estimate.json). Chạy lại: `.\.venv\Scripts\python.exe scripts/estimate_scope.py`.
-- Việc tiếp theo: kiểm tra khóa trên phạm vi này, triển khai crawler, đếm và ghi log ngày lỗi trước khi lọc/nạp.
+- Đã kiểm tra khóa và chạy 15 câu SQL trên cùng snapshot: [kết quả kiểm chứng](verification-results.md).
+- Việc tiếp theo: triển khai crawler pilot bằng mẫu nhỏ, đếm và ghi log ngày lỗi trước khi lọc/nạp; đối chiếu local trước khi nạp đầy đủ.
 
 Kết quả local chỉ đại diện cho phần đã crawl. Khoảng ngày giao tháng không chứng minh quảng cáo chạy mỗi ngày;
 hai cận lượt hiển thị vẫn thuộc kỳ thống kê của nguồn, không tự trở thành số liệu riêng tháng 10.
-Dry run đã kiểm tra SQL và ước lượng bytes; chưa chạy truy vấn lấy dữ liệu hoặc nạp PostgreSQL.
+Đã chạy kiểm chứng bằng 14 cột cần cho câu hỏi/kiểm tra khóa, tổng bytes billed 70,51 GB gồm đọc nguồn và các phép kiểm tra;
+chưa nạp PostgreSQL. Bytes này khác dry run 19 cột của crawler vì khác bộ cột và số phép truy vấn.

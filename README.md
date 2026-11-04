@@ -11,7 +11,7 @@ MCP truy vấn database local; crawler phụ trách lấy dữ liệu từ BigQu
 
 ## Tiến độ
 
-- Tuần 1: khảo sát dữ liệu, thiết kế database và kiểm chứng SQL.
+- Tuần 1: đã hoàn thành phần kỹ thuật; [15 SQL và khóa đã kiểm chứng trên nguồn](docs/week01/verification-results.md).
 - Tuần 2: viết crawler v1 và MCP server đầu tiên.
 - Tuần 3–8: phát triển tool, tích hợp chat, kiểm thử và bàn giao.
 

@@ -43,8 +43,8 @@ CREATE TABLE creatives (
     is_funded_by_google_ad_grants BOOLEAN,
     ad_funded_by TEXT,
 
-    -- Kept for compatibility with the current local DB.
-    -- BigQuery first_shown/last_shown are regional fields.
+    -- Legacy columns: kept for compatibility; the crawler leaves them NULL.
+    -- Source dates are stored in creative_regions.
     first_shown DATE,
     last_shown DATE,
 

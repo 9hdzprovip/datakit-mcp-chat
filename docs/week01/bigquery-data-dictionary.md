@@ -1,6 +1,7 @@
 # Từ điển dữ liệu BigQuery
 
-Đã khảo sát schema; còn kiểm tra dữ liệu mẫu, NULL và tính duy nhất của khóa.
+Đã khảo sát schema, mẫu và kiểm chứng khóa/NULL trong phạm vi DE/FR/ES giao tháng 10/2026.
+Xem [kết quả đầy đủ](verification-results.md); không suy rộng sang toàn bộ bảng ngoài phạm vi.
 
 - Nguồn: `bigquery-public-data.google_ads_transparency_center`, vị trí US.
 - Project chạy truy vấn: `bigquery-learning-513215`; xác thực bằng ADC.
@@ -64,7 +65,7 @@ V1 tạm hoãn bảng này; dùng URL làm khóa cần kiểm tra tính duy nh�
 - Sau `UNNEST`, dùng `COUNT(DISTINCT creative_id)` khi đếm creative.
 - Kiểm tra ID thiếu/trùng, creative có nhiều advertiser, region lặp hoặc nhiều kỳ thống kê.
 - Kiểm tra ngày lỗi, cận thiếu hoặc cận dưới lớn hơn cận trên.
-- Khóa `(creative_id, region_code)` chỉ được chốt sau khi kiểm tra độ chi tiết của nguồn.
+- Khóa `(creative_id, region_code)` đã phù hợp trong snapshot kiểm chứng 43.509.957 dòng vùng; tiếp tục kiểm tra lại sau mỗi crawl.
 
 ## 5. Kết quả mẫu ngày 04/11/2026
 

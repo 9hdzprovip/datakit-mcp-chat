@@ -1,7 +1,8 @@
 # 15 câu hỏi nghiệp vụ và SQL BigQuery
 
 Phạm vi: DE/FR/ES, khoảng ngày đầu–cuối hiển thị giao với 01–31/10/2026.
-Trạng thái ngày 04/11/2026: 15/15 câu qua dry run, chưa kiểm chứng số liệu thực.
+Trạng thái ngày 04/11/2026: 15/15 câu qua dry run và đã chạy lấy số liệu thật trên cùng snapshot.
+11/11 phép kiểm tra nhất quán đạt; xem [kết quả kiểm chứng](verification-results.md). Chưa đối chiếu local.
 
 ## Cách chạy
 
@@ -218,5 +219,7 @@ ORDER BY lower_bound_group;
 ## Kiểm tra
 
 Chạy `.\.venv\Scripts\python.exe scripts/validate_business_queries.py` để dry run cả 15 câu.
-Kết quả: [business-query-validation.json](business-query-validation.json).
-Việc còn lại: chạy lấy số liệu có kiểm soát và đối chiếu cùng phạm vi dữ liệu local.
+Dry run: [business-query-validation.json](business-query-validation.json).
+Kết quả thật: [source-verification.json](source-verification.json), xem nhanh tối đa 20 dòng/câu;
+[bản nén đầy đủ](source-verification.full.json.gz) giữ toàn bộ kết quả.
+Việc tuần 2: đối chiếu cùng phạm vi/mẫu dữ liệu local sau khi có crawler.
