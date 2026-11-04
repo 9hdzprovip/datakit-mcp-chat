@@ -1,0 +1,26 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: dac-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ads_local
+      POSTGRES_USER: ads_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    ports:
+      - "127.0.0.1:5433:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ads_user -d ads_local"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres_data:
