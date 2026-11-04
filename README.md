@@ -1,17 +1,43 @@
-# DAC Internship Project - Advertising Analytics MCP
+# DAC — Phân tích dữ liệu quảng cáo bằng LLM và MCP
 
-## Overview
-Build an AI chat application that analyzes advertising data
-using LLM, MCP Server, and PostgreSQL.
+Ứng dụng chat giúp người dùng hỏi số liệu quảng cáo bằng ngôn ngữ tự nhiên.
 
-## Architecture
-Google BigQuery -> Python Crawler -> PostgreSQL
-Chat Application -> MCP Server -> PostgreSQL
+```text
+BigQuery → Python crawler → PostgreSQL local
+Ứng dụng chat → MCP server → PostgreSQL local
+```
 
-## Internship Roadmap
-- Week 1: LLM, Tool Calling, MCP, BigQuery Exploration
-- Week 2: Data Crawler v1 and MCP Hello Server
-- Week 3-8: Development, Integration, Testing and Delivery
+MCP truy vấn database local; crawler phụ trách lấy dữ liệu từ BigQuery.
 
-## Status
-Week 1 - In Progress
+## Tiến độ
+
+- Tuần 1: đã hoàn thành phần kỹ thuật; [15 SQL và khóa đã kiểm chứng trên nguồn](docs/week01/verification-results.md).
+- Tuần 2: viết crawler v1 và MCP server đầu tiên.
+- Tuần 3–8: phát triển tool, tích hợp chat, kiểm thử và bàn giao.
+
+## Tài liệu tuần 1
+
+- [Tiến độ](docs/week01/progress.md)
+- [LLM, tool calling và MCP](docs/week01/llm-tool-calling-mcp.md)
+- [Từ điển dữ liệu](docs/week01/bigquery-data-dictionary.md)
+- [15 câu hỏi và SQL](docs/week01/business-questions.md)
+- [Thiết kế database](docs/week01/database-design.md)
+- [Phạm vi crawl](docs/week01/crawl-scope.md)
+
+PostgreSQL chạy bằng Docker Compose tại `127.0.0.1:5433`, database `ads_local`.
+Mật khẩu đặt trong `.env` trên máy; không đưa file này lên Git.
+
+## Kiểm tra mẫu nguồn
+
+Dùng Python và ADC đã xác thực, chạy tại thư mục repo:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe scripts/profile_source.py --sample-size 100
+```
+
+Script đọc mẫu bằng API xem trước, không tạo query job; mặc định chỉ hiển thị kết quả.
+Khi cần lưu JSON, thêm `--output ten-file.json`; các script kiểm tra khác cũng hỗ trợ tùy chọn này.
+Mẫu không lọc vùng/thời gian và không ngẫu nhiên,
+nên chưa xác nhận được khóa trên toàn bộ nguồn. Xem thêm [ví dụ BigQuery](https://docs.cloud.google.com/bigquery/docs/samples/bigquery-browse-table).
