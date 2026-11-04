@@ -1,0 +1,55 @@
+{
+  "checked_at_utc": "2026-11-04T02:43:52.190584+00:00",
+  "table": "bigquery-public-data.google_ads_transparency_center.creative_stats",
+  "preview_creatives": 1000,
+  "preview_region_records": 4067,
+  "preview_first_shown_min": "2023-03-01",
+  "preview_first_shown_max": "2026-10-30",
+  "preview_last_shown_min": "2023-05-14",
+  "preview_last_shown_max": "2026-11-03",
+  "time_partitioning_type": null,
+  "range_partitioned": false,
+  "estimates": [
+    {
+      "start_date": "2026-09-01",
+      "end_date": "2026-09-30",
+      "regions": [
+        "DE"
+      ],
+      "dry_run_bytes": 73352840341,
+      "overlapping_region_records_in_preview": 150
+    },
+    {
+      "start_date": "2026-09-01",
+      "end_date": "2026-09-30",
+      "regions": [
+        "DE",
+        "FR",
+        "ES"
+      ],
+      "dry_run_bytes": 73352840341,
+      "overlapping_region_records_in_preview": 255
+    },
+    {
+      "start_date": "2026-10-01",
+      "end_date": "2026-10-31",
+      "regions": [
+        "DE"
+      ],
+      "dry_run_bytes": 73352840341,
+      "overlapping_region_records_in_preview": 141
+    },
+    {
+      "start_date": "2026-10-01",
+      "end_date": "2026-10-31",
+      "regions": [
+        "DE",
+        "FR",
+        "ES"
+      ],
+      "dry_run_bytes": 73352840341,
+      "overlapping_region_records_in_preview": 229
+    }
+  ],
+  "limitation": "Preview is not random or representative. Dry run validates SQL and estimates scanned bytes; it does not count exported rows or measure local storage. No query was executed."
+}
