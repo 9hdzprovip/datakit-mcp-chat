@@ -1,259 +1,222 @@
 # 15 câu hỏi nghiệp vụ và SQL BigQuery
 
-Trạng thái: bản nháp; chưa có kết quả kiểm chứng từng câu trong repo.
-Nguồn: `bigquery-public-data.google_ads_transparency_center.creative_stats`.
+Phạm vi: DE/FR/ES, khoảng ngày đầu–cuối hiển thị giao với 01–31/10/2026.
+Trạng thái ngày 04/11/2026: 15/15 câu qua dry run, chưa kiểm chứng số liệu thực.
 
-Các SQL dưới đây giữ ví dụ khảo sát nguồn ban đầu: Q11–Q13 và Q15 dùng PL.
-Cần đổi sang DE/FR/ES và thêm phạm vi thời gian sau khi chốt crawl scope.
-Kết quả toàn nguồn khác kết quả trên phần dữ liệu local đã crawl.
+## Cách chạy
 
-## Quy ước
-
-- Đếm advertiser/creative bằng ID khác nhau; `UNNEST` có thể nhân số dòng.
-- Tên lấy bằng `ANY_VALUE` chỉ là tên đại diện. Một ID có nhiều vị trí/trạng thái/nhóm có thể được đếm ở nhiều nhóm.
-- Ngày đầu/cuối thuộc từng vùng; ngày cuối không chứng minh quảng cáo đã bị gỡ.
-- Hai cận lượt hiển thị không phải số chính xác. NULL không mặc định bằng 0 hoặc FALSE; không cộng trùng EEA với từng nước.
-- Q14 đo độ đầy đủ của bản ghi vùng; Q15 chỉ nhóm theo cận dưới, một creative có thể thuộc nhiều nhóm nếu nguồn có nhiều bản ghi.
-- Q12–Q13 đang giả định ngày có dạng `YYYY-MM-DD`; kiểm tra mẫu trước khi dùng.
-- Dry run và đặt `maximum_bytes_billed` trước khi chạy thật. Mỗi câu cần ghi phạm vi, kết quả, bytes và trạng thái kiểm chứng; mẫu lấy thử chỉ cho kết quả gần đúng.
-
-## Q01. Có bao nhiêu nhà quảng cáo khác nhau?
+Ghép khối `WITH scoped` dưới đây với **một** câu `SELECT` Q01–Q15.
+Khối chung lấy đúng bộ cột và điều kiện từ [source_scope.sql](../../sql/source_scope.sql).
+Tham số: `regions` = ARRAY<STRING> DE/FR/ES; `start_date` = DATE 2026-10-01;
+`end_date` = DATE 2026-10-31; `region` = STRING DE (có thể đổi FR hoặc ES).
 
 ```sql
-SELECT
-    COUNT(DISTINCT advertiser_id) AS total_advertisers
-FROM
-    `bigquery-public-data.google_ads_transparency_center.creative_stats`;
-```
-
-## Q02. Top 10 nhà quảng cáo có nhiều creative nhất?
-
-```sql
-SELECT
-    advertiser_id,
-    ANY_VALUE(advertiser_disclosed_name) AS advertiser_name,
-    COUNT(DISTINCT creative_id) AS total_creatives
-FROM
-    `bigquery-public-data.google_ads_transparency_center.creative_stats`
-WHERE advertiser_id IS NOT NULL
-GROUP BY advertiser_id
-ORDER BY total_creatives DESC
-LIMIT 10;
-```
-
-## Q03. Phân bố số lượng advertiser theo vị trí đăng ký?
-
-```sql
-SELECT
-    COALESCE(advertiser_location, 'UNKNOWN') AS location,
-    COUNT(DISTINCT advertiser_id) AS total_advertisers
-FROM
-    `bigquery-public-data.google_ads_transparency_center.creative_stats`
-GROUP BY location
-ORDER BY total_advertisers DESC
-LIMIT 20;
-```
-
-## Q04. Có bao nhiêu advertiser theo từng trạng thái xác minh?
-
-```sql
-SELECT
-    COALESCE(
-        advertiser_verification_status,
-        'UNKNOWN'
-    ) AS verification_status,
-    COUNT(DISTINCT advertiser_id) AS total_advertisers
-FROM
-    `bigquery-public-data.google_ads_transparency_center.creative_stats`
-GROUP BY verification_status
-ORDER BY total_advertisers DESC;
-```
-
-## Q05. Có bao nhiêu creative khác nhau?
-
-```sql
-SELECT
-    COUNT(DISTINCT creative_id) AS total_creatives
-FROM
-    `bigquery-public-data.google_ads_transparency_center.creative_stats`;
-```
-
-## Q06. Có bao nhiêu creative thuộc VIDEO, IMAGE và các định dạng khác?
-
-```sql
-SELECT
-    COALESCE(ad_format_type, 'UNKNOWN') AS ad_format,
-    COUNT(DISTINCT creative_id) AS total_creatives
-FROM
-    `bigquery-public-data.google_ads_transparency_center.creative_stats`
-GROUP BY ad_format
-ORDER BY total_creatives DESC;
-```
-
-## Q07. Top 10 chủ đề quảng cáo phổ biến nhất?
-
-```sql
-SELECT
-    COALESCE(topic, 'UNKNOWN') AS topic,
-    COUNT(DISTINCT creative_id) AS total_creatives
-FROM
-    `bigquery-public-data.google_ads_transparency_center.creative_stats`
-GROUP BY topic
-ORDER BY total_creatives DESC
-LIMIT 10;
-```
-
-## Q08. Bao nhiêu creative được đánh dấu tài trợ bởi Google Ad Grants?
-
-```sql
-SELECT
-    COUNT(DISTINCT IF(
-        is_funded_by_google_ad_grants = TRUE,
-        creative_id,
-        NULL
-    )) AS funded_creatives,
-    COUNT(DISTINCT creative_id) AS total_creatives
-FROM
-    `bigquery-public-data.google_ads_transparency_center.creative_stats`;
-```
-
-## Q09. Phân bố creative theo thông tin đơn vị tài trợ?
-
-```sql
-SELECT
-    COALESCE(ad_funded_by, 'UNKNOWN') AS funded_by,
-    COUNT(DISTINCT creative_id) AS total_creatives
-FROM
-    `bigquery-public-data.google_ads_transparency_center.creative_stats`
-GROUP BY funded_by
-ORDER BY total_creatives DESC
-LIMIT 20;
-```
-
-## Q10. Khu vực nào có nhiều creative nhất?
-
-```sql
-SELECT
-    rs.region_code,
-    COUNT(DISTINCT cs.creative_id) AS total_creatives
-FROM
-    `bigquery-public-data.google_ads_transparency_center.creative_stats` AS cs
-CROSS JOIN UNNEST(cs.region_stats) AS rs
-WHERE rs.region_code IS NOT NULL
-GROUP BY rs.region_code
-ORDER BY total_creatives DESC
-LIMIT 20;
-```
-
-## Q11. Top 10 advertiser có nhiều creative xuất hiện tại PL?
-
-```sql
+WITH scoped AS (
+-- GoogleSQL: lấy bản ghi vùng có khoảng first_shown–last_shown giao với kỳ chọn.
+-- @start_date và @end_date đều bao gồm ngày biên.
 SELECT
     cs.advertiser_id,
-    ANY_VALUE(cs.advertiser_disclosed_name) AS advertiser_name,
-    COUNT(DISTINCT cs.creative_id) AS total_creatives
-FROM
-    `bigquery-public-data.google_ads_transparency_center.creative_stats` AS cs
+    cs.advertiser_disclosed_name,
+    cs.advertiser_legal_name,
+    cs.advertiser_location,
+    cs.advertiser_verification_status,
+    cs.creative_id,
+    cs.creative_page_url,
+    cs.ad_format_type,
+    cs.topic,
+    cs.is_funded_by_google_ad_grants,
+    cs.ad_funded_by,
+    rs.region_code,
+    rs.first_shown,
+    rs.last_shown,
+    rs.times_shown_start_date,
+    rs.times_shown_end_date,
+    rs.times_shown_availability_date,
+    rs.times_shown_lower_bound,
+    rs.times_shown_upper_bound
+FROM `bigquery-public-data.google_ads_transparency_center.creative_stats` AS cs
 CROSS JOIN UNNEST(cs.region_stats) AS rs
-WHERE rs.region_code = 'PL'
-  AND cs.advertiser_id IS NOT NULL
-GROUP BY cs.advertiser_id
-ORDER BY total_creatives DESC
+WHERE rs.region_code IN UNNEST(@regions)
+  AND SAFE.PARSE_DATE('%Y-%m-%d', rs.first_shown) <= @end_date
+  AND SAFE.PARSE_DATE('%Y-%m-%d', rs.last_shown) >= @start_date
+)
+```
+
+## Quy ước đếm
+
+- Đếm ID khác nhau, bỏ qua ID NULL. Một creative có nhiều vùng chỉ tính một lần ở câu tổng; có thể được tính ở nhiều nhóm vùng.
+- `ANY_VALUE` lấy tên đại diện; một ID có nhiều tên/vị trí/trạng thái cần kiểm tra tính nhất quán.
+- Q12/Q13 nhóm theo ngày đầu/cuối được ghi nhận; không phải lượt hiển thị theo ngày hoặc bằng chứng quảng cáo đã dừng.
+- Hai cận lượt hiển thị thuộc kỳ thống kê nguồn, không phải số riêng tháng 10. NULL không mặc định bằng 0/FALSE; không cộng EEA với từng nước.
+- Q14 đếm bản ghi vùng. Q15 đếm creative từng nhóm cận dưới; cùng creative có thể nằm nhiều nhóm nếu nguồn có nhiều bản ghi.
+- Dry run kiểm tra cú pháp/schema, chưa chứng minh đáp án đúng. Chạy thật cần giới hạn bytes và ghi kết quả đối chiếu; mẫu không đại diện toàn phạm vi.
+
+## Q01. Có bao nhiêu nhà quảng cáo trong phạm vi?
+
+```sql
+SELECT COUNT(DISTINCT advertiser_id) AS total_advertisers
+FROM scoped;
+```
+
+## Q02. Top 10 nhà quảng cáo có nhiều creative nhất trong phạm vi?
+
+```sql
+SELECT advertiser_id, ANY_VALUE(advertiser_disclosed_name) AS advertiser_name,
+       COUNT(DISTINCT creative_id) AS total_creatives
+FROM scoped
+WHERE advertiser_id IS NOT NULL
+GROUP BY advertiser_id
+ORDER BY total_creatives DESC, advertiser_id
 LIMIT 10;
 ```
 
-## Q12. Số creative xuất hiện lần đầu tại PL theo từng tháng?
+## Q03. Phân bố nhà quảng cáo theo vị trí đăng ký trong phạm vi?
 
 ```sql
-WITH regional_creatives AS (
-    SELECT
-        cs.creative_id,
-        SAFE.PARSE_DATE('%Y-%m-%d', rs.first_shown) AS first_shown_date
-    FROM
-        `bigquery-public-data.google_ads_transparency_center.creative_stats` AS cs
-    CROSS JOIN UNNEST(cs.region_stats) AS rs
-    WHERE rs.region_code = 'PL'
-)
-SELECT
-    DATE_TRUNC(first_shown_date, MONTH) AS month,
-    COUNT(DISTINCT creative_id) AS total_creatives
-FROM regional_creatives
-WHERE first_shown_date IS NOT NULL
-GROUP BY month
-ORDER BY month;
+SELECT COALESCE(advertiser_location, 'UNKNOWN') AS location,
+       COUNT(DISTINCT advertiser_id) AS total_advertisers
+FROM scoped
+GROUP BY location
+ORDER BY total_advertisers DESC, location;
 ```
 
-## Q13. Có bao nhiêu creative có ngày xuất hiện cuối cùng thuộc từng tháng tại PL?
+## Q04. Có bao nhiêu nhà quảng cáo theo từng trạng thái xác minh?
 
 ```sql
-WITH regional_creatives AS (
-    SELECT
-        cs.creative_id,
-        SAFE.PARSE_DATE('%Y-%m-%d', rs.last_shown) AS last_shown_date
-    FROM
-        `bigquery-public-data.google_ads_transparency_center.creative_stats` AS cs
-    CROSS JOIN UNNEST(cs.region_stats) AS rs
-    WHERE rs.region_code = 'PL'
-)
-SELECT
-    DATE_TRUNC(last_shown_date, MONTH) AS month,
-    COUNT(DISTINCT creative_id) AS total_creatives
-FROM regional_creatives
-WHERE last_shown_date IS NOT NULL
-GROUP BY month
-ORDER BY month;
+SELECT COALESCE(advertiser_verification_status, 'UNKNOWN') AS verification_status,
+       COUNT(DISTINCT advertiser_id) AS total_advertisers
+FROM scoped
+GROUP BY verification_status
+ORDER BY total_advertisers DESC, verification_status;
 ```
 
-## Q14. Những khu vực nào có thông tin khoảng lượt hiển thị, và tỷ lệ bản ghi đủ hai cận là bao nhiêu?
+## Q05. Có bao nhiêu creative khác nhau trong phạm vi?
 
 ```sql
-SELECT
-    rs.region_code,
-    COUNT(*) AS total_region_records,
-    COUNTIF(
-        rs.times_shown_lower_bound IS NOT NULL
-        AND rs.times_shown_upper_bound IS NOT NULL
-    ) AS records_with_bounds,
-    ROUND(
-        100 * SAFE_DIVIDE(
-            COUNTIF(
-                rs.times_shown_lower_bound IS NOT NULL
-                AND rs.times_shown_upper_bound IS NOT NULL
-            ),
-            COUNT(*)
-        ),
-        2
-    ) AS availability_percent
-FROM
-    `bigquery-public-data.google_ads_transparency_center.creative_stats` AS cs
-CROSS JOIN UNNEST(cs.region_stats) AS rs
-WHERE rs.region_code IS NOT NULL
-GROUP BY rs.region_code
-ORDER BY availability_percent DESC;
+SELECT COUNT(DISTINCT creative_id) AS total_creatives
+FROM scoped;
 ```
 
-## Q15. Phân bố creative theo các khoảng cận dưới lượt hiển thị tại PL?
+## Q06. Phân bố creative theo định dạng trong phạm vi?
 
 ```sql
-WITH creative_bounds AS (
-    SELECT
-        cs.creative_id,
-        rs.times_shown_lower_bound AS lower_bound
-    FROM
-        `bigquery-public-data.google_ads_transparency_center.creative_stats` AS cs
-    CROSS JOIN UNNEST(cs.region_stats) AS rs
-    WHERE rs.region_code = 'PL'
-)
-SELECT
-    CASE
-        WHEN lower_bound IS NULL THEN 'UNKNOWN'
-        WHEN lower_bound < 1000 THEN '0-999'
-        WHEN lower_bound < 10000 THEN '1000-9999'
-        WHEN lower_bound < 100000 THEN '10000-99999'
-        ELSE '100000+'
-    END AS lower_bound_group,
-    COUNT(DISTINCT creative_id) AS total_creatives
-FROM creative_bounds
+SELECT COALESCE(ad_format_type, 'UNKNOWN') AS ad_format,
+       COUNT(DISTINCT creative_id) AS total_creatives
+FROM scoped
+GROUP BY ad_format
+ORDER BY total_creatives DESC, ad_format;
+```
+
+## Q07. Top 10 chủ đề có nhiều creative nhất trong phạm vi?
+
+```sql
+SELECT COALESCE(topic, 'UNKNOWN') AS topic,
+       COUNT(DISTINCT creative_id) AS total_creatives
+FROM scoped
+GROUP BY topic
+ORDER BY total_creatives DESC, topic
+LIMIT 10;
+```
+
+## Q08. Bao nhiêu creative được đánh dấu tài trợ Google Ad Grants?
+
+```sql
+SELECT COUNT(DISTINCT IF(is_funded_by_google_ad_grants = TRUE,
+                         creative_id, NULL)) AS funded_creatives,
+       COUNT(DISTINCT creative_id) AS total_creatives
+FROM scoped;
+```
+
+## Q09. Phân bố creative theo đơn vị tài trợ trong phạm vi?
+
+```sql
+SELECT COALESCE(ad_funded_by, 'UNKNOWN') AS funded_by,
+       COUNT(DISTINCT creative_id) AS total_creatives
+FROM scoped
+GROUP BY funded_by
+ORDER BY total_creatives DESC, funded_by;
+```
+
+## Q10. DE, FR hay ES có nhiều creative nhất trong phạm vi?
+
+```sql
+SELECT region_code, COUNT(DISTINCT creative_id) AS total_creatives
+FROM scoped
+GROUP BY region_code
+ORDER BY total_creatives DESC, region_code;
+```
+
+## Q11. Top 10 nhà quảng cáo có nhiều creative nhất tại vùng được chọn?
+
+```sql
+SELECT advertiser_id, ANY_VALUE(advertiser_disclosed_name) AS advertiser_name,
+       COUNT(DISTINCT creative_id) AS total_creatives
+FROM scoped
+WHERE region_code = @region AND advertiser_id IS NOT NULL
+GROUP BY advertiser_id
+ORDER BY total_creatives DESC, advertiser_id
+LIMIT 10;
+```
+
+## Q12. Mỗi ngày tháng 10 có bao nhiêu creative được ghi nhận lần đầu tại vùng chọn?
+
+```sql
+SELECT SAFE.PARSE_DATE('%Y-%m-%d', first_shown) AS day,
+       COUNT(DISTINCT creative_id) AS total_creatives
+FROM scoped
+WHERE region_code = @region
+  AND SAFE.PARSE_DATE('%Y-%m-%d', first_shown) BETWEEN @start_date AND @end_date
+GROUP BY day
+ORDER BY day;
+```
+
+## Q13. Mỗi ngày tháng 10 có bao nhiêu creative mang ngày ghi nhận cuối tại vùng chọn?
+
+```sql
+SELECT SAFE.PARSE_DATE('%Y-%m-%d', last_shown) AS day,
+       COUNT(DISTINCT creative_id) AS total_creatives
+FROM scoped
+WHERE region_code = @region
+  AND SAFE.PARSE_DATE('%Y-%m-%d', last_shown) BETWEEN @start_date AND @end_date
+GROUP BY day
+ORDER BY day;
+```
+
+## Q14. Tỷ lệ bản ghi vùng đủ hai cận lượt hiển thị là bao nhiêu?
+
+```sql
+SELECT region_code, COUNT(*) AS total_region_records,
+       COUNTIF(times_shown_lower_bound IS NOT NULL
+               AND times_shown_upper_bound IS NOT NULL) AS records_with_bounds,
+       ROUND(100 * SAFE_DIVIDE(
+           COUNTIF(times_shown_lower_bound IS NOT NULL
+                   AND times_shown_upper_bound IS NOT NULL), COUNT(*)), 2)
+           AS availability_percent
+FROM scoped
+GROUP BY region_code
+ORDER BY region_code;
+```
+
+## Q15. Phân bố creative theo nhóm cận dưới lượt hiển thị tại vùng chọn?
+
+```sql
+SELECT CASE
+           WHEN times_shown_lower_bound IS NULL THEN 'UNKNOWN'
+           WHEN times_shown_lower_bound < 0 THEN 'INVALID'
+           WHEN times_shown_lower_bound < 1000 THEN '0-999'
+           WHEN times_shown_lower_bound < 10000 THEN '1000-9999'
+           WHEN times_shown_lower_bound < 100000 THEN '10000-99999'
+           ELSE '100000+'
+       END AS lower_bound_group,
+       COUNT(DISTINCT creative_id) AS total_creatives
+FROM scoped
+WHERE region_code = @region
 GROUP BY lower_bound_group
 ORDER BY lower_bound_group;
 ```
+
+## Kiểm tra
+
+Chạy `.\.venv\Scripts\python.exe scripts/validate_business_queries.py` để dry run cả 15 câu.
+Kết quả: [business-query-validation.json](business-query-validation.json).
+Việc còn lại: chạy lấy số liệu có kiểm soát và đối chiếu cùng phạm vi dữ liệu local.

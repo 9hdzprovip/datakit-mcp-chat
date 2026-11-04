@@ -1,0 +1,104 @@
+{
+  "checked_at_utc": "2026-11-04T02:51:32.705816+00:00",
+  "regions": [
+    "DE",
+    "FR",
+    "ES"
+  ],
+  "region_parameter": "DE",
+  "start_date": "2026-10-01",
+  "end_date": "2026-10-31",
+  "questions": [
+    {
+      "question": "Q01",
+      "title": "Có bao nhiêu nhà quảng cáo trong phạm vi?",
+      "status": "dry_run_passed",
+      "estimated_bytes": 18599370311
+    },
+    {
+      "question": "Q02",
+      "title": "Top 10 nhà quảng cáo có nhiều creative nhất trong phạm vi?",
+      "status": "dry_run_passed",
+      "estimated_bytes": 26286047132
+    },
+    {
+      "question": "Q03",
+      "title": "Phân bố nhà quảng cáo theo vị trí đăng ký trong phạm vi?",
+      "status": "dry_run_passed",
+      "estimated_bytes": 19249571413
+    },
+    {
+      "question": "Q04",
+      "title": "Có bao nhiêu nhà quảng cáo theo từng trạng thái xác minh?",
+      "status": "dry_run_passed",
+      "estimated_bytes": 20236645079
+    },
+    {
+      "question": "Q05",
+      "title": "Có bao nhiêu creative khác nhau trong phạm vi?",
+      "status": "dry_run_passed",
+      "estimated_bytes": 18599370311
+    },
+    {
+      "question": "Q06",
+      "title": "Phân bố creative theo định dạng trong phạm vi?",
+      "status": "dry_run_passed",
+      "estimated_bytes": 19631302685
+    },
+    {
+      "question": "Q07",
+      "title": "Top 10 chủ đề có nhiều creative nhất trong phạm vi?",
+      "status": "dry_run_passed",
+      "estimated_bytes": 21621387990
+    },
+    {
+      "question": "Q08",
+      "title": "Bao nhiêu creative được đánh dấu tài trợ Google Ad Grants?",
+      "status": "dry_run_passed",
+      "estimated_bytes": 18761929610
+    },
+    {
+      "question": "Q09",
+      "title": "Phân bố creative theo đơn vị tài trợ trong phạm vi?",
+      "status": "dry_run_passed",
+      "estimated_bytes": 19387566929
+    },
+    {
+      "question": "Q10",
+      "title": "DE, FR hay ES có nhiều creative nhất trong phạm vi?",
+      "status": "dry_run_passed",
+      "estimated_bytes": 18599370311
+    },
+    {
+      "question": "Q11",
+      "title": "Top 10 nhà quảng cáo có nhiều creative nhất tại vùng được chọn?",
+      "status": "dry_run_passed",
+      "estimated_bytes": 26286047132
+    },
+    {
+      "question": "Q12",
+      "title": "Mỗi ngày tháng 10 có bao nhiêu creative được ghi nhận lần đầu tại vùng chọn?",
+      "status": "dry_run_passed",
+      "estimated_bytes": 18599370311
+    },
+    {
+      "question": "Q13",
+      "title": "Mỗi ngày tháng 10 có bao nhiêu creative mang ngày ghi nhận cuối tại vùng chọn?",
+      "status": "dry_run_passed",
+      "estimated_bytes": 18599370311
+    },
+    {
+      "question": "Q14",
+      "title": "Tỷ lệ bản ghi vùng đủ hai cận lượt hiển thị là bao nhiêu?",
+      "status": "dry_run_passed",
+      "estimated_bytes": 22244757487
+    },
+    {
+      "question": "Q15",
+      "title": "Phân bố creative theo nhóm cận dưới lượt hiển thị tại vùng chọn?",
+      "status": "dry_run_passed",
+      "estimated_bytes": 22372775487
+    }
+  ],
+  "limitation": "Chỉ kiểm tra cú pháp/schema và bytes ước tính bằng dry run. Chưa có kết quả số liệu, chưa đối chiếu PostgreSQL."
+}
