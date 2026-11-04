@@ -14,7 +14,7 @@ Bản nháp theo kế hoạch; còn chốt thời gian, dung lượng và xác n
 
 ## Cần làm trước khi chốt
 
-1. Kiểm tra mẫu, khóa creative–region và định dạng ngày.
+1. Đã kiểm tra [mẫu 100 dòng](source-sample.json): chưa thấy trùng khóa, ngày đầu/cuối đúng dạng `YYYY-MM-DD`. Cần xác nhận trên phạm vi crawl, mẫu chưa chứng minh khóa toàn nguồn.
 2. Chọn kỳ, xác định lọc theo ngày đầu xuất hiện hay khoảng hoạt động giao với kỳ chọn.
 3. Dry run đúng SQL dự kiến, ghi bytes quét; ước lượng riêng số dòng xuất và dung lượng local.
 4. Chốt `maximum_bytes_billed` trước khi chạy thật và xác nhận với mentor.

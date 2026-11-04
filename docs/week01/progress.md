@@ -6,6 +6,7 @@ Cập nhật ngày 04/11/2026. Tuần 1 đang thực hiện, chưa hoàn tất c
 
 - Cấu hình gcloud, project `bigquery-learning-513215`, ADC và quota project; đã ghi nhận kết nối Python và dry run ban đầu thành công.
 - Viết script đọc schema hai bảng BigQuery và tài liệu trường quan trọng.
+- Đọc 100 dòng thật bằng API xem trước: 440 bản ghi vùng, chưa thấy thiếu ID/trùng khóa; có cận lượt hiển thị bị thiếu. Chi tiết: [kết quả mẫu](source-sample.json).
 - Dựng PostgreSQL 17 bằng Docker, kết nối pgAdmin, tạo 4 bảng với khóa và index.
 - Kiểm tra database ngày 04/11: healthy; có 1 advertiser, 1 creative, 2 dòng vùng, 0 log crawl.
 - Chuẩn bị 15 câu hỏi kèm SQL và ghi chú LLM/tool calling/MCP.
@@ -13,7 +14,7 @@ Cập nhật ngày 04/11/2026. Tuần 1 đang thực hiện, chưa hoàn tất c
 
 ## Còn thiếu để bàn giao
 
-- Kiểm tra ID, trùng creative–region, NULL và định dạng ngày trên nguồn.
+- Kiểm tra ID, trùng creative–region và chất lượng dữ liệu trên phạm vi crawl đã chốt; mẫu 100 dòng chưa đủ kết luận toàn nguồn.
 - Chốt ngày theo vùng và quy tắc UPSERT; mentor review thiết kế database.
 - Kiểm chứng từng SQL, thống nhất câu hỏi với DE/FR/ES và khoảng thời gian được chọn.
 - Chạy thử tool calling API; ghi model, độ trễ, tỷ lệ đúng và lưu log MCP.

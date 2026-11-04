@@ -26,3 +26,17 @@ MCP truy vấn database local; crawler phụ trách lấy dữ liệu từ BigQu
 
 PostgreSQL chạy bằng Docker Compose tại `127.0.0.1:5433`, database `ads_local`.
 Mật khẩu đặt trong `.env` trên máy; không đưa file này lên Git.
+
+## Kiểm tra mẫu nguồn
+
+Dùng Python và ADC đã xác thực, chạy tại thư mục repo:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe scripts/profile_source.py --sample-size 100
+```
+
+Script đọc mẫu bằng API xem trước, không tạo query job; lưu thống kê vào
+`docs/week01/source-sample.json`. Mẫu không lọc vùng/thời gian và không ngẫu nhiên,
+nên chưa xác nhận được khóa trên toàn bộ nguồn. Xem thêm [ví dụ BigQuery](https://docs.cloud.google.com/bigquery/docs/samples/bigquery-browse-table).

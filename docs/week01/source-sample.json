@@ -1,0 +1,96 @@
+{
+  "metrics": {
+    "sample_rows": 100,
+    "missing_creative_id": 0,
+    "missing_advertiser_id": 0,
+    "rows_without_regions": 0,
+    "region_records": 440,
+    "missing_region_code": 0,
+    "first_after_last": 0,
+    "period_start_after_end": 0,
+    "missing_lower_bound": 66,
+    "missing_upper_bound": 66,
+    "lower_above_upper": 0,
+    "duplicate_creative_ids": 0,
+    "creative_ids_with_multiple_advertisers": 0,
+    "duplicate_creative_region_keys": 0,
+    "extra_creative_region_records": 0
+  },
+  "region_records_by_code": {
+    "AT": 11,
+    "BE": 15,
+    "BG": 8,
+    "CY": 5,
+    "CZ": 12,
+    "DE": 29,
+    "DK": 6,
+    "EE": 4,
+    "EEA": 97,
+    "ES": 41,
+    "FI": 5,
+    "FR": 30,
+    "GR": 8,
+    "HR": 6,
+    "HU": 9,
+    "IE": 10,
+    "IS": 2,
+    "IT": 22,
+    "LI": 1,
+    "LT": 7,
+    "LU": 3,
+    "LV": 5,
+    "MT": 3,
+    "NL": 18,
+    "NO": 4,
+    "PL": 15,
+    "PT": 11,
+    "RE": 6,
+    "RO": 18,
+    "SE": 11,
+    "SI": 7,
+    "SK": 4,
+    "TR": 7
+  },
+  "dates": {
+    "first_shown": {
+      "missing": 0,
+      "valid_yyyy_mm_dd": 440,
+      "invalid_yyyy_mm_dd": 0,
+      "invalid_examples": []
+    },
+    "last_shown": {
+      "missing": 0,
+      "valid_yyyy_mm_dd": 440,
+      "invalid_yyyy_mm_dd": 0,
+      "invalid_examples": []
+    },
+    "times_shown_start_date": {
+      "missing": 66,
+      "valid_yyyy_mm_dd": 374,
+      "invalid_yyyy_mm_dd": 0,
+      "invalid_examples": []
+    },
+    "times_shown_end_date": {
+      "missing": 66,
+      "valid_yyyy_mm_dd": 374,
+      "invalid_yyyy_mm_dd": 0,
+      "invalid_examples": []
+    },
+    "times_shown_availability_date": {
+      "missing": 374,
+      "valid_yyyy_mm_dd": 66,
+      "invalid_yyyy_mm_dd": 0,
+      "invalid_examples": []
+    }
+  },
+  "checked_at_utc": "2026-11-04T02:38:08.114551+00:00",
+  "table": "bigquery-public-data.google_ads_transparency_center.creative_stats",
+  "table_modified_at": "2026-11-03T22:50:06.874000+00:00",
+  "table_rows_from_metadata": 162559299,
+  "table_bytes_from_metadata": 139974480436,
+  "partition_field": null,
+  "range_partitioned": false,
+  "sample_requested": 100,
+  "method": "tabledata.list; no query job; unfiltered preview, not random sampling",
+  "limitation": "Kết quả chỉ thuộc mẫu; chưa xác nhận khóa trên toàn nguồn hoặc phạm vi DE/FR/ES."
+}

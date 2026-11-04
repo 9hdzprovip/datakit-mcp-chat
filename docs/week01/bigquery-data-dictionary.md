@@ -65,3 +65,15 @@ V1 tạm hoãn bảng này; dùng URL làm khóa cần kiểm tra tính duy nh�
 - Kiểm tra ID thiếu/trùng, creative có nhiều advertiser, region lặp hoặc nhiều kỳ thống kê.
 - Kiểm tra ngày lỗi, cận thiếu hoặc cận dưới lớn hơn cận trên.
 - Khóa `(creative_id, region_code)` chỉ được chốt sau khi kiểm tra độ chi tiết của nguồn.
+
+## 5. Kết quả mẫu ngày 04/11/2026
+
+Đọc 100 dòng bằng API xem trước, có 440 bản ghi vùng. Trong mẫu:
+
+- Không thiếu ID, không trùng creative hoặc khóa creative–region.
+- 440/440 ngày đầu/cuối đúng dạng `YYYY-MM-DD`, không có ngày đầu lớn hơn ngày cuối.
+- 66/440 bản ghi thiếu cận dưới, 66/440 thiếu cận trên; không thấy cận dưới lớn hơn cận trên khi đủ hai cận.
+- Có DE (29), FR (30), ES (41); đây là số bản ghi vùng trong mẫu.
+
+Mẫu không ngẫu nhiên, chưa lọc vùng/thời gian; chưa đủ để xác nhận khóa toàn nguồn.
+Chi tiết: [source-sample.json](source-sample.json). Chạy lại bằng hướng dẫn trong [README](../../README.md).
