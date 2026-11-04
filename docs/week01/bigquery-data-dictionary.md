@@ -77,4 +77,4 @@ V1 tạm hoãn bảng này; dùng URL làm khóa cần kiểm tra tính duy nh�
 - Có DE (29), FR (30), ES (41); đây là số bản ghi vùng trong mẫu.
 
 Mẫu không ngẫu nhiên, chưa lọc vùng/thời gian; chưa đủ để xác nhận khóa toàn nguồn.
-Chi tiết: [source-sample.json](source-sample.json). Chạy lại bằng hướng dẫn trong [README](../../README.md).
+Chi tiết lưu cục bộ ở `artifacts/week01/source-sample.json`. Chạy lại theo [README](../../README.md).

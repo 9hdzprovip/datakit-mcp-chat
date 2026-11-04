@@ -69,7 +69,8 @@ def main():
             "estimates": estimates,
             "limitation": "Preview is not random or representative. Dry run validates SQL and estimates scanned bytes; it does not count exported rows or measure local storage. No query was executed.",
         }
-    output = ROOT / "docs/week01/scope-estimate.json"
+    output = ROOT / "artifacts/week01/scope-estimate.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))
 

@@ -10,6 +10,7 @@ from pathlib import Path
 
 
 TABLE_ID = "bigquery-public-data.google_ads_transparency_center.creative_stats"
+ROOT = Path(__file__).resolve().parents[1]
 DATE_FIELDS = (
     "first_shown", "last_shown", "times_shown_start_date",
     "times_shown_end_date", "times_shown_availability_date",
@@ -106,7 +107,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", default="bigquery-learning-513215")
     parser.add_argument("--sample-size", type=int, default=100)
-    parser.add_argument("--output", type=Path, default=Path("docs/week01/source-sample.json"))
+    parser.add_argument("--output", type=Path, default=ROOT / "artifacts/week01/source-sample.json")
     args = parser.parse_args()
     if not 1 <= args.sample_size <= 1000:
         parser.error("--sample-size phải nằm trong khoảng 1–1000")

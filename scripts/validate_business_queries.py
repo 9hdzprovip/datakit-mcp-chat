@@ -50,7 +50,8 @@ def main():
         "questions": results,
         "limitation": "Chỉ kiểm tra cú pháp/schema và bytes ước tính bằng dry run. Chưa có kết quả số liệu, chưa đối chiếu PostgreSQL.",
     }
-    output = ROOT / "docs/week01/business-query-validation.json"
+    output = ROOT / "artifacts/week01/business-query-validation.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 

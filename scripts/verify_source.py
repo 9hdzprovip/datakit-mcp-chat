@@ -15,8 +15,8 @@ from google.cloud import bigquery
 from validate_business_queries import load_queries
 
 ROOT = Path(__file__).resolve().parents[1]
-REPORT = ROOT / "docs/week01/source-verification.json"
-FULL_REPORT = ROOT / "docs/week01/source-verification.full.json.gz"
+REPORT = ROOT / "artifacts/week01/source-verification.json"
+FULL_REPORT = ROOT / "artifacts/week01/source-verification.full.json.gz"
 COLUMNS = (
     "advertiser_id", "advertiser_disclosed_name", "advertiser_location",
     "advertiser_verification_status", "creative_id", "ad_format_type", "topic",
@@ -60,7 +60,7 @@ def main():
     args = parser.parse_args()
     if args.max_bytes <= 0:
         parser.error("--max-bytes must be positive")
-    if args.execute and REPORT.exists():
+    if args.execute and (REPORT.exists() or FULL_REPORT.exists()):
         parser.error("Report already exists; inspect it before explicitly starting another paid run")
     scope = (ROOT / "sql/source_scope.sql").read_text(encoding="utf-8").strip().removesuffix(";")
     prefix = "WITH scoped AS (\n" + scope + "\n)\n"
@@ -82,6 +82,7 @@ def main():
               "limitation": "Kết quả và kiểm tra nhất quán trên cùng snapshot BigQuery; chưa đối chiếu PostgreSQL. Chất lượng ngày chỉ kiểm tra trong phạm vi đã lọc, không đo dòng ngày lỗi bị loại ngoài phạm vi."}
 
     def save():
+        REPORT.parent.mkdir(parents=True, exist_ok=True)
         report["full_report_file"] = FULL_REPORT.name
         with gzip.open(FULL_REPORT, "wt", encoding="utf-8") as output:
             json.dump(report, output, ensure_ascii=False, default=str)

@@ -6,7 +6,7 @@ Cập nhật ngày 04/11/2026. Đã hoàn thành các đầu việc kỹ thuật
 
 - Cấu hình gcloud, project `bigquery-learning-513215`, ADC và quota project; đã ghi nhận kết nối Python và dry run ban đầu thành công.
 - Viết script đọc schema hai bảng BigQuery và tài liệu trường quan trọng.
-- Đọc 100 dòng thật bằng API xem trước: 440 bản ghi vùng, chưa thấy thiếu ID/trùng khóa; có cận lượt hiển thị bị thiếu. Chi tiết: [kết quả mẫu](source-sample.json).
+- Đọc 100 dòng thật bằng API xem trước: 440 bản ghi vùng, chưa thấy thiếu ID/trùng khóa; có cận lượt hiển thị bị thiếu. Chi tiết: [từ điển dữ liệu](bigquery-data-dictionary.md).
 - Chọn phạm vi DE/FR/ES giao tháng 10/2026, có preview và dry run. Xem [phạm vi crawl](crawl-scope.md).
 - Dựng PostgreSQL 17 bằng Docker, kết nối pgAdmin, tạo 4 bảng với khóa và index.
 - Kiểm tra database ngày 04/11: healthy; có 1 advertiser, 1 creative, 2 dòng vùng, 0 log crawl.

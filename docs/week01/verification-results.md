@@ -30,8 +30,8 @@ NULL ở hai cận được giữ nguyên, không thay bằng 0.
 
 ## Bằng chứng
 
-- [Bản xem nhanh](source-verification.json): tối đa 20 dòng mỗi câu, có tổng số dòng trả về.
-- [Kết quả đầy đủ dạng nén](source-verification.full.json.gz): giữ toàn bộ kết quả, gồm 109.424 nhóm đơn vị tài trợ ở Q09.
+- Kết quả chi tiết lưu cục bộ trong `artifacts/week01/`, không commit: `source-verification.json` (xem nhanh) và `source-verification.full.json.gz` (đầy đủ).
+- Bản nén giữ toàn bộ kết quả, gồm 109.424 nhóm đơn vị tài trợ ở Q09; tài liệu này là bản tóm tắt để review trong PR.
 - [SQL kiểm tra chất lượng](../../sql/source_quality.sql) và [script kiểm chứng](../../scripts/verify_source.py).
 
 Script mặc định chỉ dry run; `--execute` mới chạy thật. Báo cáo cũ được bảo vệ khỏi ghi đè.
