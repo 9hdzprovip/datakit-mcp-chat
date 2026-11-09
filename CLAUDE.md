@@ -1,0 +1,56 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+DAC internship project (8 weeks): a chat app that answers natural-language questions about ad data via LLM tool calling + MCP.
+
+```text
+BigQuery (public Google Ads Transparency Center) → Python crawler → local PostgreSQL
+Chat app → MCP server → local PostgreSQL
+```
+
+The MCP server only queries the local database; only the crawler talks to BigQuery. Week 1 (source analysis, schema, 15 business queries, verification) is done. Week 2 = crawler v1 (small pilot sample, UPSERT, reconcile with BigQuery, measure local size before full load) + a first "hello" MCP server. Neither exists yet. Current status lives in `docs/week01/progress.md`.
+
+Docs, README, script messages and comments are written in Vietnamese — keep that convention when editing them.
+
+## Commands
+
+Windows / PowerShell, run from repo root. BigQuery access uses ADC (`gcloud auth application-default login`), billing project `bigquery-learning-513215` (hard-coded in the scripts).
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# Local PostgreSQL 17 (needs POSTGRES_PASSWORD in .env, which is gitignored)
+docker compose up -d          # 127.0.0.1:5433, db ads_local, user ads_user
+
+# Source checks (print to screen; add --output file.json to save)
+.\.venv\Scripts\python.exe scripts/profile_source.py --sample-size 100   # preview API, no query job
+.\.venv\Scripts\python.exe scripts/estimate_scope.py                     # dry run of sql/source_scope.sql
+.\.venv\Scripts\python.exe scripts/validate_business_queries.py          # dry run Q01–Q15
+.\.venv\Scripts\python.exe scripts/verify_source.py                      # dry run only by default
+```
+
+There are no tests, linter, or build step.
+
+### Cost safety (important)
+
+The source table is ~73 GB per scan, not partitioned, so region/date filters do **not** reduce bytes scanned. All scripts default to preview API or `dry_run=True`. `verify_source.py --execute` runs real paid queries (budget `--max-bytes`, default 80e9) and refuses to overwrite an existing `--output` report. Never run `--execute` or any non-dry-run BigQuery query without explicit user approval. Crawler runs must dry-run first and set `maximum_bytes_billed = 80000000000`.
+
+## Architecture
+
+- **`sql/source_scope.sql`** is the single source of truth for the crawl scope: unnests `creative_stats.region_stats`, filters `region_code IN UNNEST(@regions)` and keeps region records whose `first_shown`–`last_shown` overlaps `[@start_date, @end_date]` (inclusive). v1 scope: DE/FR/ES, October 2026. Dates in the source are strings → parsed with `SAFE.PARSE_DATE`.
+- **`docs/week01/business-questions.md`** is both documentation and executable input: `validate_business_queries.load_queries()` parses it, requiring the first ```sql block to equal `WITH scoped AS (` + `source_scope.sql` (trailing `;` stripped) + `)`, followed by exactly `## Q01.` … `## Q15.` headings each with one ```sql block. If you change `source_scope.sql`, update that common block in the doc too, or the scripts raise.
+- **`verify_source.py`** imports `load_queries`, materializes the scope into a BigQuery session temp table `_SESSION.scoped`, runs `sql/source_quality.sql` (key uniqueness / data quality checks against that temp table) and Q01–Q15, then cross-checks totals in `reconcile()`. Results are recorded in `docs/week01/verification-results.md`.
+- **`db/init/01_schema.sql`** runs automatically only on first container init (empty `postgres_data` volume); schema changes require recreating the volume or a manual migration. Tables: `advertisers` → `creatives` → `creative_regions` (PK `(creative_id, region_code)`, cascade delete) + `crawl_log`. `creatives.first_shown/last_shown` are legacy columns the crawler leaves NULL — per-region dates live in `creative_regions`.
+- Source → local column mapping is in `docs/week01/bigquery-data-dictionary.md` / `database-design.md` (e.g. `advertiser_disclosed_name` → `advertiser_name`, `ad_format_type` → `ad_format`, `advertiser_verification_status` → `verification_status`).
+
+### Crawler UPSERT rules (from `docs/week01/database-design.md`)
+
+- UPSERT by key; set `updated_at` explicitly. For regions, refresh dates and both `times_shown_*_bound` on reload (no `DO NOTHING`).
+- Fetched fields overwrite old values, including NULL; don't touch fields not fetched. Don't delete old regions on partial crawls.
+- If one key has multiple differing source records, stop/log an error — never pick arbitrarily.
+- Each crawl run inserts its own `crawl_log` row, then updates it to `success`/`failed`.
+- Count and log rows with invalid dates before filtering/loading.
