@@ -111,6 +111,7 @@ CREATE TABLE crawl_log (
     rows_source INTEGER,
     rows_invalid INTEGER,
     bytes_billed BIGINT,
+    source_ref TEXT,   -- bảng snapshot/nguồn đã đọc (db/migrations/03_indexes_source_ref.sql)
 
     CONSTRAINT chk_crawl_status
         CHECK (
@@ -128,13 +129,14 @@ CREATE TABLE crawl_log (
 CREATE INDEX idx_creatives_advertiser
     ON creatives(advertiser_id);
 
--- Filter creatives by first shown date
-CREATE INDEX idx_creatives_first_shown
-    ON creatives(first_shown);
+-- Filter region records by region, then by date (Q11–Q13, Q15).
+-- Also serves region-only filters. creatives.first_shown is a legacy
+-- always-NULL column, so it has no index.
+CREATE INDEX idx_regions_region_first
+    ON creative_regions(region_code, first_shown);
 
--- Find creatives by region
-CREATE INDEX idx_regions_region_code
-    ON creative_regions(region_code);
+CREATE INDEX idx_regions_region_last
+    ON creative_regions(region_code, last_shown);
 
 -- Search crawl execution history
 CREATE INDEX idx_crawl_log_started_at
