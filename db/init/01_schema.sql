@@ -103,6 +103,15 @@ CREATE TABLE crawl_log (
     rows_fetched INTEGER DEFAULT 0,
     error_message TEXT,
 
+    -- Phạm vi và số liệu mỗi lượt crawl (cũng có ở db/migrations/02_crawl_log_scope.sql)
+    mode TEXT,
+    scope_regions TEXT[],
+    period_start DATE,
+    period_end DATE,
+    rows_source INTEGER,
+    rows_invalid INTEGER,
+    bytes_billed BIGINT,
+
     CONSTRAINT chk_crawl_status
         CHECK (
             status IN ('running', 'success', 'failed')
