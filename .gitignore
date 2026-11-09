@@ -12,3 +12,6 @@ credentials.json
 
 .vscode/
 .idea/
+
+# Snapshot Parquet tải từ BigQuery (vài GB), không đưa lên git
+data/

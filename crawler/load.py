@@ -1,56 +1,42 @@
-"""Ghi dữ liệu vào PostgreSQL: crawl_log và UPSERT 3 bảng trong một transaction."""
+"""Ghi dữ liệu vào PostgreSQL: crawl_log và UPSERT 3 bảng.
+
+Quy tắc UPSERT (docs/week01/database-design.md): cập nhật theo khóa, trường được lấy thay giá trị
+cũ kể cả NULL, `updated_at` cập nhật rõ; không đụng creatives.first_shown/last_shown (cột cũ).
+"""
 
 TABLES = ("advertisers", "creatives", "creative_regions")
 
-UPSERT_ADVERTISER = """
-INSERT INTO advertisers (advertiser_id, advertiser_name, advertiser_legal_name,
-                         advertiser_location, verification_status)
-VALUES (%s, %s, %s, %s, %s)
-ON CONFLICT (advertiser_id) DO UPDATE SET
-    advertiser_name       = EXCLUDED.advertiser_name,
-    advertiser_legal_name = EXCLUDED.advertiser_legal_name,
-    advertiser_location   = EXCLUDED.advertiser_location,
-    verification_status   = EXCLUDED.verification_status,
-    updated_at            = NOW()
-"""
+ADVERTISER_COLS = ("advertiser_id", "advertiser_name", "advertiser_legal_name",
+                   "advertiser_location", "verification_status")
+CREATIVE_COLS = ("creative_id", "advertiser_id", "creative_page_url", "ad_format", "topic",
+                 "is_funded_by_google_ad_grants", "ad_funded_by")
+REGION_COLS = ("creative_id", "region_code", "first_shown", "last_shown",
+               "times_shown_start_date", "times_shown_end_date", "times_shown_availability_date",
+               "times_shown_lower_bound", "times_shown_upper_bound")
 
-# Không đụng first_shown/last_shown của creatives: cột cũ, crawler để NULL.
-UPSERT_CREATIVE = """
-INSERT INTO creatives (creative_id, advertiser_id, creative_page_url, ad_format, topic,
-                       is_funded_by_google_ad_grants, ad_funded_by)
-VALUES (%s, %s, %s, %s, %s, %s, %s)
-ON CONFLICT (creative_id) DO UPDATE SET
-    advertiser_id                 = EXCLUDED.advertiser_id,
-    creative_page_url             = EXCLUDED.creative_page_url,
-    ad_format                     = EXCLUDED.ad_format,
-    topic                         = EXCLUDED.topic,
-    is_funded_by_google_ad_grants = EXCLUDED.is_funded_by_google_ad_grants,
-    ad_funded_by                  = EXCLUDED.ad_funded_by,
-    updated_at                    = NOW()
-"""
-
-UPSERT_REGION = """
-INSERT INTO creative_regions (creative_id, region_code, first_shown, last_shown,
-                              times_shown_start_date, times_shown_end_date,
-                              times_shown_availability_date,
-                              times_shown_lower_bound, times_shown_upper_bound)
-VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-ON CONFLICT (creative_id, region_code) DO UPDATE SET
-    first_shown                   = EXCLUDED.first_shown,
-    last_shown                    = EXCLUDED.last_shown,
-    times_shown_start_date        = EXCLUDED.times_shown_start_date,
-    times_shown_end_date          = EXCLUDED.times_shown_end_date,
-    times_shown_availability_date = EXCLUDED.times_shown_availability_date,
-    times_shown_lower_bound       = EXCLUDED.times_shown_lower_bound,
-    times_shown_upper_bound       = EXCLUDED.times_shown_upper_bound
-"""
+# (bảng, cột, khóa, có cột updated_at) theo thứ tự cha → con
+TARGETS = (
+    ("advertisers", ADVERTISER_COLS, ("advertiser_id",), True),
+    ("creatives", CREATIVE_COLS, ("creative_id",), True),
+    ("creative_regions", REGION_COLS, ("creative_id", "region_code"), False),
+)
 
 
-def start_crawl(conn, mode, regions, start, end):
+def upsert_sql(table, cols, key, touch_updated_at, source=None):
+    """INSERT ... ON CONFLICT DO UPDATE. `source` mặc định là VALUES (%s, ...)."""
+    source = source or "VALUES (" + ", ".join(["%s"] * len(cols)) + ")"
+    updates = [f"{c} = EXCLUDED.{c}" for c in cols if c not in key]
+    if touch_updated_at:
+        updates.append("updated_at = NOW()")
+    return (f"INSERT INTO {table} ({', '.join(cols)}) {source} "
+            f"ON CONFLICT ({', '.join(key)}) DO UPDATE SET {', '.join(updates)}")
+
+
+def start_crawl(conn, mode, regions, start, end, source_ref=None):
     row = conn.execute(
-        "INSERT INTO crawl_log (status, mode, scope_regions, period_start, period_end) "
-        "VALUES ('running', %s, %s, %s, %s) RETURNING crawl_id",
-        (mode, list(regions), start, end),
+        "INSERT INTO crawl_log (status, mode, scope_regions, period_start, period_end, source_ref) "
+        "VALUES ('running', %s, %s, %s, %s, %s) RETURNING crawl_id",
+        (mode, list(regions), start, end, source_ref),
     ).fetchone()
     return row[0]
 
@@ -71,8 +57,12 @@ def table_counts(conn):
 
 
 def upsert(conn, extracted):
-    """Nạp theo thứ tự cha → con. Gọi bên trong transaction."""
+    """Nạp kết quả pilot (crawler.transform.Extracted). Gọi bên trong transaction."""
+    data = {
+        "advertisers": [(k, *v) for k, v in extracted.advertisers.items()],
+        "creatives": [(k, *v) for k, v in extracted.creatives.items()],
+        "creative_regions": [(c, r, *v) for (c, r), v in extracted.regions.items()],
+    }
     with conn.cursor() as cur:
-        cur.executemany(UPSERT_ADVERTISER, [(k, *v) for k, v in extracted.advertisers.items()])
-        cur.executemany(UPSERT_CREATIVE, [(k, *v) for k, v in extracted.creatives.items()])
-        cur.executemany(UPSERT_REGION, [(c, r, *v) for (c, r), v in extracted.regions.items()])
+        for table, cols, key, touch in TARGETS:
+            cur.executemany(upsert_sql(table, cols, key, touch), data[table])
