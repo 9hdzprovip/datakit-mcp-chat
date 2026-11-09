@@ -43,6 +43,50 @@ không xóa vùng cũ, dừng và ghi `failed` nếu một khóa có nhiều b�
 Ngày `first_shown/last_shown` lỗi bị đếm và bỏ qua (giống `SAFE.PARSE_DATE` trong SQL nguồn);
 ngày kỳ thống kê lỗi được lưu NULL và đếm riêng.
 
+## Nạp đủ phạm vi: quét nguồn đúng một lần
+
+Bảng nguồn 163,8 triệu dòng, 140,8 GB, không phân vùng: query nào cũng quét khoảng 73 GB dù lọc ít.
+Vì vậy chỉ quét **một lần**, rồi lưu kết quả thành **file Parquet trên máy**. Mọi lần nạp lại
+PostgreSQL chỉ đọc file này, không đụng BigQuery.
+
+Không lưu bảng trên BigQuery vì project đang ở **BigQuery Sandbox**: chỉ cho lưu 10 GB. Lần chạy đầu
+ghi vào bảng riêng đã bị chặn với lỗi `quotaExceeded` (crawl 4, không tính byte nào). Kết quả query thì
+được BigQuery giữ tạm 24 giờ miễn phí, không tính vào 10 GB, nên ta tải nó về bằng Storage Read API.
+
+```text
+python scripts/crawl.py --snapshot                      # dry run: 73.825.330.318 bytes
+python scripts/crawl.py --snapshot --execute            # quét thật 1 lần, tải Parquet
+python scripts/crawl.py --snapshot --resume-job JOB_ID  # tải lại trong 24 giờ, không quét lại
+python scripts/crawl.py --load-snapshot --limit 5000    # chạy thử nạp 5.000 dòng đầu
+python scripts/crawl.py --load-snapshot --truncate-first
+python scripts/reconcile.py [--execute]                 # đối chiếu Q01, Q05, Q08, Q10, Q14 (trong 24 giờ)
+```
+
+- **Snapshot** ([snapshot_scope.sql](../../sql/snapshot_scope.sql)): cùng điều kiện với
+  `source_scope.sql`, ngày đã đổi sang `DATE`. Giữ cả dòng có ngày chính lỗi (`dates_valid = FALSE`)
+  để đếm mà không phải quét lại nguồn. URL creative luôn có dạng
+  `.../advertiser/<advertiser_id>/creative/<creative_id>` nên chỉ giữ URL khác mẫu; crawler tạo lại
+  URL đầy đủ khi nạp, không mất dữ liệu.
+- **File**: `data/snapshots/scope_de_fr_es_20261001_20261031/snapshot.parquet` cùng `manifest.json`
+  (job ID, bytes, số dòng). Thư mục `data/` không đưa lên git; mang sang máy khác bằng cách chép tay.
+  Tool từ chối quét lại nếu thư mục đã có `manifest.json`.
+
+Kết quả lần quét ngày 09/11/2026 (crawl 6): **73.826.041.856 bytes billed**, 45.509.962 dòng (job và
+Parquet khớp nhau), file 2,28 GB, tải về mất khoảng 8 phút. Số dòng lớn hơn 43,5 triệu của tuần 1 vì
+snapshot giữ cả dòng ngày lỗi và nguồn đã cập nhật sau ngày 04/11.
+- **Nạp**: `COPY` vào bảng tạm, kiểm tra xung đột bằng SQL (khóa vùng, creative, advertiser có
+  nhiều bộ giá trị khác nhau thì dừng và ghi `failed`), rồi UPSERT hàng loạt trong một transaction.
+  Index phụ được xóa trước khi nạp, tạo lại sau đó, rồi chạy `ANALYZE`.
+- **Đối chiếu**: gộp 5 câu vào một query `GROUP BY ROLLUP(region_code)`, nên snapshot chỉ bị quét một lần.
+
+Đã thử miễn phí: luồng COPY, kiểm tra và UPSERT trên 257 dòng mẫu cho kết quả giống pilot; dữ liệu
+mâu thuẫn bị dừng mà không đụng bảng thật.
+
+**Index** ([03_indexes_source_ref.sql](../../db/migrations/03_indexes_source_ref.sql)): bỏ index trên
+cột cũ luôn NULL; thay index `region_code` bằng `(region_code, first_shown)` và
+`(region_code, last_shown)` cho Q11–Q13, Q15. Chưa phân vùng PostgreSQL; sẽ đo thời gian 15 câu ở
+tuần 3 và chỉ phân vùng theo `region_code` nếu có câu chạy quá 10 giây.
+
 ## Ước lượng dung lượng nạp đủ
 
 Kích thước dòng trung bình đo trên mẫu: advertisers 129 B, creatives 216 B, creative_regions 88 B.

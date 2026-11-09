@@ -13,7 +13,10 @@ Chat app → MCP server → local PostgreSQL
 
 The MCP server only queries the local database; only the crawler talks to BigQuery. Week 1 (source analysis, schema, 15 business queries, verification) is done. Week 2 = crawler v1 (small pilot sample, UPSERT, reconcile with BigQuery, measure local size before full load) + a first "hello" MCP server. Pilot crawler and MCP hello exist; the paid full load does not. Current status lives in `docs/week02/progress.md`.
 
-Crawler layout: `scripts/crawl.py` (CLI) → `crawler/source.py` (BigQuery read) → `crawler/transform.py` (pure filtering/mapping, mirrors `sql/source_scope.sql` in Python; raises `DataConflict` on differing duplicates) → `crawler/load.py` (UPSERT SQL + `crawl_log`). Connection settings in `crawler/settings.py`.
+Crawler layout: `scripts/crawl.py` (CLI, three modes) and `crawler/`:
+- Pilot: `source.py` (preview read) → `transform.py` (pure filtering, mirrors `sql/source_scope.sql` in Python; raises `DataConflict`) → `load.upsert`.
+- Full load: `snapshot.py` runs `sql/snapshot_scope.sql` once (no destination table: the project is a BigQuery Sandbox with a 10 GB storage cap) and streams the 24h anonymous result via Storage Read API into `data/snapshots/scope_<regions>_<from>_<to>/snapshot.parquet` + `manifest.json` (gitignored; refuses to re-scan if a manifest exists). `bulk.py` COPYs the Parquet into a temp `stg_scope`, rebuilds `creative_page_url` from the `creative_page_url_override` encoding, checks conflicts in SQL, bulk-UPSERTs, drops/recreates secondary indexes.
+- `load.py` holds column lists and `upsert_sql()` shared by both paths, plus `crawl_log` helpers. Snapshot column order (`snapshot.SNAPSHOT_COLUMNS`) must match `bulk.STAGING_DDL`.
 
 Docs, README, script messages and comments are written in Vietnamese — keep that convention when editing them.
 
@@ -30,9 +33,12 @@ python -m venv .venv
 #   company machine:  native PostgreSQL 18   -> 127.0.0.1:5432, no Docker available
 # Existing databases need db/migrations/*.sql applied by hand (01_schema.sql only runs on fresh init).
 
-# Crawler (pilot = preview API, free; full paid load not implemented yet)
-.\.venv\Scripts\python.exe scripts/crawl.py --pilot 1000 --dry-run
-.\.venv\Scripts\python.exe scripts/crawl.py --pilot 1000
+# Crawler
+.\.venv\Scripts\python.exe scripts/crawl.py --pilot 1000 --dry-run     # preview API, free
+.\.venv\Scripts\python.exe scripts/crawl.py --snapshot                  # dry run only (~73.8 GB)
+.\.venv\Scripts\python.exe scripts/crawl.py --snapshot --execute        # PAID: scans source once, ask first
+.\.venv\Scripts\python.exe scripts/crawl.py --load-snapshot [--limit N] [--truncate-first]  # reads local Parquet only
+.\.venv\Scripts\python.exe scripts/reconcile.py [--execute]             # Q01/05/08/10/14 BigQuery vs local
 
 # Tests (unittest, no DB/BigQuery needed)
 .\.venv\Scripts\python.exe -m unittest discover -s tests
