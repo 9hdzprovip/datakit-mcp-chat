@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from crawler.bulk import OK_VIEW, STAGING_DDL, batch_to_csv, conflict_sql  # noqa: E402
+from crawler.bulk import OK_VIEW, STAGING_DDL, batch_to_csv, conflict_sql, psql_args  # noqa: E402
 from crawler.load import CREATIVE_COLS, REGION_COLS, upsert_sql  # noqa: E402
 from crawler.snapshot import SNAPSHOT_COLUMNS, scope_name  # noqa: E402
 
@@ -32,6 +32,21 @@ class SnapshotLayoutTest(unittest.TestCase):
         for column in CREATIVE_COLS + REGION_COLS:
             self.assertIn(column, names)
         self.assertIn("END AS creative_page_url", OK_VIEW)   # URL được tạo lại, không lấy cột override
+
+
+class PsqlArgsTest(unittest.TestCase):
+    INFO = {"host": "127.0.0.1", "port": 5432, "user": "ads_user", "dbname": "ads_local", "password": "x"}
+
+    def test_host_psql_gets_host_and_port_and_no_password(self):
+        args = psql_args(["psql"], self.INFO, via_docker=False)
+        self.assertEqual(args[:5], ["psql", "-h", "127.0.0.1", "-p", "5432"])
+        self.assertEqual(args[-1], r"\copy stg_scope FROM STDIN WITH (FORMAT csv)")
+        self.assertNotIn("x", args)   # mật khẩu đi qua biến môi trường, không lộ trên dòng lệnh
+
+    def test_docker_psql_uses_container_socket(self):
+        args = psql_args(["docker", "exec", "-i", "dac-postgres", "psql"], self.INFO, via_docker=True)
+        self.assertNotIn("-h", args)
+        self.assertIn("ON_ERROR_STOP=1", args)
 
 
 class UpsertSqlTest(unittest.TestCase):

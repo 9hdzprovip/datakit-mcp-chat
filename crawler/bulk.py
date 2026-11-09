@@ -3,16 +3,23 @@
 Kiểm tra xung đột chạy trong PostgreSQL vì 43,5 triệu dòng không giữ hết trong bộ nhớ Python.
 """
 
+import glob
 import io
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
 
 from crawler.load import TARGETS, upsert_sql
+from crawler.settings import pg_conninfo
 from crawler.transform import DataConflict
 
 URL_PREFIX = "https://adstransparency.google.com/advertiser/"
 
 # Thứ tự cột phải trùng crawler.snapshot.SNAPSHOT_COLUMNS; tên cột theo bảng đích.
 STAGING_DDL = """
-CREATE TEMP TABLE stg_scope (
+CREATE UNLOGGED TABLE stg_scope (
     advertiser_id TEXT, advertiser_name TEXT, advertiser_legal_name TEXT,
     advertiser_location TEXT, verification_status TEXT,
     creative_id TEXT, creative_page_url_override TEXT, ad_format TEXT, topic TEXT,
@@ -95,15 +102,85 @@ def batch_to_csv(batch):
     return buffer.getvalue()
 
 
+COPY_COMMAND = r"\copy stg_scope FROM STDIN WITH (FORMAT csv)"
+DOCKER_CONTAINER = "dac-postgres"  # tên container trong compose.yaml
+
+
+def find_psql():
+    """Tìm psql để COPY: trả về (lệnh gốc, qua_docker) hoặc None.
+
+    Thứ tự: biến PSQL_CMD, psql trong PATH, bản cài PostgreSQL trên Windows,
+    rồi psql bên trong container Docker của dự án.
+    """
+    custom = os.environ.get("PSQL_CMD")
+    if custom:
+        parts = custom.split()
+        return parts, parts[0] == "docker"
+    found = shutil.which("psql")
+    if not found:
+        installed = sorted(glob.glob(r"C:\Program Files\PostgreSQL\*\bin\psql.exe"),
+                           key=lambda p: int(Path(p).parts[-3]) if Path(p).parts[-3].isdigit() else 0)
+        found = installed[-1] if installed else None
+    if found:
+        return [found], False
+    if shutil.which("docker"):
+        try:
+            names = subprocess.run(["docker", "ps", "--format", "{{.Names}}"], capture_output=True,
+                                   text=True, timeout=20).stdout.split()
+        except (OSError, subprocess.TimeoutExpired):
+            names = []
+        if DOCKER_CONTAINER in names:
+            return ["docker", "exec", "-i", DOCKER_CONTAINER, "psql"], True
+    return None
+
+
+def psql_args(base, conninfo, via_docker):
+    """Tham số cho psql \\copy. Trong container dùng socket nội bộ nên không cần host/port."""
+    args = list(base)
+    if not via_docker:
+        args += ["-h", conninfo["host"], "-p", str(conninfo["port"])]
+    return args + ["-U", conninfo["user"], "-d", conninfo["dbname"],
+                   "-v", "ON_ERROR_STOP=1", "-q", "-c", COPY_COMMAND]
+
+
 def copy_to_staging(conn, batches, progress=None):
+    """COPY vào bảng stg_scope (UNLOGGED: không ghi WAL, vẫn còn nếu tiến trình bị ngắt).
+
+    Dùng psql (viết bằng C) khi có: giữ ổn định khoảng 150.000 dòng/giây. COPY qua psycopg trên
+    Windows chậm dần (từ khoảng 110.000 xuống dưới 10.000 dòng/giây sau vài triệu dòng), chỉ dùng
+    làm phương án dự phòng.
+    """
+    conn.execute("DROP TABLE IF EXISTS stg_scope")
     conn.execute(STAGING_DDL)
     total = 0
-    with conn.cursor() as cur, cur.copy("COPY stg_scope FROM STDIN (FORMAT csv)") as copy:
+    psql = find_psql()
+    if psql is None:
+        print("  Không tìm thấy psql, dùng psycopg (chậm hơn nhiều)", file=sys.stderr, flush=True)
+        with conn.cursor() as cur, cur.copy("COPY stg_scope FROM STDIN (FORMAT csv)") as copy:
+            for batch in batches:
+                copy.write(batch_to_csv(batch))
+                total += batch.num_rows
+                if progress:
+                    progress(total)
+        return total
+
+    base, via_docker = psql
+    info = pg_conninfo()
+    env = {**os.environ, "PGPASSWORD": info["password"]}
+    proc = subprocess.Popen(psql_args(base, info, via_docker), stdin=subprocess.PIPE,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env)
+    try:
         for batch in batches:
-            copy.write(batch_to_csv(batch))
+            proc.stdin.write(batch_to_csv(batch))
             total += batch.num_rows
             if progress:
                 progress(total)
+        proc.stdin.close()
+    except BrokenPipeError:
+        pass  # psql đã thoát vì lỗi; thông báo lỗi đọc ở dưới
+    error = proc.stderr.read().decode("utf-8", errors="replace")
+    if proc.wait() != 0:
+        raise RuntimeError(f"psql \\copy thất bại: {error.strip()[:500]}")
     return total
 
 
