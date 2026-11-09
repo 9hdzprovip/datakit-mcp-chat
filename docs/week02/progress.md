@@ -9,8 +9,26 @@ Cập nhật ngày 09/11/2026. Nhánh làm việc: `feat/week02-crawler-mcp`, ti
 - [ ] Thử MCP Hello bằng MCP Inspector và một client (Claude Desktop hoặc Copilot Chat).
 - [x] Crawler pilot: đọc bằng API xem trước, lọc vùng/kỳ, UPSERT trong transaction, ghi `crawl_log`.
 - [x] Chạy lại cùng mẫu không tạo dòng trùng.
-- [ ] Snapshot BigQuery (trả phí, cần duyệt) và nạp đủ phạm vi; đối chiếu 3–5 SQL giữa BigQuery và local.
+- [x] Quét BigQuery 1 lần, lưu Parquet (crawl 6, 73,83 GB, 45.509.962 dòng).
+- [ ] Nạp đủ vào PostgreSQL. Máy công ty chưa xong (crawl 8, 9 bị dừng vì tắt máy cuối ngày).
+- [ ] Đối chiếu 5 câu SQL giữa BigQuery và local.
 - [ ] Hoàn thiện thiết kế tool, hướng dẫn chạy và kết quả thử.
+
+## Đang dở: nạp đủ ở máy cá nhân (tối 09/11/2026)
+
+Việc tiếp theo là nạp đủ tháng 10 vào PostgreSQL của máy cá nhân (Docker, cổng 5433).
+**Không chạy `--snapshot --execute`**: nguồn đã được quét, quét lại tốn thêm 73 GB.
+
+1. Chuẩn bị: `docker compose up -d`; `.env` có `PGPORT=5433` (xem `.env.example`);
+   `pip install -r requirements.txt`; chạy `db/migrations/02_crawl_log_scope.sql` và
+   `03_indexes_source_ref.sql` trên `ads_local` nếu database Docker đã tạo trước ngày 09/11.
+2. Tải lại kết quả quét (không quét lại, 0 byte; chỉ được **trước khoảng 15h ngày 10/11/2026**):
+   `python scripts/crawl.py --snapshot --resume-job ff7fea88-012b-4c25-97e5-cc5c356aa965`.
+   Quá hạn thì chép thư mục `data/snapshots/scope_de_fr_es_20261001_20261031/` từ máy công ty.
+3. Nạp: `python scripts/crawl.py --load-snapshot --truncate-first`. COPY đi qua `psql`, tự dùng `psql`
+   trong container `dac-postgres` nếu máy không cài. Muốn có dữ liệu nhanh để code thì thêm `--limit 2000000`.
+4. Nếu nạp xong trước khoảng 15h ngày 10/11: `python scripts/reconcile.py --execute`
+   (dry run trước, quét vài GB trên bảng kết quả tạm).
 
 ## Crawler pilot
 
