@@ -11,7 +11,9 @@ BigQuery (public Google Ads Transparency Center) → Python crawler → local Po
 Chat app → MCP server → local PostgreSQL
 ```
 
-The MCP server only queries the local database; only the crawler talks to BigQuery. Week 1 (source analysis, schema, 15 business queries, verification) is done. Week 2 = crawler v1 (small pilot sample, UPSERT, reconcile with BigQuery, measure local size before full load) + a first "hello" MCP server. Neither exists yet. Current status lives in `docs/week01/progress.md`.
+The MCP server only queries the local database; only the crawler talks to BigQuery. Week 1 (source analysis, schema, 15 business queries, verification) is done. Week 2 = crawler v1 (small pilot sample, UPSERT, reconcile with BigQuery, measure local size before full load) + a first "hello" MCP server. Pilot crawler and MCP hello exist; the paid full load does not. Current status lives in `docs/week02/progress.md`.
+
+Crawler layout: `scripts/crawl.py` (CLI) → `crawler/source.py` (BigQuery read) → `crawler/transform.py` (pure filtering/mapping, mirrors `sql/source_scope.sql` in Python; raises `DataConflict` on differing duplicates) → `crawler/load.py` (UPSERT SQL + `crawl_log`). Connection settings in `crawler/settings.py`.
 
 Docs, README, script messages and comments are written in Vietnamese — keep that convention when editing them.
 
@@ -23,8 +25,21 @@ Windows / PowerShell, run from repo root. BigQuery access uses ADC (`gcloud auth
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-# Local PostgreSQL 17 (needs POSTGRES_PASSWORD in .env, which is gitignored)
-docker compose up -d          # 127.0.0.1:5433, db ads_local, user ads_user
+# Local PostgreSQL: connection comes from PG* vars in .env (see .env.example, gitignored)
+#   personal machine: docker compose up -d   -> 127.0.0.1:5433 (also needs POSTGRES_PASSWORD)
+#   company machine:  native PostgreSQL 18   -> 127.0.0.1:5432, no Docker available
+# Existing databases need db/migrations/*.sql applied by hand (01_schema.sql only runs on fresh init).
+
+# Crawler (pilot = preview API, free; full paid load not implemented yet)
+.\.venv\Scripts\python.exe scripts/crawl.py --pilot 1000 --dry-run
+.\.venv\Scripts\python.exe scripts/crawl.py --pilot 1000
+
+# Tests (unittest, no DB/BigQuery needed)
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+.\.venv\Scripts\python.exe -m unittest tests.test_transform.ExtractTest.test_period_overlap_includes_boundaries
+
+# MCP hello server (stdio). mcp SDK is 2.x: FastMCP was renamed MCPServer (mcp.server.mcpserver)
+.\.venv\Scripts\python.exe mcp_server/hello_server.py
 
 # Source checks (print to screen; add --output file.json to save)
 .\.venv\Scripts\python.exe scripts/profile_source.py --sample-size 100   # preview API, no query job
@@ -33,7 +48,7 @@ docker compose up -d          # 127.0.0.1:5433, db ads_local, user ads_user
 .\.venv\Scripts\python.exe scripts/verify_source.py                      # dry run only by default
 ```
 
-There are no tests, linter, or build step.
+There is no linter or build step. On the company machine PowerShell blocks `.ps1` scripts, so use cmd (or `gcloud.cmd`).
 
 ### Cost safety (important)
 
