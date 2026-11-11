@@ -21,12 +21,15 @@ phục vụ 15 câu hỏi nghiệp vụ ở [business-questions.md](../week01/bu
   1–50, ngày dạng `YYYY-MM-DD`. Tên cột lấy từ dict trong code, giá trị truyền bằng tham số SQL.
 - **An toàn khi chạy**: kết nối `default_transaction_read_only=on`, `statement_timeout` 50 giây,
   `lock_timeout` 5 giây; lỗi được đổi thành thông báo tiếng Việt dễ hiểu.
+- **Bảng tổng hợp sẵn** (`agg_*`, [crawler/aggregates.py](../../crawler/aggregates.py)): trên dữ liệu
+  đủ 45,5 triệu dòng, đếm trực tiếp mất 20 giây đến hơn 50 giây mỗi lần gọi. Dữ liệu chỉ đổi khi
+  crawler nạp lại, nên crawler đếm sẵn ngay sau `--load-snapshot`; tool chỉ đọc vài trăm đến vài
+  nghìn dòng. `region` bỏ trống đọc dòng `ALL`, đếm ID khác nhau trên toàn phạm vi.
+  [check_aggregates.py](../../scripts/check_aggregates.py) đối chiếu với SQL đếm trực tiếp.
 - **Kết quả**: JSON gồm `region`, `note` (phạm vi dữ liệu) và `rows`, để mô hình luôn nhắc phạm vi.
 - **Hướng dẫn cho mô hình** (`INSTRUCTIONS`): gửi kèm server; LibreChat đưa vào system prompt nhờ
   `serverInstructions: true` trong [librechat.yaml](../../librechat/librechat.yaml).
 
 ## Việc tiếp theo
 
-- Đo thời gian từng tool trên dữ liệu đủ 45,5 triệu dòng; `scope_overview` và `top_advertisers`
-  quét nhiều nhất, có thể cần bảng tổng hợp sẵn nếu quá 10 giây.
 - Thử với LibreChat: mô hình có chọn đúng tool cho 15 câu hỏi không.

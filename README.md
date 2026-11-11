@@ -67,6 +67,10 @@ Nạp vào PostgreSQL (chỉ đọc file, không đụng BigQuery):
 .\.venv\Scripts\python.exe scripts\crawl.py --load-snapshot --truncate-first  # đủ 45,5 triệu dòng
 ```
 
+Nạp đủ mất khoảng 1,5 giờ trên máy 16 GB RAM, database khoảng 17 GB. Sau khi nạp, crawler tự tính
+bảng tổng hợp cho MCP tool (`agg_*`); muốn tính lại riêng: `scripts\crawl.py --refresh-aggregates`.
+Không mở bảng lớn bằng "View All Rows" trong pgAdmin (tải hết vào RAM); dùng "First 100 Rows".
+
 ### 4. Chat
 
 ```powershell
@@ -82,7 +86,7 @@ Thử: "Top 10 nhà quảng cáo ở DE?", "Phân bố định dạng quảng c�
 ## MCP server
 
 7 tool, chỉ đọc (`default_transaction_read_only`, timeout 50 giây), SQL cố định nên mô hình không
-tự viết SQL. Server gửi kèm hướng dẫn cho mô hình (`INSTRUCTIONS` trong `ads_server.py`): phạm vi dữ
+tự viết SQL. Tool số liệu đọc bảng tổng hợp đếm sẵn sau mỗi lần nạp, nên trả lời dưới 1 giây. Server gửi kèm hướng dẫn cho mô hình (`INSTRUCTIONS` trong `ads_server.py`): phạm vi dữ
 liệu, chọn tool nào, không bịa số. Chi tiết tool: [docs/week02/tool-design.md](docs/week02/tool-design.md).
 
 ```powershell
@@ -107,7 +111,8 @@ Dùng PostgreSQL cài trên máy thay vì container: đặt `MCP_PGHOST=host.doc
 | Lỗi | Cách xử lý |
 |---|---|
 | Tool báo "Bảng đang bị khóa" | Crawler đang nạp; chờ nạp xong |
-| Tool báo quá 50 giây | Hỏi hẹp lại theo vùng; database vừa nạp thì chạy `ANALYZE` |
+| Tool báo "Chưa có bảng tổng hợp" | `scripts\crawl.py --refresh-aggregates` |
+| Sửa `ads_server.py` mà LibreChat không đổi | Build lại: `docker compose --profile chat up -d --build ads-mcp` |
 | LibreChat không thấy `dac-ads` | `docker compose logs ads-mcp`; kiểm tra `POSTGRES_PASSWORD` trong `.env` |
 | `docker compose` không có | Dùng `docker-compose` (bản cài riêng) với cùng tham số |
 

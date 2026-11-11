@@ -11,11 +11,12 @@ BigQuery (public Google Ads Transparency Center) → Python crawler → local Po
 Chat app → MCP server → local PostgreSQL
 ```
 
-The MCP server only queries the local database; only the crawler talks to BigQuery. Week 1 (source analysis, schema, 15 business queries, verification) is done. Week 2 = crawler v1 (small pilot sample, UPSERT, reconcile with BigQuery, measure local size before full load) + a first "hello" MCP server. Pilot crawler and MCP hello exist; the paid full load does not. Current status lives in `docs/week02/progress.md`.
+The MCP server only queries the local database; only the crawler talks to BigQuery. Week 1 (source analysis, schema, 15 business queries, verification) is done. Week 2 = crawler v1 (small pilot sample, UPSERT, reconcile with BigQuery, measure local size before full load) + a first "hello" MCP server. The October scope is fully loaded (crawl 11, 45.5M region rows, ~17 GB); `mcp_server/ads_server.py` (7 read-only tools) is served to LibreChat via Docker Compose profile `chat`. Current status lives in `docs/week02/progress.md`.
 
 Crawler layout: `scripts/crawl.py` (CLI, three modes) and `crawler/`:
 - Pilot: `source.py` (preview read) → `transform.py` (pure filtering, mirrors `sql/source_scope.sql` in Python; raises `DataConflict`) → `load.upsert`.
 - Full load: `snapshot.py` runs `sql/snapshot_scope.sql` once (no destination table: the project is a BigQuery Sandbox with a 10 GB storage cap) and streams the 24h anonymous result via Storage Read API into `data/snapshots/scope_<regions>_<from>_<to>/snapshot.parquet` + `manifest.json` (gitignored; refuses to re-scan if a manifest exists). `bulk.py` COPYs the Parquet into a temp `stg_scope`, rebuilds `creative_page_url` from the `creative_page_url_override` encoding, checks conflicts in SQL, bulk-UPSERTs, drops/recreates secondary indexes.
+- `aggregates.py` precomputes `agg_*` tables (DDL in `db/migrations/04_aggregates.sql`, run automatically) right after `--load-snapshot`; MCP tools read only these, since counting the raw tables takes 20–50+ s. Keep its counting semantics identical to Q01–Q15 and verify with `scripts/check_aggregates.py`.
 - `load.py` holds column lists and `upsert_sql()` shared by both paths, plus `crawl_log` helpers. Snapshot column order (`snapshot.SNAPSHOT_COLUMNS`) must match `bulk.STAGING_DDL`.
 
 Docs, README, script messages and comments are written in Vietnamese — keep that convention when editing them.
@@ -37,7 +38,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe scripts/crawl.py --pilot 1000 --dry-run     # preview API, free
 .\.venv\Scripts\python.exe scripts/crawl.py --snapshot                  # dry run only (~73.8 GB)
 .\.venv\Scripts\python.exe scripts/crawl.py --snapshot --execute        # PAID: scans source once, ask first
-.\.venv\Scripts\python.exe scripts/crawl.py --load-snapshot [--limit N] [--truncate-first]  # reads local Parquet only
+.\.venv\Scripts\python.exe scripts/crawl.py --load-snapshot [--limit N] [--truncate-first]  # reads local Parquet only, ~1.5 h for full scope
+.\.venv\Scripts\python.exe scripts/crawl.py --refresh-aggregates   # recompute agg_* tables only
 .\.venv\Scripts\python.exe scripts/reconcile.py [--execute]             # Q01/05/08/10/14 BigQuery vs local
 
 # Tests (unittest, no DB/BigQuery needed)

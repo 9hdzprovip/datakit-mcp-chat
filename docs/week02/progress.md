@@ -1,34 +1,61 @@
 # Tiến độ tuần 2
 
-Cập nhật ngày 09/11/2026. Nhánh làm việc: `feat/week02-crawler-mcp`, ticket [#2](https://github.com/dtvn-training/2026-HN-LeDucChinh/issues/2).
+Cập nhật ngày 11/11/2026. Nhánh làm việc: `feat/week02-crawler-mcp`, ticket [#2](https://github.com/dtvn-training/2026-HN-LeDucChinh/issues/2).
 
 ## Việc cần làm
 
-- [x] Chuẩn bị môi trường máy công ty: Python 3.15, gcloud + ADC, PostgreSQL 18 cài trực tiếp (không Docker).
+- [x] Chuẩn bị môi trường máy công ty: Python 3.15, gcloud + ADC, PostgreSQL 18 cài trực tiếp, Docker Desktop.
 - [x] MCP Hello có 3 tool (`echo`, `add`, `current_time`), chạy stdio; đã gọi thử bằng MCP client Python.
-- [ ] Thử MCP Hello bằng MCP Inspector và một client (Claude Desktop hoặc Copilot Chat).
 - [x] Crawler pilot: đọc bằng API xem trước, lọc vùng/kỳ, UPSERT trong transaction, ghi `crawl_log`.
 - [x] Chạy lại cùng mẫu không tạo dòng trùng.
 - [x] Quét BigQuery 1 lần, lưu Parquet (crawl 6, 73,83 GB, 45.509.962 dòng).
-- [ ] Nạp đủ vào PostgreSQL. Máy công ty chưa xong (crawl 8, 9 bị dừng vì tắt máy cuối ngày).
-- [ ] Đối chiếu 5 câu SQL giữa BigQuery và local.
-- [ ] Hoàn thiện thiết kế tool, hướng dẫn chạy và kết quả thử.
+- [x] Nạp đủ vào PostgreSQL (crawl 11, 11/11/2026).
+- [x] MCP DAC Ads: 7 tool chỉ đọc cho Q01–Q15, chạy stdio và HTTP; bảng tổng hợp sẵn để tool trả lời nhanh.
+- [x] LibreChat + DeepSeek gọi được MCP qua Docker Compose (profile `chat`).
+- [ ] Đối chiếu 5 câu SQL giữa BigQuery và local: bảng kết quả tạm trên BigQuery đã hết hạn (10/11);
+      cần quét lại nguồn (khoảng 73 GB, cần duyệt) hoặc đối chiếu với Parquet.
+- [ ] Thử 15 câu hỏi nghiệp vụ trong LibreChat, ghi lại tool mô hình chọn.
 
-## Đang dở: nạp đủ ở máy cá nhân (tối 09/11/2026)
+## Nạp đủ tháng 10 (crawl 11, 11/11/2026)
 
-Việc tiếp theo là nạp đủ tháng 10 vào PostgreSQL của máy cá nhân (Docker, cổng 5433).
-**Không chạy `--snapshot --execute`**: nguồn đã được quét, quét lại tốn thêm 73 GB.
+`python scripts/crawl.py --load-snapshot --truncate-first` trên PostgreSQL 18 máy công ty, đọc file Parquet,
+không đụng BigQuery. Crawl 8, 9 trước đó dừng giữa chừng vì tắt máy cuối ngày (ghi `failed`).
 
-1. Chuẩn bị: `docker compose up -d`; `.env` có `PGPORT=5433` (xem `.env.example`);
-   `pip install -r requirements.txt`; chạy `db/migrations/02_crawl_log_scope.sql` và
-   `03_indexes_source_ref.sql` trên `ads_local` nếu database Docker đã tạo trước ngày 09/11.
-2. Tải lại kết quả quét (không quét lại, 0 byte; chỉ được **trước khoảng 15h ngày 10/11/2026**):
-   `python scripts/crawl.py --snapshot --resume-job ff7fea88-012b-4c25-97e5-cc5c356aa965`.
-   Quá hạn thì chép thư mục `data/snapshots/scope_de_fr_es_20261001_20261031/` từ máy công ty.
-3. Nạp: `python scripts/crawl.py --load-snapshot --truncate-first`. COPY đi qua `psql`, tự dùng `psql`
-   trong container `dac-postgres` nếu máy không cài. Muốn có dữ liệu nhanh để code thì thêm `--limit 2000000`.
-4. Nếu nạp xong trước khoảng 15h ngày 10/11: `python scripts/reconcile.py --execute`
-   (dry run trước, quét vài GB trên bảng kết quả tạm).
+| Bước | Thời gian |
+|---|---|
+| COPY 45.509.962 dòng vào bảng tạm qua `psql` | 12:48–12:53 (khoảng 158.000 dòng/giây) |
+| Đếm dòng lỗi, kiểm tra xung đột 3 khóa | 12:53–13:12 (0 xung đột) |
+| UPSERT advertisers / creatives / creative_regions | 13:12–13:14 / 13:14–13:43 / 13:43–14:12 |
+| Tạo lại index, ANALYZE | 14:12–14:15 |
+
+| Bảng | Số dòng | Dung lượng (gồm index) |
+|---|---|---|
+| advertisers | 1.166.484 | 203 MB |
+| creatives | 37.363.647 | 9,8 GB |
+| creative_regions | 45.509.962 (DE 21.565.327, FR 13.076.105, ES 10.868.530) | 7,0 GB |
+| Toàn database | | 17 GB (ước tính trước: 15–22 GB) |
+
+Số dòng khớp `manifest.json`; 0 dòng ngày lỗi, 0 dòng thiếu khóa.
+
+Bước chậm nhất là `SELECT DISTINCT` trên mọi cột trước khi UPSERT: `INSERT ... SELECT` không chạy song song
+và database dùng collation Windows (`English_United States.1252`) nên so sánh chuỗi chậm. Có thể rút ngắn
+bằng lọc trùng theo khóa (`DISTINCT ON`, vì kiểm tra xung đột đã chứng minh mỗi khóa chỉ có một bộ giá trị)
+và `COLLATE "C"`; chưa làm vì lần nạp hiện tại đã đúng.
+
+Không mở bảng lớn bằng "View All Rows" trong pgAdmin: pgAdmin tải hết vào RAM (đo được 25 GB), làm
+máy hết bộ nhớ. Dùng "First 100 Rows" hoặc câu SQL có `LIMIT`.
+
+## Bảng tổng hợp cho MCP tool
+
+Đo trên dữ liệu đủ, tool đếm trực tiếp mất 20 giây đến hơn 50 giây (5/9 lần gọi bị ngắt ở giới hạn 50 giây).
+Dữ liệu chỉ đổi khi crawler nạp lại, nên [crawler/aggregates.py](../../crawler/aggregates.py) đếm sẵn
+một lần vào các bảng `agg_*` ([04_aggregates.sql](../../db/migrations/04_aggregates.sql)) ngay sau
+`--load-snapshot`; tool chỉ đọc các bảng này.
+
+```text
+python scripts/crawl.py --refresh-aggregates   # tính lại trên dữ liệu đang có
+python scripts/check_aggregates.py             # đối chiếu với SQL đếm trực tiếp
+```
 
 ## Crawler pilot
 
