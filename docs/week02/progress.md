@@ -57,6 +57,21 @@ python scripts/crawl.py --refresh-aggregates   # tính lại trên dữ liệu �
 python scripts/check_aggregates.py             # đối chiếu với SQL đếm trực tiếp
 ```
 
+Kết quả ngày 11/11/2026 (crawl 11): tính bảng tổng hợp mất 778 giây. 7 tool trả lời trong 0,02–0,14 giây.
+Đối chiếu với SQL đếm trực tiếp (vùng ES và toàn phạm vi) khớp 6/6:
+
+| Phép so | Bảng tổng hợp | Đếm trực tiếp |
+|---|---|---|
+| Tổng quan ES + ALL (Q01, Q05, Q08, Q10, Q14) | 0,00 s | 329,8 s |
+| Top 20 nhà quảng cáo ES (Q11) | 0,02 s | 17,1 s |
+| Định dạng creative, ALL (Q06) | 0,00 s | 34,2 s |
+| Trạng thái xác minh nhà quảng cáo, ALL (Q04) | 0,00 s | 131,1 s |
+| Creative theo ngày ghi nhận đầu, ES (Q12) | 0,01 s | 9,3 s |
+| Nhóm cận dưới lượt hiển thị, ES (Q15) | 0,00 s | 76,7 s |
+
+Chọn bảng tổng hợp thay vì phân vùng: các câu hỏi đều đếm trên cả bảng, phân vùng theo `region_code` chỉ
+giảm phần dữ liệu phải quét khoảng 2–4 lần. Phân vùng theo tháng để dành khi nạp thêm tháng mới.
+
 ## Crawler pilot
 
 ```text

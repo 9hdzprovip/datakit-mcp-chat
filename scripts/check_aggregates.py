@@ -24,13 +24,25 @@ IN_SCOPE = f"EXISTS (SELECT 1 FROM creative_regions r WHERE r.creative_id = c.cr
 def checks(region):
     """(tên, SQL tổng hợp, SQL trực tiếp); cả hai trả các dòng (khóa, số) đã sắp xếp."""
     return [
-        ("overview", "SELECT region_code, advertisers, creatives, grant_creatives, region_records, "
-                     "records_with_bounds FROM agg_overview ORDER BY 1",
-         "SELECT COALESCE(r.region_code, 'ALL'), COUNT(DISTINCT c.advertiser_id), COUNT(DISTINCT r.creative_id), "
-         "COUNT(DISTINCT r.creative_id) FILTER (WHERE c.is_funded_by_google_ad_grants), COUNT(*), "
-         "COUNT(*) FILTER (WHERE r.times_shown_lower_bound IS NOT NULL AND r.times_shown_upper_bound IS NOT NULL) "
-         f"FROM creative_regions r JOIN creatives c USING (creative_id) WHERE {SCOPE} "
-         "GROUP BY ROLLUP(r.region_code) ORDER BY 1"),
+        # COUNT(DISTINCT) kèm ROLLUP trên 45 triệu dòng chạy hơn 10 phút (sắp xếp một luồng); đếm ID khác
+        # nhau bằng SELECT DISTINCT (hash, song song) cho vùng chọn và ALL, kết quả tương đương.
+        (f"overview {region} + ALL",
+         "SELECT region_code, advertisers, creatives, grant_creatives, region_records, records_with_bounds "
+         "FROM agg_overview WHERE region_code IN (%(region)s, 'ALL') ORDER BY 1",
+         "WITH rec AS (SELECT r.region_code AS k, COUNT(*) AS n, COUNT(*) FILTER (WHERE r.times_shown_lower_bound "
+         "IS NOT NULL AND r.times_shown_upper_bound IS NOT NULL) AS b FROM creative_regions r "
+         f"WHERE {SCOPE} GROUP BY ROLLUP(r.region_code)), "
+         "cr AS (SELECT %(region)s AS k, COUNT(*) AS n, COUNT(*) FILTER (WHERE g) AS g FROM ("
+         "SELECT DISTINCT r.creative_id, c.is_funded_by_google_ad_grants AS g FROM creative_regions r "
+         "JOIN creatives c USING (creative_id) WHERE r.region_code = %(region)s AND r.first_shown <= %(end)s "
+         "AND r.last_shown >= %(start)s) x UNION ALL SELECT 'ALL', COUNT(*), "
+         f"COUNT(*) FILTER (WHERE c.is_funded_by_google_ad_grants) FROM creatives c WHERE {IN_SCOPE}), "
+         "adv AS (SELECT %(region)s AS k, COUNT(*) AS n FROM (SELECT DISTINCT c.advertiser_id FROM creative_regions r "
+         "JOIN creatives c USING (creative_id) WHERE r.region_code = %(region)s AND r.first_shown <= %(end)s "
+         "AND r.last_shown >= %(start)s) x UNION ALL SELECT 'ALL', COUNT(*) FROM (SELECT DISTINCT c.advertiser_id "
+         f"FROM creatives c WHERE {IN_SCOPE}) y) "
+         "SELECT cr.k, adv.n, cr.n, cr.g, rec.n, rec.b FROM cr JOIN adv USING (k) "
+         "JOIN rec ON COALESCE(rec.k, 'ALL') = cr.k ORDER BY 1"),
         (f"top_advertisers {region}",
          "SELECT advertiser_id, total_creatives FROM agg_advertiser_creatives WHERE region_code = %(region)s "
          "ORDER BY total_creatives DESC, advertiser_id LIMIT 20",
