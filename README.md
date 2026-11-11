@@ -1,54 +1,122 @@
 # DAC — Phân tích dữ liệu quảng cáo bằng LLM và MCP
 
-Ứng dụng chat giúp người dùng hỏi số liệu quảng cáo bằng ngôn ngữ tự nhiên.
+Ứng dụng chat trả lời câu hỏi về dữ liệu quảng cáo bằng ngôn ngữ tự nhiên. Dữ liệu lấy từ
+Google Ads Transparency Center (BigQuery công khai): vùng DE/FR/ES, tháng 10/2026.
 
 ```text
-BigQuery → Python crawler → PostgreSQL local
-Ứng dụng chat → MCP server → PostgreSQL local
+BigQuery ──(crawler, quét 1 lần)──> file Parquet ──> PostgreSQL
+LibreChat ──> mô hình AI ──(gọi tool)──> MCP DAC Ads ──(chỉ đọc)──> PostgreSQL
 ```
 
-MCP truy vấn database local; crawler phụ trách lấy dữ liệu từ BigQuery.
+| Thư mục | Nội dung |
+|---|---|
+| `crawler/`, `scripts/crawl.py` | Lấy dữ liệu BigQuery, lưu Parquet, nạp PostgreSQL |
+| `mcp_server/ads_server.py` | MCP server: 7 tool trả lời 15 câu hỏi nghiệp vụ, kèm hướng dẫn cho mô hình |
+| `librechat/` | Cấu hình LibreChat nối với MCP server |
+| `db/` | Schema (`init/`) và migration cho database đã có (`migrations/`) |
+| `sql/`, `docs/` | SQL nguồn, tài liệu từng tuần |
+| `tests/` | Kiểm thử, không cần database hay BigQuery |
+
+## Yêu cầu
+
+- Docker Desktop (có Docker Compose).
+- Python 3.12+ để chạy crawler.
+- Ổ trống khoảng 40 GB (database đủ dữ liệu khoảng 20 GB, file Parquet 2,3 GB).
+- API key của một mô hình có tool calling để chat: DeepSeek (đã cấu hình sẵn), Gemini, OpenAI hoặc Anthropic.
+
+## Chạy từ đầu
+
+### 1. Cấu hình
+
+```powershell
+git clone https://github.com/dtvn-training/2026-HN-LeDucChinh.git
+cd 2026-HN-LeDucChinh
+copy .env.example .env                     # điền PGPASSWORD và POSTGRES_PASSWORD (giống nhau), PGPORT=5433
+copy librechat\.env.example librechat\.env
+python scripts\gen_librechat_secrets.py    # dán kết quả vào librechat\.env, rồi điền API key mô hình
+```
+
+Không commit `.env` và `librechat/.env`; cả hai đã có trong `.gitignore`.
+
+### 2. Database
+
+```powershell
+docker compose up -d                       # PostgreSQL 17 tại 127.0.0.1:5433, tự tạo bảng
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+### 3. Dữ liệu
+
+File Parquet (2,3 GB) không nằm trong git. Có hai cách lấy:
+
+- **Có sẵn file** (chép từ người đã quét): đặt vào
+  `data/snapshots/scope_de_fr_es_20261001_20261031/` gồm `snapshot.parquet` và `manifest.json`.
+- **Tự quét BigQuery**: cần project GCP và `gcloud auth application-default login`; quét khoảng
+  73 GB (trong hạn mức miễn phí 1 TB/tháng). Sửa `BQ_PROJECT` trong `crawler/settings.py`.
+
+  ```powershell
+  .\.venv\Scripts\python.exe scripts\crawl.py --snapshot             # dry run: xem số byte
+  .\.venv\Scripts\python.exe scripts\crawl.py --snapshot --execute   # quét thật, đúng 1 lần
+  ```
+
+Nạp vào PostgreSQL (chỉ đọc file, không đụng BigQuery):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\crawl.py --load-snapshot --limit 2000000   # thử nhanh 2 triệu dòng
+.\.venv\Scripts\python.exe scripts\crawl.py --load-snapshot --truncate-first  # đủ 45,5 triệu dòng
+```
+
+### 4. Chat
+
+```powershell
+docker compose --profile chat up -d --build
+```
+
+Mở http://localhost:3080, tạo tài khoản (lần đầu). Tạo Agent: chọn mô hình DeepSeek `deepseek-flash`,
+thêm MCP server `dac-ads` (7 tool), lưu rồi chat với Agent đó.
+Sau khi tạo tài khoản, đặt `ALLOW_REGISTRATION=false` trong `librechat/.env` rồi chạy lại lệnh trên.
+
+Thử: "Top 10 nhà quảng cáo ở DE?", "Phân bố định dạng quảng cáo ở FR?", "Dữ liệu nạp đến đâu rồi?".
+
+## MCP server
+
+7 tool, chỉ đọc (`default_transaction_read_only`, timeout 50 giây), SQL cố định nên mô hình không
+tự viết SQL. Server gửi kèm hướng dẫn cho mô hình (`INSTRUCTIONS` trong `ads_server.py`): phạm vi dữ
+liệu, chọn tool nào, không bịa số. Chi tiết tool: [docs/week02/tool-design.md](docs/week02/tool-design.md).
+
+```powershell
+# stdio: Claude Desktop, MCP Inspector
+npx @modelcontextprotocol/inspector .\.venv\Scripts\python.exe mcp_server\ads_server.py
+# HTTP: http://127.0.0.1:8000/mcp (container ads-mcp chạy cách này)
+.\.venv\Scripts\python.exe mcp_server\ads_server.py --http
+```
+
+Dùng PostgreSQL cài trên máy thay vì container: đặt `MCP_PGHOST=host.docker.internal` và
+`MCP_PGPORT=5432` trong `.env`. PostgreSQL phải cho phép kết nối từ Docker (`listen_addresses` và
+`pg_hba.conf`).
+
+## Kiểm thử
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+```
+
+## Lỗi thường gặp
+
+| Lỗi | Cách xử lý |
+|---|---|
+| Tool báo "Bảng đang bị khóa" | Crawler đang nạp; chờ nạp xong |
+| Tool báo quá 50 giây | Hỏi hẹp lại theo vùng; database vừa nạp thì chạy `ANALYZE` |
+| LibreChat không thấy `dac-ads` | `docker compose logs ads-mcp`; kiểm tra `POSTGRES_PASSWORD` trong `.env` |
+| `docker compose` không có | Dùng `docker-compose` (bản cài riêng) với cùng tham số |
 
 ## Tiến độ
 
-- Tuần 1: đã hoàn thành phần kỹ thuật; [15 SQL và khóa đã kiểm chứng trên nguồn](docs/week01/verification-results.md).
-- Tuần 2: [đã setup thư mục](docs/week02/progress.md), tiếp theo viết crawler v1 và MCP Hello.
-- Tuần 3–8: phát triển tool, tích hợp chat, kiểm thử và bàn giao.
+- Tuần 1: phân tích nguồn, schema, [15 câu hỏi và SQL đã kiểm chứng](docs/week01/verification-results.md).
+- Tuần 2: crawler v1, MCP server, LibreChat — [tiến độ](docs/week02/progress.md).
+- Tuần 3–8: tối ưu tool, đánh giá câu trả lời, kiểm thử và bàn giao.
 
-## Tài liệu tuần 1
-
-- [Tiến độ](docs/week01/progress.md)
-- [LLM, tool calling và MCP](docs/week01/llm-tool-calling-mcp.md)
-- [Từ điển dữ liệu](docs/week01/bigquery-data-dictionary.md)
-- [15 câu hỏi và SQL](docs/week01/business-questions.md)
-- [Thiết kế database](docs/week01/database-design.md)
-- [Phạm vi crawl](docs/week01/crawl-scope.md)
-
-PostgreSQL chạy bằng Docker Compose tại `127.0.0.1:5433`, database `ads_local`.
-Mật khẩu đặt trong `.env` trên máy; không đưa file này lên Git.
-
-## Setup tuần 2
-
-- `crawler/`: code lấy và nạp dữ liệu BigQuery → PostgreSQL.
-- `mcp_server/`: MCP Hello, sau đó bổ sung tool database.
-- `tests/`: kiểm thử chuyển dữ liệu, UPSERT và tool khi triển khai.
-- `db/migrations/`: SQL cập nhật database đã tồn tại; `db/init/` khởi tạo database mới.
-- `docs/week02/`: [tiến độ](docs/week02/progress.md) và [thiết kế tool](docs/week02/tool-design.md).
-
-Dùng lại SQL trong `sql/` và script khảo sát trong `scripts/`.
-[.env.example](.env.example) là mẫu cấu hình cho máy mới; các thư mục code hiện mới là khung setup.
-
-## Kiểm tra mẫu nguồn
-
-Dùng Python và ADC đã xác thực, chạy tại thư mục repo:
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe scripts/profile_source.py --sample-size 100
-```
-
-Script đọc mẫu bằng API xem trước, không tạo query job; mặc định chỉ hiển thị kết quả.
-Khi cần lưu JSON, thêm `--output ten-file.json`; các script kiểm tra khác cũng hỗ trợ tùy chọn này.
-Mẫu không lọc vùng/thời gian và không ngẫu nhiên,
-nên chưa xác nhận được khóa trên toàn bộ nguồn. Xem thêm [ví dụ BigQuery](https://docs.cloud.google.com/bigquery/docs/samples/bigquery-browse-table).
+Tài liệu tuần 1: [tiến độ](docs/week01/progress.md), [LLM và MCP](docs/week01/llm-tool-calling-mcp.md),
+[từ điển dữ liệu](docs/week01/bigquery-data-dictionary.md), [câu hỏi nghiệp vụ](docs/week01/business-questions.md),
+[thiết kế database](docs/week01/database-design.md), [phạm vi crawl](docs/week01/crawl-scope.md).
