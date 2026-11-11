@@ -145,7 +145,7 @@ def data_status() -> dict:
         row["scope_regions"] = list(row["scope_regions"] or [])
     refresh = run("SELECT crawl_id, refreshed_at, seconds FROM agg_refresh")
     return _result(rows, aggregates=refresh[0] if refresh else None,
-                   hint="mode=full là nạp đủ phạm vi; pilot/full-test chỉ là mẫu. Số liệu của các tool "
+                   hint="mode=full là nạp đủ phạm vi; sample/pilot/full-test chỉ là mẫu nhỏ, số đếm nhỏ hơn thực tế nhiều lần. Số liệu của các tool "
                         "lấy từ bảng tổng hợp tính sau lượt crawl `aggregates.crawl_id`.")
 
 
