@@ -21,8 +21,9 @@ LibreChat ──> mô hình AI ──(gọi tool)──> MCP DAC Ads ──(ch�
 
 - Docker Desktop (có Docker Compose).
 - Python 3.12+ để chạy crawler.
-- Ổ trống khoảng 40 GB (database đủ dữ liệu khoảng 20 GB, file Parquet 2,3 GB).
-- API key của một mô hình có tool calling để chat: DeepSeek (đã cấu hình sẵn), Gemini, OpenAI hoặc Anthropic.
+- Ổ trống: vài trăm MB nếu chỉ chạy dữ liệu mẫu; khoảng 40 GB nếu nạp đủ (database 17 GB, Parquet 2,3 GB).
+- API key của một mô hình có tool calling: Groq (miễn phí, khuyên dùng), DeepSeek, OpenRouter (model `:free`)
+  hoặc GitHub Models; đã cấu hình sẵn trong `librechat/librechat.yaml`.
 
 ## Chạy từ đầu
 
@@ -48,10 +49,28 @@ python -m venv .venv
 
 ### 3. Dữ liệu
 
-File Parquet (2,3 GB) không nằm trong git. Có hai cách lấy:
+**Chạy thử nhanh với dữ liệu mẫu (có sẵn trong repo, 2,7 MB, vài giây):**
 
-- **Có sẵn file** (chép từ người đã quét): đặt vào
-  `data/snapshots/scope_de_fr_es_20261001_20261031/` gồm `snapshot.parquet` và `manifest.json`.
+```powershell
+.\.venv\Scripts\python.exe scripts\crawl.py --load-snapshot samples\oct2026_de_fr_es --truncate-first
+```
+
+Mẫu gồm 37.526 creative (1/1000, chọn cố định theo `crc32(creative_id)`) với mọi bản ghi vùng của
+chúng: 45.497 dòng. Số đếm nhỏ hơn dữ liệu thật khoảng 1000 lần nhưng thứ hạng gần giống (top nhà
+quảng cáo DE vẫn là Booking.com, Idealo, Amazon). `crawl_log` ghi mode `sample` để không nhầm với nạp đủ.
+Tạo lại mẫu từ snapshot đầy đủ: `scripts\make_sample.py`.
+
+**Dữ liệu đầy đủ (45,5 triệu dòng tháng 10/2026, DE/FR/ES).** File Parquet 2,3 GB không nằm trong git:
+
+- **Tải về**: [Google Drive](https://drive.google.com/drive/folders/1jB2ULYdrgqpoZKqh7NjSw4pk95oXj4gC) (cần quyền xem;
+  bị từ chối thì xin chủ thư mục). Đặt cả thư mục vào `data/snapshots/scope_de_fr_es_20261001_20261031/`
+  (gồm `snapshot.parquet` và `manifest.json`). Kiểm tra file nguyên vẹn:
+
+  ```powershell
+  certutil -hashfile data\snapshots\scope_de_fr_es_20261001_20261031\snapshot.parquet SHA256
+  # 13b3e8a46a12d82902d2cedb4254e5576626af7164ca0acdf32e73ba560d15e2
+  ```
+
 - **Tự quét BigQuery**: cần project GCP và `gcloud auth application-default login`; quét khoảng
   73 GB (trong hạn mức miễn phí 1 TB/tháng). Sửa `BQ_PROJECT` trong `crawler/settings.py`.
 
@@ -63,7 +82,7 @@ File Parquet (2,3 GB) không nằm trong git. Có hai cách lấy:
 Nạp vào PostgreSQL (chỉ đọc file, không đụng BigQuery):
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\crawl.py --load-snapshot --limit 2000000   # thử nhanh 2 triệu dòng
+.\.venv\Scripts\python.exe scripts\crawl.py --load-snapshot --limit 2000000   # thử 2 triệu dòng đầu
 .\.venv\Scripts\python.exe scripts\crawl.py --load-snapshot --truncate-first  # đủ 45,5 triệu dòng
 ```
 
@@ -77,7 +96,10 @@ Không mở bảng lớn bằng "View All Rows" trong pgAdmin (tải hết vào 
 docker compose --profile chat up -d --build
 ```
 
-Mở http://localhost:3080, tạo tài khoản (lần đầu). Tạo Agent: chọn mô hình DeepSeek `deepseek-flash`,
+Trên Windows, nếu build báo `additional privileges requested ... --allow=fs.read`: chạy `set COMPOSE_BAKE=false`
+rồi chạy lại lệnh trên.
+
+Mở http://localhost:3080, tạo tài khoản (lần đầu). Tạo Agent: chọn mô hình, ví dụ Groq `openai/gpt-oss-120b`,
 thêm MCP server `dac-ads` (7 tool), lưu rồi chat với Agent đó.
 Sau khi tạo tài khoản, đặt `ALLOW_REGISTRATION=false` trong `librechat/.env` rồi chạy lại lệnh trên.
 

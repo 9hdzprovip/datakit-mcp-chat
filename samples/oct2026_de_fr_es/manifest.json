@@ -1,0 +1,20 @@
+{
+  "regions": [
+    "DE",
+    "FR",
+    "ES"
+  ],
+  "start": "2026-10-01",
+  "end": "2026-10-31",
+  "job_id": "ff7fea88-012b-4c25-97e5-cc5c356aa965",
+  "sql_sha256": "e7570b2357e45c5f256ed98857856e9b4da5cb262f7b1d60e3169b1d81f13f6d",
+  "sample": {
+    "method": "crc32(creative_id) % 1000 == 0",
+    "rate": 1000,
+    "source_rows": 45509962,
+    "creatives": 37526
+  },
+  "parquet_rows": 45497,
+  "parquet_bytes": 2733811,
+  "created_utc": "2026-11-11T09:40:42.810152+00:00"
+}

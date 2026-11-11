@@ -5,8 +5,10 @@ cache: true
 interface:
   agents: true
 
-# DeepSeek: API tương thích OpenAI, cả hai model hỗ trợ tool calling (cần cho MCP). deepseek-chat cũ = deepseek-flash.
+# Các nguồn mô hình. Mô hình phải hỗ trợ tool calling thì mới gọi được MCP.
+# Endpoint thiếu key trong librechat/.env vẫn hiện trong danh sách nhưng gọi sẽ báo lỗi xác thực.
 endpoints:
+  # DeepSeek: API tương thích OpenAI, cả hai model hỗ trợ tool calling. deepseek-chat cũ = deepseek-flash.
   custom:
     - name: "DeepSeek"
       apiKey: "${DEEPSEEK_API_KEY}"
@@ -17,6 +19,48 @@ endpoints:
       titleConvo: true
       titleModel: "deepseek-flash"
       modelDisplayLabel: "DeepSeek"
+
+    # Groq (miễn phí, giới hạn số request/phút). fetch: lấy danh sách model thật bằng key;
+    # default chỉ dùng khi không lấy được. Ngày 11/11/2026 cả 3 model dưới gọi đúng tool (dưới 1 giây).
+    - name: "Groq"
+      apiKey: "${GROQ_API_KEY}"
+      baseURL: "https://api.groq.com/openai/v1"
+      models:
+        default: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
+        fetch: true
+      titleConvo: true
+      titleModel: "current_model"
+      modelDisplayLabel: "Groq"
+
+    # OpenRouter: chỉ liệt kê model ":free" gọi được tool (kiểm tra 11/11/2026 qua
+    # https://openrouter.ai/api/v1/models, supported_parameters có "tools"). Danh sách miễn phí hay đổi.
+    # Gói miễn phí: 50 request/ngày; model miễn phí có lúc bị giới hạn tạm thời (lỗi 429), khi đó
+    # LibreChat tự thử lại mà không báo lỗi nên trông như bị treo. Đã bỏ gemma-4-31b vì hay bị 429.
+    # Biến OPENROUTER_KEY, không dùng OPENROUTER_API_KEY (LibreChat sẽ đè cả endpoint OpenAI).
+    - name: "OpenRouter"
+      apiKey: "${OPENROUTER_KEY}"
+      baseURL: "https://openrouter.ai/api/v1"
+      models:
+        default:
+          - "nvidia/nemotron-3-ultra-550b-a55b:free"
+          - "nvidia/nemotron-3.5-super-vl:free"
+        fetch: false
+      titleConvo: true
+      titleModel: "current_model"
+      dropParams: ["stop"]
+      modelDisplayLabel: "OpenRouter"
+
+    # GitHub Models (miễn phí theo tài khoản GitHub, giới hạn request chặt). Token: GitHub
+    # fine-grained token có quyền "Models: read". Mạng công ty chặn models.github.ai (11/11/2026).
+    - name: "GitHub Models"
+      apiKey: "${GITHUB_MODELS_TOKEN}"
+      baseURL: "https://models.github.ai/inference"
+      models:
+        default: ["openai/gpt-4.1-mini", "openai/gpt-4.1"]
+        fetch: false
+      titleConvo: true
+      titleModel: "current_model"
+      modelDisplayLabel: "GitHub Models"
 
 # MCP DAC Ads chạy trong container ads-mcp (compose.yaml, profile "chat").
 # serverInstructions: đưa INSTRUCTIONS của server (phạm vi dữ liệu, quy tắc trả lời) vào system prompt.

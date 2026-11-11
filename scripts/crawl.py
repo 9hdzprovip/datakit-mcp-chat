@@ -174,7 +174,8 @@ def run_load_snapshot(args):
     manifest = snapshot.read_manifest(directory)
     if not manifest:
         sys.exit(f"Chưa có snapshot hoàn chỉnh ở {directory}; chạy --snapshot --execute trước")
-    mode = "full" if args.limit is None else "full-test"
+    # Mẫu nhỏ trong repo (scripts/make_sample.py) ghi riêng để không bị hiểu là đã nạp đủ phạm vi.
+    mode = "sample" if manifest.get("sample") else "full" if args.limit is None else "full-test"
     started = time.monotonic()
     progress = progress_printer("đã COPY")
 
@@ -222,7 +223,7 @@ def run_refresh(conn, args, crawl_id=None):
 def run_refresh_only(args):
     with connect() as conn:
         crawl_id = conn.execute("SELECT MAX(crawl_id) FROM crawl_log WHERE status = 'success' "
-                                "AND mode IN ('full', 'full-test', 'pilot')").fetchone()[0]
+                                "AND mode IN ('full', 'full-test', 'sample', 'pilot')").fetchone()[0]
         counts = run_refresh(conn, args, crawl_id)
     if counts is None:
         sys.exit(1)
