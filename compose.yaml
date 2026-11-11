@@ -1,3 +1,5 @@
+# Mặc định chỉ chạy PostgreSQL:        docker compose up -d
+# Cả hệ thống chat (MCP + LibreChat):   docker compose --profile chat up -d --build
 services:
   postgres:
     image: postgres:17
@@ -22,5 +24,66 @@ services:
       timeout: 3s
       retries: 10
 
+  # MCP DAC Ads qua Streamable HTTP (http://ads-mcp:8000/mcp trong mạng Docker).
+  # Mặc định đọc PostgreSQL trong compose; dùng PostgreSQL cài trên máy thì đặt
+  # MCP_PGHOST=host.docker.internal và MCP_PGPORT=5432 trong .env.
+  ads-mcp:
+    profiles: ["chat"]
+    build:
+      context: .
+      dockerfile: mcp_server/Dockerfile
+    container_name: dac-ads-mcp
+    restart: unless-stopped
+    environment:
+      PGHOST: ${MCP_PGHOST:-postgres}
+      PGPORT: ${MCP_PGPORT:-5432}
+      PGDATABASE: ads_local
+      PGUSER: ads_user
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:8000:8000"   # để thử bằng MCP Inspector trên máy
+
+  mongodb:
+    profiles: ["chat"]
+    image: mongo:8
+    container_name: dac-mongodb
+    restart: unless-stopped
+    command: mongod --noauth   # chỉ trong mạng Docker, không mở cổng ra ngoài
+    volumes:
+      - mongo_data:/data/db
+
+  meilisearch:
+    profiles: ["chat"]
+    image: getmeili/meilisearch:v1.12
+    container_name: dac-meilisearch
+    restart: unless-stopped
+    env_file:
+      - path: librechat/.env
+        required: false
+    environment:
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - meili_data:/meili_data
+
+  librechat:
+    profiles: ["chat"]
+    image: ghcr.io/danny-avila/librechat:latest
+    container_name: dac-librechat
+    restart: unless-stopped
+    depends_on: [mongodb, meilisearch, ads-mcp]
+    env_file:
+      - path: librechat/.env    # khóa bí mật và API key mô hình, xem librechat/.env.example
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      MONGO_URI: mongodb://mongodb:27017/LibreChat
+      MEILI_HOST: http://meilisearch:7700
+    ports:
+      - "127.0.0.1:3080:3080"
+    volumes:
+      - ./librechat/librechat.yaml:/app/librechat.yaml:ro
+
 volumes:
   postgres_data:
+  mongo_data:
+  meili_data:

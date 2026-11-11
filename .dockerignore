@@ -1,0 +1,9 @@
+# Không gửi vào build context: dữ liệu vài GB, môi trường ảo, bí mật.
+data/
+.venv/
+.git/
+.env
+.env.*
+**/__pycache__/
+*.json
+docs/

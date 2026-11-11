@@ -1,0 +1,3 @@
+# Thư viện tối thiểu cho image MCP (không gồm BigQuery/pyarrow của crawler).
+mcp>=2,<3
+psycopg[binary]>=3.2,<4
