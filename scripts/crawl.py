@@ -41,6 +41,8 @@ def parse_args():
                       help="Quét nguồn 1 lần, lưu Parquet vào data/snapshots/")
     mode.add_argument("--load-snapshot", nargs="?", const="", metavar="DIR",
                       help="Nạp từ thư mục snapshot; mặc định theo --regions/--from/--to")
+    mode.add_argument("--refresh-aggregates", action="store_true",
+                      help="Chỉ tính lại bảng tổng hợp cho MCP tool (tự chạy sau --load-snapshot)")
     parser.add_argument("--regions", default="DE,FR,ES")
     parser.add_argument("--from", dest="start", type=date.fromisoformat, default=date(2026, 10, 1))
     parser.add_argument("--to", dest="end", type=date.fromisoformat, default=date(2026, 10, 31))
@@ -193,6 +195,7 @@ def run_load_snapshot(args):
 
         crawl_id, stats = run_logged(conn, mode, args, str(directory), work)
         after = table_counts(conn)
+        stats["aggregates"] = run_refresh(conn, args, crawl_id)
     if args.limit is None and stats["rows_source"] != manifest["parquet_rows"]:
         print(f"CẢNH BÁO: COPY {stats['rows_source']} dòng, manifest ghi {manifest['parquet_rows']}", file=sys.stderr)
     print(json.dumps({"mode": mode, "crawl_id": crawl_id, "snapshot": str(directory),
@@ -200,6 +203,31 @@ def run_load_snapshot(args):
                       "new_rows": {t: after[t] - before[t] for t in after}, "table_totals": after,
                       "seconds": round(time.monotonic() - started)},
                      ensure_ascii=False, indent=2, default=str))
+
+
+def run_refresh(conn, args, crawl_id=None):
+    """Tính lại bảng tổng hợp. Lỗi ở đây không làm hỏng dữ liệu đã nạp: chỉ cảnh báo và trả None."""
+    from crawler.aggregates import refresh_aggregates
+
+    print("  đang tính bảng tổng hợp cho MCP tool...", file=sys.stderr, flush=True)
+    try:
+        return refresh_aggregates(conn, args.regions, args.start, args.end, crawl_id,
+                                  log=lambda msg: print(msg, file=sys.stderr, flush=True))
+    except Exception as exc:  # noqa: BLE001
+        print(f"CẢNH BÁO: tính bảng tổng hợp thất bại ({exc}); dữ liệu đã nạp vẫn giữ nguyên. "
+              "Chạy lại: python scripts/crawl.py --refresh-aggregates", file=sys.stderr)
+        return None
+
+
+def run_refresh_only(args):
+    with connect() as conn:
+        crawl_id = conn.execute("SELECT MAX(crawl_id) FROM crawl_log WHERE status = 'success' "
+                                "AND mode IN ('full', 'full-test', 'pilot')").fetchone()[0]
+        counts = run_refresh(conn, args, crawl_id)
+    if counts is None:
+        sys.exit(1)
+    print(json.dumps({"mode": "refresh-aggregates", "crawl_id": crawl_id, "counts": counts},
+                     ensure_ascii=False, indent=2))
 
 
 def main():
@@ -211,6 +239,8 @@ def main():
         run_pilot(args)
     elif args.snapshot:
         run_snapshot(args)
+    elif args.refresh_aggregates:
+        run_refresh_only(args)
     else:
         run_load_snapshot(args)
 
