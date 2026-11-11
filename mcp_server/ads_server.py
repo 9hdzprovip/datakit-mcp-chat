@@ -28,7 +28,6 @@ from psycopg.rows import dict_row  # noqa: E402
 from crawler.settings import pg_conninfo  # noqa: E402
 
 REGIONS = ("DE", "FR", "ES")
-PERIOD = (date(2026, 10, 1), date(2026, 10, 31))
 SCOPE_NOTE = "Phạm vi: DE/FR/ES, bản ghi vùng có thời gian quảng cáo giao với 01–31/10/2026."
 # Claude Desktop hủy yêu cầu sau khoảng 60 giây; ngắt sớm hơn để trả lỗi rõ ràng thay vì treo.
 STATEMENT_TIMEOUT_MS = 50_000
@@ -115,15 +114,12 @@ def run(sql, params=()):
     return [{k: _json(v) for k, v in row.items()} for row in rows]
 
 
-def in_scope(region):
-    """Mệnh đề EXISTS: creative `c` có ít nhất một bản ghi vùng trong phạm vi (và vùng chọn nếu có).
-
-    Dùng EXISTS thay JOIN để mỗi creative chỉ tính một lần, không cần COUNT(DISTINCT).
-    """
-    regions = [region] if region else list(REGIONS)
-    sql = ("EXISTS (SELECT 1 FROM creative_regions r WHERE r.creative_id = c.creative_id "
-           "AND r.region_code = ANY(%s) AND r.first_shown <= %s AND r.last_shown >= %s)")
-    return sql, [regions, PERIOD[1], PERIOD[0]]
+def _agg(sql, params=()):
+    """Đọc bảng tổng hợp; rỗng vì chưa tính thì báo cách sửa thay vì trả kết quả trống."""
+    rows = run(sql, params)
+    if not rows and not run("SELECT 1 FROM agg_refresh"):
+        raise ToolError("Chưa có bảng tổng hợp. Chạy: python scripts/crawl.py --refresh-aggregates")
+    return rows
 
 
 def _result(rows, region=None, **extra):
@@ -131,10 +127,12 @@ def _result(rows, region=None, **extra):
 
 
 # --- Tool ---------------------------------------------------------------------------------
+# Tool số liệu đọc bảng agg_* (crawler/aggregates.py) đã đếm sẵn sau mỗi lần nạp, nên trả lời
+# dưới 1 giây; đếm trực tiếp trên 45 triệu dòng mất 20 giây đến hơn 50 giây mỗi lần gọi.
 
 @mcp.tool()
 def data_status() -> dict:
-    """Cho biết dữ liệu local đã nạp đến đâu: các lượt crawl gần nhất (trạng thái, số dòng, thời gian).
+    """Cho biết dữ liệu local đã nạp đến đâu: các lượt crawl gần nhất và lần tính bảng tổng hợp.
 
     Gọi tool này trước khi tin vào số liệu: nếu chưa có lượt `full` nào `success` thì database
     mới chỉ có dữ liệu mẫu (pilot), mọi số đếm sẽ nhỏ hơn thực tế.
@@ -145,7 +143,10 @@ def data_status() -> dict:
                "FROM crawl_log ORDER BY crawl_id DESC LIMIT 5")
     for row in rows:
         row["scope_regions"] = list(row["scope_regions"] or [])
-    return _result(rows, hint="mode=full là nạp đủ phạm vi; pilot/full-test chỉ là mẫu.")
+    refresh = run("SELECT crawl_id, refreshed_at, seconds FROM agg_refresh")
+    return _result(rows, aggregates=refresh[0] if refresh else None,
+                   hint="mode=full là nạp đủ phạm vi; pilot/full-test chỉ là mẫu. Số liệu của các tool "
+                        "lấy từ bảng tổng hợp tính sau lượt crawl `aggregates.crawl_id`.")
 
 
 @mcp.tool()
@@ -154,20 +155,12 @@ def scope_overview() -> dict:
 
     Mỗi dòng: số nhà quảng cáo, số creative, số creative tài trợ Google Ad Grants, số bản ghi vùng
     và tỷ lệ bản ghi có đủ hai cận lượt hiển thị. Dòng region = "TỔNG" đếm ID khác nhau
-    nên KHÔNG bằng tổng các vùng (một creative có thể chạy ở nhiều vùng). Có thể chậm khi dữ liệu đầy đủ.
+    nên KHÔNG bằng tổng các vùng (một creative có thể chạy ở nhiều vùng).
     """
-    rows = run(
-        "SELECT COALESCE(r.region_code, 'TỔNG') AS region, "
-        "COUNT(DISTINCT c.advertiser_id) AS advertisers, "
-        "COUNT(DISTINCT r.creative_id) AS creatives, "
-        "COUNT(DISTINCT r.creative_id) FILTER (WHERE c.is_funded_by_google_ad_grants) AS grant_creatives, "
-        "COUNT(*) AS region_records, "
-        "COUNT(*) FILTER (WHERE r.times_shown_lower_bound IS NOT NULL "
-        "AND r.times_shown_upper_bound IS NOT NULL) AS records_with_bounds "
-        "FROM creative_regions r JOIN creatives c USING (creative_id) "
-        "WHERE r.region_code = ANY(%s) AND r.first_shown <= %s AND r.last_shown >= %s "
-        "GROUP BY ROLLUP(r.region_code) ORDER BY (r.region_code IS NULL), r.region_code",
-        [list(REGIONS), PERIOD[1], PERIOD[0]])
+    rows = _agg(
+        "SELECT CASE WHEN region_code = 'ALL' THEN 'TỔNG' ELSE region_code END AS region, "
+        "advertisers, creatives, grant_creatives, region_records, records_with_bounds "
+        "FROM agg_overview ORDER BY (region_code = 'ALL'), region_code")
     for row in rows:
         row["bounds_available_percent"] = (
             round(100 * row["records_with_bounds"] / row["region_records"], 2) if row["region_records"] else None)
@@ -183,12 +176,11 @@ def top_advertisers(region: str | None = None, limit: int = 10) -> dict:
         limit: số dòng trả về, 1–50 (mặc định 10).
     """
     region, limit = _region(region), _limit(limit)
-    cond, params = in_scope(region)
-    rows = run(
-        f"SELECT c.advertiser_id, a.advertiser_name, COUNT(*) AS total_creatives "
-        f"FROM creatives c LEFT JOIN advertisers a USING (advertiser_id) WHERE {cond} "
-        f"GROUP BY c.advertiser_id, a.advertiser_name "
-        f"ORDER BY total_creatives DESC, c.advertiser_id LIMIT %s", params + [limit])
+    rows = _agg(
+        "SELECT x.advertiser_id, a.advertiser_name, x.total_creatives "
+        "FROM agg_advertiser_creatives x LEFT JOIN advertisers a USING (advertiser_id) "
+        "WHERE x.region_code = %s ORDER BY x.total_creatives DESC, x.advertiser_id LIMIT %s",
+        [region or "ALL", limit])
     return _result(rows, region)
 
 
@@ -200,15 +192,12 @@ def advertiser_breakdown(by: str, region: str | None = None) -> dict:
         by: "location" (vị trí đăng ký) hoặc "verification_status" (trạng thái xác minh).
         region: DE, FR hoặc ES; bỏ trống để tính toàn phạm vi.
     """
-    column = {"location": "advertiser_location", "verification_status": "verification_status"}
-    _choice(by, tuple(column), "by")
+    _choice(by, ("location", "verification_status"), "by")
     region = _region(region)
-    cond, params = in_scope(region)
-    rows = run(
-        f"SELECT COALESCE(a.{column[by]}, 'UNKNOWN') AS {by}, COUNT(*) AS total_advertisers "
-        f"FROM advertisers a WHERE a.advertiser_id IN ("
-        f"SELECT c.advertiser_id FROM creatives c WHERE {cond}) "
-        f"GROUP BY 1 ORDER BY total_advertisers DESC, 1", params)
+    rows = _agg(
+        f"SELECT value AS {by}, total_advertisers FROM agg_advertiser_dim "
+        f"WHERE region_code = %s AND dim = %s ORDER BY total_advertisers DESC, value",
+        [region or "ALL", by])
     return _result(rows, region, by=by)
 
 
@@ -221,14 +210,12 @@ def creative_breakdown(by: str, region: str | None = None, limit: int = 10) -> d
         region: DE, FR hoặc ES; bỏ trống để tính toàn phạm vi.
         limit: số nhóm lớn nhất trả về, 1–50 (mặc định 10).
     """
-    column = {"ad_format": "ad_format", "topic": "topic", "funded_by": "ad_funded_by"}
-    _choice(by, tuple(column), "by")
+    _choice(by, ("ad_format", "topic", "funded_by"), "by")
     region, limit = _region(region), _limit(limit)
-    cond, params = in_scope(region)
-    rows = run(
-        f"SELECT COALESCE(c.{column[by]}, 'UNKNOWN') AS {by}, COUNT(*) AS total_creatives "
-        f"FROM creatives c WHERE {cond} GROUP BY 1 "
-        f"ORDER BY total_creatives DESC, 1 LIMIT %s", params + [limit])
+    rows = _agg(
+        f"SELECT value AS {by}, total_creatives FROM agg_creative_dim "
+        f"WHERE region_code = %s AND dim = %s ORDER BY total_creatives DESC, value LIMIT %s",
+        [region or "ALL", by, limit])
     return _result(rows, region, by=by)
 
 
@@ -253,12 +240,10 @@ def daily_creatives(region: str, kind: str = "first_shown",
     start, end = _day(start_date, "start_date"), _day(end_date, "end_date")
     if start > end:
         raise ToolError("start_date phải không sau end_date.")
-    rows = run(
-        f"SELECT r.{kind} AS day, COUNT(DISTINCT r.creative_id) AS total_creatives "
-        f"FROM creative_regions r WHERE r.region_code = %s "
-        f"AND r.first_shown <= %s AND r.last_shown >= %s "
-        f"AND r.{kind} BETWEEN %s AND %s GROUP BY 1 ORDER BY 1",
-        [region, PERIOD[1], PERIOD[0], start, end])
+    rows = _agg(
+        "SELECT day, total_creatives FROM agg_daily "
+        "WHERE region_code = %s AND kind = %s AND day BETWEEN %s AND %s ORDER BY day",
+        [region, kind, start, end])
     return _result(rows, region, kind=kind, start_date=start.isoformat(), end_date=end.isoformat())
 
 
@@ -276,17 +261,9 @@ def lower_bound_distribution(region: str) -> dict:
     region = _region(region)
     if region is None:
         raise ToolError("region là bắt buộc (DE, FR hoặc ES).")
-    rows = run(
-        "SELECT CASE WHEN r.times_shown_lower_bound IS NULL THEN 'UNKNOWN' "
-        "WHEN r.times_shown_lower_bound < 0 THEN 'INVALID' "
-        "WHEN r.times_shown_lower_bound < 1000 THEN '0-999' "
-        "WHEN r.times_shown_lower_bound < 10000 THEN '1000-9999' "
-        "WHEN r.times_shown_lower_bound < 100000 THEN '10000-99999' "
-        "ELSE '100000+' END AS lower_bound_group, "
-        "COUNT(DISTINCT r.creative_id) AS total_creatives "
-        "FROM creative_regions r WHERE r.region_code = %s "
-        "AND r.first_shown <= %s AND r.last_shown >= %s GROUP BY 1 ORDER BY 1",
-        [region, PERIOD[1], PERIOD[0]])
+    rows = _agg(
+        "SELECT lower_bound_group, total_creatives FROM agg_lower_bound "
+        "WHERE region_code = %s ORDER BY lower_bound_group", [region])
     return _result(rows, region)
 
 

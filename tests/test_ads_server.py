@@ -1,6 +1,7 @@
 """Kiểm thử phần kiểm tra tham số và dựng điều kiện phạm vi của MCP DAC Ads (không cần database)."""
 
 import unittest
+from unittest.mock import patch
 from datetime import date
 
 from mcp.server.mcpserver.exceptions import ToolError
@@ -48,15 +49,53 @@ class ValidationTest(unittest.TestCase):
             s.creative_breakdown("password")
 
 
-class ScopeConditionTest(unittest.TestCase):
-    def test_all_regions_by_default(self):
-        sql, params = s.in_scope(None)
-        self.assertEqual(params, [["DE", "FR", "ES"], date(2026, 10, 31), date(2026, 10, 1)])
-        self.assertEqual(sql.count("%s"), len(params))
+class AggregateReadTest(unittest.TestCase):
+    """Tool đọc bảng agg_*: vùng bỏ trống → 'ALL'; bảng chưa tính → báo cách sửa."""
 
-    def test_single_region(self):
-        _, params = s.in_scope("FR")
-        self.assertEqual(params[0], ["FR"])
+    def capture(self, rows=({"x": 1},)):
+        calls = []
+
+        def fake_run(sql, params=()):
+            calls.append((sql, list(params)))
+            return list(rows)
+        return calls, patch.object(s, "run", fake_run)
+
+    def test_region_defaults_to_all(self):
+        calls, fake = self.capture()
+        with fake:
+            s.top_advertisers(limit=5)
+        self.assertIn("agg_advertiser_creatives", calls[0][0])
+        self.assertEqual(calls[0][1], ["ALL", 5])
+
+    def test_region_and_dimension_are_parameters(self):
+        calls, fake = self.capture()
+        with fake:
+            s.creative_breakdown("topic", region="fr", limit=3)
+        self.assertEqual(calls[0][1], ["FR", "topic", 3])
+
+    def test_missing_aggregates_raise_clear_error(self):
+        _, fake = self.capture(rows=())
+        with fake, self.assertRaises(ToolError) as ctx:
+            s.lower_bound_distribution("DE")
+        self.assertIn("--refresh-aggregates", str(ctx.exception))
+
+
+class AggregateSqlTest(unittest.TestCase):
+    def test_every_table_is_filled_once(self):
+        from crawler import aggregates as agg
+        self.assertEqual(sorted(t for t, _ in agg.FILL_SQL), sorted(agg.AGG_TABLES))
+
+    def test_dependent_tables_come_after_advertiser_counts(self):
+        from crawler import aggregates as agg
+        order = [t for t, _ in agg.FILL_SQL]
+        for table in ("agg_advertiser_dim", "agg_overview"):
+            self.assertLess(order.index("agg_advertiser_creatives"), order.index(table))
+
+    def test_scope_uses_named_parameters(self):
+        from crawler import aggregates as agg
+        for name in ("%(regions)s", "%(start)s", "%(end)s"):
+            self.assertIn(name, agg.SCOPED_SQL[1])
+            self.assertIn(name, agg.SCOPED_SQL[2])
 
 
 class JsonTest(unittest.TestCase):
