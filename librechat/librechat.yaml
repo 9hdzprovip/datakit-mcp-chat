@@ -1,0 +1,33 @@
+# Cấu hình LibreChat cho dự án DAC. Tham khảo: https://www.librechat.ai/docs/configuration/librechat_yaml
+version: 1.2.1
+cache: true
+
+interface:
+  agents: true
+
+# DeepSeek: API tương thích OpenAI, cả hai model hỗ trợ tool calling (cần cho MCP). deepseek-chat cũ = deepseek-flash.
+endpoints:
+  custom:
+    - name: "DeepSeek"
+      apiKey: "${DEEPSEEK_API_KEY}"
+      baseURL: "https://api.deepseek.com/v1"
+      models:
+        default: ["deepseek-flash", "deepseek-v4-pro"]
+        fetch: false
+      titleConvo: true
+      titleModel: "deepseek-flash"
+      modelDisplayLabel: "DeepSeek"
+
+# MCP DAC Ads chạy trong container ads-mcp (compose.yaml, profile "chat").
+# serverInstructions: đưa INSTRUCTIONS của server (phạm vi dữ liệu, quy tắc trả lời) vào system prompt.
+# LibreChat chặn MCP ở địa chỉ nội bộ (chống SSRF); chỉ cho phép đúng container ads-mcp.
+mcpSettings:
+  allowedDomains:
+    - "ads-mcp"
+
+mcpServers:
+  dac-ads:
+    type: streamable-http
+    url: http://ads-mcp:8000/mcp
+    timeout: 60000
+    serverInstructions: true
