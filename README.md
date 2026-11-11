@@ -62,7 +62,8 @@ Tạo lại mẫu từ snapshot đầy đủ: `scripts\make_sample.py`.
 
 **Dữ liệu đầy đủ (45,5 triệu dòng tháng 10/2026, DE/FR/ES).** File Parquet 2,3 GB không nằm trong git:
 
-- **Tải về**: <LINK GOOGLE DRIVE>. Đặt cả thư mục vào `data/snapshots/scope_de_fr_es_20261001_20261031/`
+- **Tải về**: [Google Drive](https://drive.google.com/drive/folders/1jB2ULYdrgqpoZKqh7NjSw4pk95oXj4gC) (cần quyền xem;
+  bị từ chối thì xin chủ thư mục). Đặt cả thư mục vào `data/snapshots/scope_de_fr_es_20261001_20261031/`
   (gồm `snapshot.parquet` và `manifest.json`). Kiểm tra file nguyên vẹn:
 
   ```powershell
