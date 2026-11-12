@@ -32,4 +32,6 @@ phục vụ 15 câu hỏi nghiệp vụ ở [business-questions.md](../week01/bu
 
 ## Việc tiếp theo
 
-- Thử với LibreChat: mô hình có chọn đúng tool cho 15 câu hỏi không.
+- Đã thử 15 câu hỏi và 17 câu ngoài lề trên LibreChat ngày 12/11/2026: mô hình chọn đúng tool 24/24 câu
+  có kỳ vọng. Kết quả và danh sách cần sửa ở tuần 3 (hướng dẫn, tỷ lệ phần trăm, tool tra theo tên):
+  [librechat-test.md](librechat-test.md).

@@ -41,6 +41,10 @@ python -m venv .venv
 .\.venv\Scripts\python.exe scripts/crawl.py --load-snapshot [--limit N] [--truncate-first]  # reads local Parquet only, ~1.5 h for full scope
 .\.venv\Scripts\python.exe scripts/crawl.py --refresh-aggregates   # recompute agg_* tables only
 .\.venv\Scripts\python.exe scripts/reconcile.py [--execute]             # Q01/05/08/10/14 BigQuery vs local
+.\.venv\Scripts\python.exe scripts/reconcile.py --parquet               # same check against the local Parquet (free; temp table expires after 24h)
+
+# LibreChat test (needs profile `chat` up + LIBRECHAT_TEST_EMAIL/PASSWORD of a test account; spends model tokens)
+.\.venv\Scripts\python.exe scripts/test_librechat.py --output data/librechat_test/results.json
 
 # Tests (unittest, no DB/BigQuery needed)
 .\.venv\Scripts\python.exe -m unittest discover -s tests
