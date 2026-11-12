@@ -20,18 +20,6 @@ endpoints:
       titleModel: "deepseek-flash"
       modelDisplayLabel: "DeepSeek"
 
-    # Groq (miễn phí, giới hạn số request/phút). fetch: lấy danh sách model thật bằng key;
-    # default chỉ dùng khi không lấy được. Ngày 11/11/2026 cả 3 model dưới gọi đúng tool (dưới 1 giây).
-    - name: "Groq"
-      apiKey: "${GROQ_API_KEY}"
-      baseURL: "https://api.groq.com/openai/v1"
-      models:
-        default: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
-        fetch: true
-      titleConvo: true
-      titleModel: "current_model"
-      modelDisplayLabel: "Groq"
-
     # OpenRouter: chỉ liệt kê model ":free" gọi được tool (kiểm tra 11/11/2026 qua
     # https://openrouter.ai/api/v1/models, supported_parameters có "tools"). Danh sách miễn phí hay đổi.
     # Gói miễn phí: 50 request/ngày; model miễn phí có lúc bị giới hạn tạm thời (lỗi 429), khi đó

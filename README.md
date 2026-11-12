@@ -22,8 +22,8 @@ LibreChat ──> mô hình AI ──(gọi tool)──> MCP DAC Ads ──(ch�
 - Docker Desktop (có Docker Compose).
 - Python 3.12+ để chạy crawler.
 - Ổ trống: vài trăm MB nếu chỉ chạy dữ liệu mẫu; khoảng 40 GB nếu nạp đủ (database 17 GB, Parquet 2,3 GB).
-- API key của một mô hình có tool calling: Groq (miễn phí, khuyên dùng), DeepSeek, OpenRouter (model `:free`)
-  hoặc GitHub Models; đã cấu hình sẵn trong `librechat/librechat.yaml`.
+- API key của một mô hình có tool calling: DeepSeek (khuyên dùng, trả phí nhưng rẻ), OpenRouter (model
+  `:free`) hoặc GitHub Models; đã cấu hình sẵn trong `librechat/librechat.yaml`.
 
 ## Chạy từ đầu
 
@@ -99,7 +99,7 @@ docker compose --profile chat up -d --build
 Trên Windows, nếu build báo `additional privileges requested ... --allow=fs.read`: chạy `set COMPOSE_BAKE=false`
 rồi chạy lại lệnh trên.
 
-Mở http://localhost:3080, tạo tài khoản (lần đầu). Tạo Agent: chọn mô hình, ví dụ Groq `openai/gpt-oss-120b`,
+Mở http://localhost:3080, tạo tài khoản (lần đầu). Tạo Agent: chọn mô hình, ví dụ DeepSeek `deepseek-flash`,
 thêm MCP server `dac-ads` (7 tool), lưu rồi chat với Agent đó.
 Sau khi tạo tài khoản, đặt `ALLOW_REGISTRATION=false` trong `librechat/.env` rồi chạy lại lệnh trên.
 
