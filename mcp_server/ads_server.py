@@ -134,8 +134,9 @@ def _result(rows, region=None, **extra):
 def data_status() -> dict:
     """Cho biết dữ liệu local đã nạp đến đâu: các lượt crawl gần nhất và lần tính bảng tổng hợp.
 
-    Gọi tool này trước khi tin vào số liệu: nếu chưa có lượt `full` nào `success` thì database
-    mới chỉ có dữ liệu mẫu (pilot), mọi số đếm sẽ nhỏ hơn thực tế.
+    Chỉ gọi khi người dùng hỏi về độ mới hoặc độ đầy đủ của dữ liệu; câu hỏi số liệu thông thường
+    không cần gọi. Nếu chưa có lượt `full` nào `success` thì database mới chỉ có dữ liệu mẫu (pilot),
+    mọi số đếm sẽ nhỏ hơn thực tế.
     """
     rows = run("SELECT crawl_id, mode, status, rows_fetched, rows_source, rows_invalid, "
                "scope_regions, period_start, period_end, started_at, finished_at, "
