@@ -141,7 +141,8 @@ Dùng PostgreSQL cài trên máy thay vì container: đặt `MCP_PGHOST=host.doc
 ## Tiến độ
 
 - Tuần 1: phân tích nguồn, schema, [15 câu hỏi và SQL đã kiểm chứng](docs/week01/verification-results.md).
-- Tuần 2: crawler v1, MCP server, LibreChat — [tiến độ](docs/week02/progress.md).
+- Tuần 2: crawler v1, MCP server, LibreChat — [tiến độ](docs/week02/progress.md),
+  [kết quả thử 15 câu hỏi trên LibreChat](docs/week02/librechat-test.md).
 - Tuần 3–8: tối ưu tool, đánh giá câu trả lời, kiểm thử và bàn giao.
 
 Tài liệu tuần 1: [tiến độ](docs/week01/progress.md), [LLM và MCP](docs/week01/llm-tool-calling-mcp.md),

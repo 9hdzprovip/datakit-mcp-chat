@@ -1,6 +1,8 @@
 # Tiến độ tuần 2
 
-Cập nhật ngày 11/11/2026. Nhánh làm việc: `feat/week02-crawler-mcp`, ticket [#2](https://github.com/dtvn-training/2026-HN-LeDucChinh/issues/2).
+Cập nhật ngày 12/11/2026. Ticket [#2](https://github.com/dtvn-training/2026-HN-LeDucChinh/issues/2)
+(nhánh `feat/week02-crawler-mcp`) và [#4](https://github.com/dtvn-training/2026-HN-LeDucChinh/issues/4)
+(đối chiếu, thử 15 câu trên LibreChat).
 
 ## Việc cần làm
 
@@ -12,9 +14,31 @@ Cập nhật ngày 11/11/2026. Nhánh làm việc: `feat/week02-crawler-mcp`, ti
 - [x] Nạp đủ vào PostgreSQL (crawl 11, 11/11/2026).
 - [x] MCP DAC Ads: 7 tool chỉ đọc cho Q01–Q15, chạy stdio và HTTP; bảng tổng hợp sẵn để tool trả lời nhanh.
 - [x] LibreChat + DeepSeek gọi được MCP qua Docker Compose (profile `chat`).
-- [ ] Đối chiếu 5 câu SQL giữa BigQuery và local: bảng kết quả tạm trên BigQuery đã hết hạn (10/11);
-      cần quét lại nguồn (khoảng 73 GB, cần duyệt) hoặc đối chiếu với Parquet.
-- [ ] Thử 15 câu hỏi nghiệp vụ trong LibreChat, ghi lại tool mô hình chọn.
+- [x] Đối chiếu 5 câu SQL giữa kết quả BigQuery (file Parquet của snapshot) và local: khớp 20/20 chỉ số.
+- [x] Thử 15 câu hỏi nghiệp vụ trong LibreChat, ghi lại tool mô hình chọn: đúng tool 15/15,
+      xem [librechat-test.md](librechat-test.md).
+
+## Đối chiếu snapshot với PostgreSQL (12/11/2026)
+
+Bảng kết quả tạm của job snapshot trên BigQuery đã hết hạn ngày 10/11, nên đối chiếu với file Parquet:
+`python scripts/reconcile.py --parquet`. File này là bản tải nguyên vẹn kết quả job BigQuery
+(job `ff7fea88-…`, `job_rows` = `parquet_rows` = 45.509.962). DuckDB đếm phía Parquet, cùng điều kiện lọc
+với lúc nạp (ngày chính hợp lệ, đủ 3 khóa); PostgreSQL đếm trực tiếp trên bảng thật, không qua bảng tổng hợp.
+
+Không quét lại nguồn vì hai lý do: tốn khoảng 73 GB, và nguồn vẫn được cập nhật (43,5 triệu dòng ở lần
+kiểm chứng tuần 1, 45,5 triệu dòng ngày 09/11) nên số quét hôm nay không còn so được với dữ liệu đã nạp
+từ snapshot 09/11.
+
+| Chỉ số | DE | ES | FR | TỔNG | Kết quả |
+|---|---|---|---|---|---|
+| Nhà quảng cáo (Q01) | 818.952 | 690.874 | 706.882 | 1.166.484 | khớp |
+| Creative (Q05, Q10) | 21.565.327 | 10.868.530 | 13.076.105 | 37.363.647 | khớp |
+| Creative Google Ad Grants (Q08) | 89.465 | 30.229 | 69.096 | 137.476 | khớp |
+| Bản ghi vùng (Q14) | 21.565.327 | 10.868.530 | 13.076.105 | 45.509.962 | khớp |
+| Bản ghi đủ hai cận (Q14) | 18.829.160 | 9.390.470 | 11.135.686 | 39.355.316 | khớp |
+
+Hai phía cho cùng một số ở cả 20 ô. Phép so này kiểm tra bước nạp Parquet vào PostgreSQL; bước tải
+BigQuery về Parquet đã được kiểm bằng số dòng trong `manifest.json`. Câu SQL phía PostgreSQL chạy hơn 10 phút.
 
 ## Nạp đủ tháng 10 (crawl 11, 11/11/2026)
 
@@ -120,6 +144,7 @@ python scripts/crawl.py --snapshot --resume-job JOB_ID  # tải lại trong 24 g
 python scripts/crawl.py --load-snapshot --limit 5000    # chạy thử nạp 5.000 dòng đầu
 python scripts/crawl.py --load-snapshot --truncate-first
 python scripts/reconcile.py [--execute]                 # đối chiếu Q01, Q05, Q08, Q10, Q14 (trong 24 giờ)
+python scripts/reconcile.py --parquet                   # đối chiếu với file Parquet, không cần BigQuery
 ```
 
 - **Snapshot** ([snapshot_scope.sql](../../sql/snapshot_scope.sql)): cùng điều kiện với
