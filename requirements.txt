@@ -3,3 +3,4 @@ psycopg[binary]>=3.2,<4
 mcp>=2,<3
 google-cloud-bigquery-storage>=2,<3
 pyarrow>=15
+duckdb>=1
