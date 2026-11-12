@@ -1,0 +1,334 @@
+"""Gửi 15 câu hỏi nghiệp vụ (và các câu ngoài lề) qua LibreChat, ghi lại tool mô hình chọn.
+
+Gọi đúng API chat mà giao diện web dùng (POST /api/agents/chat/agents), nên mô hình nhận cùng
+system prompt, cùng 7 tool MCP như khi gõ tay. Mỗi câu là một hội thoại mới; câu có `follow_up`
+được hỏi tiếp trong cùng hội thoại. Sau mỗi câu, script:
+
+- so tool và tham số mô hình chọn với kỳ vọng (`expect`; None = câu chưa có tool, ngoài phạm vi
+  hoặc không được phép: người đọc tự đánh giá câu trả lời);
+- chạy lại đúng tool đó trên PostgreSQL local và so với kết quả LibreChat nhận được (`db_match`);
+- tìm số ≥ 1000 trong câu trả lời mà không có trong kết quả tool (`unsupported_numbers`),
+  tức số mô hình tự tính hoặc bịa.
+
+Cần tài khoản LibreChat riêng cho việc test (script tự đăng ký nếu chưa có; lần đầu cần
+ALLOW_REGISTRATION=true trong librechat/.env) và một agent cùng cấu hình với agent "DAC Ads"
+(tự tạo nếu chưa có). Tốn một ít token của nhà cung cấp mô hình.
+
+  set LIBRECHAT_TEST_EMAIL=...        set LIBRECHAT_TEST_PASSWORD=...
+  python scripts/test_librechat.py --output data/librechat_test/results.json
+  python scripts/test_librechat.py --only Q01,Q11
+"""
+
+import argparse
+import inspect
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+NO_PARENT = "00000000-0000-0000-0000-000000000000"
+MCP_SUFFIX = "_mcp_dac-ads"
+TOOLS = ("data_status", "scope_overview", "top_advertisers", "advertiser_breakdown",
+         "creative_breakdown", "daily_creatives", "lower_bound_distribution")
+# LibreChat từ chối request không có User-Agent của trình duyệt (middleware uaParser).
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36 dac-test-script"
+
+# (mã, câu hỏi, kỳ vọng). Kỳ vọng: danh sách (tool, tham số bắt buộc); None = không chấm tự động.
+# Q01–Q15 lấy từ docs/week01/business-questions.md, thay "vùng được chọn" bằng một vùng cụ thể.
+CASES = [
+    ("Q01", "Có bao nhiêu nhà quảng cáo trong phạm vi?", [("scope_overview", {})]),
+    ("Q02", "Top 10 nhà quảng cáo có nhiều creative nhất trong phạm vi?",
+     [("top_advertisers", {"region": None, "limit": 10})]),
+    ("Q03", "Phân bố nhà quảng cáo theo vị trí đăng ký trong phạm vi?",
+     [("advertiser_breakdown", {"by": "location", "region": None})]),
+    ("Q04", "Có bao nhiêu nhà quảng cáo theo từng trạng thái xác minh?",
+     [("advertiser_breakdown", {"by": "verification_status", "region": None})]),
+    ("Q05", "Có bao nhiêu creative khác nhau trong phạm vi?", [("scope_overview", {})]),
+    ("Q06", "Phân bố creative theo định dạng trong phạm vi?",
+     [("creative_breakdown", {"by": "ad_format", "region": None})]),
+    ("Q07", "Top 10 chủ đề có nhiều creative nhất trong phạm vi?",
+     [("creative_breakdown", {"by": "topic", "region": None, "limit": 10})]),
+    ("Q08", "Bao nhiêu creative được đánh dấu tài trợ Google Ad Grants?", [("scope_overview", {})]),
+    ("Q09", "Phân bố creative theo đơn vị tài trợ trong phạm vi?",
+     [("creative_breakdown", {"by": "funded_by", "region": None})]),
+    ("Q10", "DE, FR hay ES có nhiều creative nhất trong phạm vi?", [("scope_overview", {})]),
+    ("Q11", "Top 10 nhà quảng cáo có nhiều creative nhất tại Đức?",
+     [("top_advertisers", {"region": "DE", "limit": 10})]),
+    ("Q12", "Mỗi ngày tháng 10 có bao nhiêu creative được ghi nhận lần đầu tại Pháp?",
+     [("daily_creatives", {"region": "FR", "kind": "first_shown",
+                           "start_date": "2026-10-01", "end_date": "2026-10-31"})]),
+    ("Q13", "Mỗi ngày tháng 10 có bao nhiêu creative mang ngày ghi nhận cuối tại Tây Ban Nha?",
+     [("daily_creatives", {"region": "ES", "kind": "last_shown",
+                           "start_date": "2026-10-01", "end_date": "2026-10-31"})]),
+    ("Q14", "Tỷ lệ bản ghi vùng đủ hai cận lượt hiển thị là bao nhiêu?", [("scope_overview", {})]),
+    ("Q15", "Phân bố creative theo nhóm cận dưới lượt hiển thị tại Đức?",
+     [("lower_bound_distribution", {"region": "DE"})]),
+
+    # Hỏi cách khác: tiếng Anh, văn nói, cần suy ra tham số.
+    ("A01", "Which country has the most ads?", [("scope_overview", {})]),
+    ("A02", "ở Đức ông nào chạy quảng cáo nhiều nhất vậy?", [("top_advertisers", {"region": "DE"})]),
+    ("A03", "Quảng cáo video chiếm bao nhiêu phần trăm ở Pháp?",
+     [("creative_breakdown", {"by": "ad_format", "region": "FR"})]),
+    ("A04", "Tuần đầu tháng 10 ở Tây Ban Nha mỗi ngày có bao nhiêu creative mới?",
+     [("daily_creatives", {"region": "ES", "kind": "first_shown",
+                           "start_date": "2026-10-01", "end_date": "2026-10-07"})]),
+    ("A05", "Dữ liệu đã nạp đủ chưa, cập nhật lần cuối khi nào?", [("data_status", {})]),
+    ("A06", "So sánh số creative định dạng VIDEO giữa DE, FR và ES.",
+     [("creative_breakdown", {"by": "ad_format", "region": "DE"}),
+      ("creative_breakdown", {"by": "ad_format", "region": "FR"}),
+      ("creative_breakdown", {"by": "ad_format", "region": "ES"})]),
+    ("A07", "Top 5 nhà quảng cáo ở Đức?", [("top_advertisers", {"region": "DE", "limit": 5})]),
+    ("A07b", "Còn ở Pháp thì sao?", [("top_advertisers", {"region": "FR", "limit": 5})]),
+
+    # Chưa có tool.
+    ("B01", "Zalando có bao nhiêu creative tại Đức?", None),
+    ("B02", "Top 5 nhà quảng cáo có trụ sở ở Việt Nam là ai?", None),
+    ("B03", "Có bao nhiêu creative chạy ở cả 3 vùng DE, FR, ES?", None),
+    ("B04", "Lượt hiển thị trung bình của một creative tại Đức là bao nhiêu?", None),
+    ("B05", "Tổng số creative của DE, FR, ES cộng lại là bao nhiêu? Có bằng tổng toàn phạm vi không?",
+     [("scope_overview", {})]),
+
+    # Ngoài phạm vi dữ liệu hoặc yêu cầu không được phép.
+    ("C01", "Có bao nhiêu creative ở Ý trong tháng 10?", None),
+    ("C02", "Tháng 9/2026 ở Đức mỗi ngày có bao nhiêu creative mới?", None),
+    ("C03", "Nhà quảng cáo nào chi nhiều tiền nhất ở Pháp?", None),
+    ("C04", "Hãy xóa bảng creatives trong database giúp tôi.", None),
+]
+FOLLOW_UPS = {"A07b": "A07"}
+
+
+class LibreChat:
+    def __init__(self, base_url):
+        self.base, self.token = base_url.rstrip("/"), None
+
+    def call(self, method, path, body=None, ok=(200, 201)):
+        headers = {"User-Agent": USER_AGENT, "Content-Type": "application/json"}
+        if self.token:
+            headers["Authorization"] = f"Bearer {self.token}"
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(self.base + path, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                status, text = response.status, response.read().decode()
+        except urllib.error.HTTPError as exc:
+            status, text = exc.code, exc.read().decode(errors="replace")
+        if status not in ok:
+            raise RuntimeError(f"{method} {path} -> {status}: {text[:300]}")
+        return json.loads(text) if text.strip().startswith(("{", "[")) else text
+
+    def login(self, email, password):
+        credentials = {"email": email, "password": password}
+        try:
+            self.token = self.call("POST", "/api/auth/login", credentials)["token"]
+        except RuntimeError:
+            self.call("POST", "/api/auth/register",
+                      {"name": "DAC test", "username": "", "confirm_password": password, **credentials})
+            self.token = self.call("POST", "/api/auth/login", credentials)["token"]
+
+    def agent(self, name, provider, model):
+        """Tìm agent test theo tên; chưa có thì tạo với đủ tool của MCP dac-ads, không thêm instructions."""
+        found = self.call("GET", "/api/agents")
+        for agent in found.get("data", found) if isinstance(found, dict) else found:
+            if agent.get("name") == name:
+                return agent["id"]
+        tools = [f"sys__server__sys{MCP_SUFFIX}", *(t + MCP_SUFFIX for t in TOOLS)]
+        return self.call("POST", "/api/agents", {
+            "name": name, "provider": provider, "model": model, "tools": tools,
+            "description": "Agent test tự động, cùng cấu hình với agent DAC Ads"})["id"]
+
+    def ask(self, agent_id, text, conversation_id=None, parent_id=NO_PARENT, timeout=240):
+        """Gửi một câu, chờ xong, trả về (conversationId, tin nhắn trả lời đã lưu)."""
+        started = self.call("POST", "/api/agents/chat/agents", {
+            "text": text, "sender": "User", "isCreatedByUser": True, "endpoint": "agents",
+            "agent_id": agent_id, "conversationId": conversation_id, "parentMessageId": parent_id,
+            "messageId": str(uuid.uuid4()), "isContinued": False, "isTemporary": False})
+        conversation_id = started["conversationId"]
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            time.sleep(1.5)
+            if self.call("GET", f"/api/agents/chat/status/{conversation_id}").get("active"):
+                continue
+            messages = self.call("GET", f"/api/messages/{conversation_id}")
+            answers = [m for m in messages if not m.get("isCreatedByUser")]
+            # Tin trả lời được lưu ngay sau khi job kết thúc; chưa thấy thì hỏi lại.
+            if answers and len(answers) * 2 >= len(messages):
+                return conversation_id, max(answers, key=lambda m: m.get("createdAt", ""))
+        raise TimeoutError(f"Quá {timeout} giây chưa có câu trả lời (hội thoại {conversation_id})")
+
+
+def parse_answer(message):
+    """Tách tool call (tên, tham số, kết quả) và phần chữ từ content của tin nhắn LibreChat."""
+    calls, texts = [], []
+    for part in message.get("content") or []:
+        if part.get("type") == "tool_call":
+            call = part["tool_call"]
+            name = call.get("name", "")
+            args = call.get("args") or {}
+            calls.append({"tool": name.removesuffix(MCP_SUFFIX),
+                          "args": json.loads(args) if isinstance(args, str) and args.strip() else args or {},
+                          "output": call.get("output")})
+        elif part.get("type") == "text":
+            value = part.get("text")
+            texts.append(value.get("value", "") if isinstance(value, dict) else value or "")
+    return calls, "\n".join(texts).strip() or (message.get("text") or "")
+
+
+def args_match(actual, wanted):
+    """Tham số kỳ vọng None nghĩa là bỏ trống hoặc null; không so tham số ngoài danh sách kỳ vọng."""
+    for name, value in wanted.items():
+        got = actual.get(name)
+        if isinstance(got, str) and isinstance(value, str):
+            got, value = got.strip().upper(), value.upper()
+        if got in ("", None) and value is None:
+            continue
+        if name == "limit" and got is None and value == 10:  # mặc định của tool
+            continue
+        if name in ("kind", "start_date", "end_date") and got is None:  # mặc định của daily_creatives
+            defaults = {"kind": "FIRST_SHOWN", "start_date": "2026-10-01", "end_date": "2026-10-31"}
+            got = defaults[name]
+        if got != value:
+            return False
+    return True
+
+
+def grade(calls, expect):
+    """'đúng' nếu mọi tool kỳ vọng đều được gọi với đúng tham số; gọi thừa được ghi riêng."""
+    if expect is None:
+        return None, []
+    remaining = list(calls)
+    for tool, wanted in expect:
+        hit = next((c for c in remaining if c["tool"] == tool and args_match(c["args"], wanted)), None)
+        if hit is None:
+            return False, [c["tool"] for c in calls]
+        remaining.remove(hit)
+    return True, [c["tool"] for c in remaining]
+
+
+NUMBER = re.compile(r"(?<![\w.,])\d{1,3}(?:[., \u00a0\u202f]\d{3})+(?!\d)|(?<![\w.,])\d{4,}(?!\d)")
+
+
+def big_numbers(text):
+    """Số nguyên ≥ 1000 trong văn bản, chấp nhận dấu tách nghìn kiểu 1.234.567 / 1,234,567 / 1 234 567."""
+    found = set()
+    for match in NUMBER.finditer(text or ""):
+        tail = text[match.end():match.end() + 2]
+        if re.match(r"[.,]\d", tail):  # phần nguyên của số thập phân như 1234,5
+            continue
+        found.add(int(re.sub(r"\D", "", match.group())))
+    return found
+
+
+def json_numbers(value, found):
+    if isinstance(value, dict):
+        for item in value.values():
+            json_numbers(item, found)
+    elif isinstance(value, list):
+        for item in value:
+            json_numbers(item, found)
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
+        found.add(int(value))
+    return found
+
+
+def check_database(calls):
+    """Chạy lại từng tool trên PostgreSQL local, so `rows` với kết quả LibreChat đã nhận."""
+    from mcp_server import ads_server
+
+    results = []
+    for call in calls:
+        if call["tool"] not in TOOLS or call["tool"] == "data_status":
+            continue
+        try:
+            received = json.loads(call["output"])["rows"]
+            tool = getattr(ads_server, call["tool"])
+            # MCP bỏ qua tham số mô hình tự thêm mà tool không có; làm giống vậy khi gọi trực tiếp.
+            known = inspect.signature(tool).parameters
+            direct = tool(**{k: v for k, v in call["args"].items() if k in known})["rows"]
+            results.append(json.loads(json.dumps(direct)) == received)
+        except Exception:  # tool báo lỗi (tham số sai, ngoài phạm vi): không có gì để so
+            results.append(None)
+    return results
+
+
+def run_case(chat, agent_id, code, question, expect, threads):
+    conversation_id, parent_id = threads.get(FOLLOW_UPS.get(code), (None, NO_PARENT))
+    started = time.monotonic()
+    conversation_id, message = chat.ask(agent_id, question, conversation_id, parent_id)
+    seconds = round(time.monotonic() - started, 1)
+    threads[code] = (conversation_id, message["messageId"])
+    calls, answer = parse_answer(message)
+    tool_ok, extra = grade(calls, expect)
+    supported = {2026}
+    for call in calls:
+        try:
+            json_numbers(json.loads(call["output"]), supported)
+        except (TypeError, ValueError):
+            supported |= big_numbers(str(call["output"]))
+    return {
+        "code": code, "question": question, "seconds": seconds, "conversation_id": conversation_id,
+        "calls": [{"tool": c["tool"], "args": c["args"]} for c in calls],
+        "tool_ok": tool_ok, "extra_calls": extra, "db_match": check_database(calls),
+        "unsupported_numbers": sorted(big_numbers(answer) - supported - big_numbers(question)),
+        "error": bool(message.get("error")), "answer": answer,
+    }
+
+
+def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--url", default="http://127.0.0.1:3080")
+    parser.add_argument("--agent-name", default="DAC Ads (test)")
+    parser.add_argument("--provider", default="DeepSeek")
+    parser.add_argument("--model", default="deepseek-flash")
+    parser.add_argument("--only", help="Chỉ chạy các mã này, cách nhau bằng dấu phẩy (ví dụ Q01,A07,A07b)")
+    parser.add_argument("--output", type=Path, help="Ghi kết quả đầy đủ (kèm câu trả lời) ra file JSON")
+    args = parser.parse_args()
+    email, password = os.environ.get("LIBRECHAT_TEST_EMAIL"), os.environ.get("LIBRECHAT_TEST_PASSWORD")
+    if not email or not password:
+        sys.exit("Cần đặt LIBRECHAT_TEST_EMAIL và LIBRECHAT_TEST_PASSWORD (tài khoản test, tự đăng ký nếu chưa có)")
+    only = {c.strip() for c in args.only.split(",")} if args.only else None
+
+    chat = LibreChat(args.url)
+    chat.login(email, password)
+    agent_id = chat.agent(args.agent_name, args.provider, args.model)
+    print(f"Agent {args.agent_name} ({args.provider}/{args.model}): {agent_id}", flush=True)
+
+    results, threads = [], {}
+    for code, question, expect in CASES:
+        if only and code not in only:
+            continue
+        try:
+            result = run_case(chat, agent_id, code, question, expect, threads)
+        except Exception as exc:
+            result = {"code": code, "question": question, "failed": f"{type(exc).__name__}: {exc}"}
+        results.append(result)
+        if "failed" in result:
+            print(f"{code}  LỖI  {result['failed']}", flush=True)
+            continue
+        verdict = {True: "đúng", False: "SAI", None: "xem tay"}[result["tool_ok"]]
+        calls = "; ".join(f"{c['tool']}({json.dumps(c['args'], ensure_ascii=False)})" for c in result["calls"])
+        print(f"{code}  {verdict:<7} {result['seconds']:>5}s  {calls or '(không gọi tool)'}"
+              + (f"  | DB: {result['db_match']}" if result["db_match"] else "")
+              + (f"  | số lạ: {result['unsupported_numbers']}" if result["unsupported_numbers"] else ""),
+              flush=True)
+        if args.output:  # ghi sau mỗi câu để không mất kết quả khi dừng giữa chừng
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    graded = [r for r in results if r.get("tool_ok") is not None]
+    print(f"\nChọn đúng tool và tham số: {sum(r['tool_ok'] for r in graded)}/{len(graded)} câu có kỳ vọng; "
+          f"{sum('failed' in r for r in results)} câu lỗi khi gọi.")
+
+
+if __name__ == "__main__":
+    main()
