@@ -28,12 +28,18 @@ Theo góp ý của mentor sau báo cáo tuần 2:
       (sửa các lỗi ghi trong [librechat-test.md](../week02/librechat-test.md)).
 - [x] Viết lại unit test (59 test, không cần database) và script đối chiếu
       [check_facts.py](../../scripts/check_facts.py).
-- [ ] Dựng `ad_facts` trên dữ liệu đủ (crawl 11). Đang chạy.
-- [ ] Chạy `check_facts.py`: Q01–Q15 qua tool mới phải khớp `agg_*`, ghi lại thời gian từng câu.
-- [ ] Nếu đếm khác nhau trên toàn phạm vi vẫn chậm hơn khoảng 10 giây: chỉnh cấu hình PostgreSQL
-      (`shared_buffers`, số worker song song; cần tài khoản admin), đo lại.
+- [x] Dựng `ad_facts` trên dữ liệu đủ (crawl 11): 45.509.962 dòng, khoảng 22 phút, 7 GB dữ liệu và 11 GB kèm index.
+- [x] Chạy `check_facts.py`: 42/43 phép khớp `agg_*`. Phép còn lại (số nhà quảng cáo theo từng vùng)
+      không lệch số mà vượt 50 giây. Trung vị 3,9 giây; câu theo một vùng 0,6–4 giây, câu toàn phạm vi 8–33 giây.
+- [x] Build lại container `ads-mcp`; agent test cập nhật tự động. Agent `DAC Ads` của tài khoản chính
+      phải chọn lại 3 tool trong Agent Builder.
+- [x] Thử 40 câu trên LibreChat: đúng tool 35/35, khớp database, không số bịa, trung vị 12 giây/câu
+      ([librechat-test.md](librechat-test.md)).
+- [ ] Thu nhỏ `ad_facts` (mã số thay chuỗi; cờ dòng đại diện cho nhà quảng cáo), đo lại.
+- [ ] Nếu vẫn chậm: chỉnh cấu hình PostgreSQL (`shared_buffers`; cần tài khoản admin), hoặc đếm sẵn
+      vài câu nóng làm bộ nhớ đệm phía sau `ads_stats` (hỏi mentor).
 - [ ] Đo thêm phương án partition phụ theo `first_shown` (gợi ý của mentor), giữ nếu nhanh hơn.
-- [ ] Build lại container `ads-mcp`, sửa agent `DAC Ads` trên LibreChat theo 3 tool mới.
+- [ ] Tạo tài khoản PostgreSQL chỉ có quyền `SELECT` cho MCP (cần tài khoản admin).
 - [ ] Bỏ bước tính `agg_*` khỏi crawler khi tool mới đã khớp số.
 - [ ] Viết [tool-design.md](tool-design.md): thiết kế 3 tool, bảng đo trước/sau, lý do chọn partition.
 
