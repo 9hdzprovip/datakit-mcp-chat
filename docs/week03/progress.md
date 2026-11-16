@@ -45,15 +45,20 @@ Theo góp ý của mentor sau báo cáo tuần 2:
 
 ### Phần B: giao diện chat
 
-- [ ] Thử LibreChat bản hiện tại (khoảng 15 phút): dùng MCP trong chat thường, không qua agent,
-      và đổi model giữa chừng có được không.
-- [ ] Nếu không đáp ứng được: viết app chat riêng bằng Streamlit (thư mục `chat_app/`).
-  - Chọn model ở thanh bên, đổi được bất cứ lúc nào; giữ nguyên ngữ cảnh vì DeepSeek, OpenRouter và
-    GitHub Models đều dùng API tương thích OpenAI.
-  - Hiện tool đã gọi và tham số; câu hỏi gợi ý khi cuộc chat còn trống.
-  - Trang hướng dẫn: dữ liệu có gì, câu hỏi mẫu theo nhóm, những gì không hỏi được, cách đọc số.
-- [ ] Đổi `scripts/test_librechat.py` thành script thử chung cho app mới; thêm câu cho mỗi nhóm câu hỏi
-      và câu đổi model giữa chừng.
+LibreChat giữ nguyên (cổng 3080). Thêm app chat riêng bằng Streamlit ([chat_app/](../../chat_app/), cổng 8501),
+nhánh `feat/week03-chat-app`.
+
+- [x] Gọi model kiểu OpenAI (DeepSeek, OpenRouter) và MCP `dac-ads` qua Streamable HTTP. Lịch sử chat dùng
+      chung cho mọi model nên **đổi model giữa chừng vẫn giữ ngữ cảnh**: đã thử DeepSeek trả lời "Top 3 ở Đức",
+      đổi sang Nemotron hỏi "Còn ở Pháp thì sao?" thì gọi đúng tool cho FR.
+- [x] Giao diện kiểu app chat: nút chọn model dưới ô nhập, câu hỏi dạng bong bóng, mỗi câu trả lời có ô xem
+      tool đã gọi (tham số, dữ liệu gốc), tên model và thời gian.
+- [x] Thanh bên: lịch sử chat theo ngày (mở lại, xóa), **dự án** gom chat như thư mục. Hướng dẫn riêng của dự án
+      được gửi kèm cho model: thử dự án "chỉ phân tích DE" thì câu "top 5 chủ đề?" tự trả lời cho Đức.
+- [x] Trang hướng dẫn: dữ liệu có gì, câu hỏi mẫu, cách đọc số, những gì không hỏi được, chọn model.
+- [ ] Chưa có đăng nhập: mọi người mở app trên máy dùng chung lịch sử. Cần làm nếu triển khai cho nhiều người.
+- [ ] Chạy app trong Docker Compose (thêm service cạnh `ads-mcp`).
+- [ ] Script thử tự động cho app (dùng lại bộ câu của `test_librechat.py`, gọi thẳng `chat_app/llm.py`).
 
 ### Báo cáo
 
