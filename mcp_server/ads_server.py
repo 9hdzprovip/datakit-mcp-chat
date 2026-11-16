@@ -1,20 +1,28 @@
-"""MCP DAC Ads: trả lời câu hỏi nghiệp vụ (Q01–Q15) từ PostgreSQL local.
+"""MCP DAC Ads: trả lời câu hỏi về dữ liệu quảng cáo từ PostgreSQL local.
 
-Chạy qua stdio (Claude Desktop, MCP Inspector) hoặc `--http` (Streamable HTTP tại /mcp, cho LibreChat).
+Chạy qua stdio (Claude Desktop, MCP Inspector) hoặc `--http` (Streamable HTTP tại /mcp, cho app chat).
 
-Chỉ đọc: kết nối đặt `default_transaction_read_only` và `statement_timeout`, nên tool không thể
-ghi hay treo database. Không gọi BigQuery. Phạm vi cố định như crawl v1: DE/FR/ES, tháng 10/2026,
-tức bản ghi vùng có `first_shown`–`last_shown` giao với kỳ (giống `sql/source_scope.sql`).
+3 tool, chia theo kiểu kết quả:
+- data_info: tình trạng dữ liệu và danh mục những gì hỏi được.
+- ads_stats: đếm/phân bố/xếp hạng/chuỗi theo thời gian, ghép từ thước đo × chiều nhóm × bộ lọc.
+- ads_lookup: tra cứu chi tiết (nhà quảng cáo theo tên, danh sách creative kèm link).
 
-Cấu hình kết nối lấy từ `.env` (xem crawler/settings.py), nên Claude Desktop không cần truyền mật khẩu.
+Mô hình không viết SQL: mọi thước đo, chiều nhóm, bộ lọc là mục trong dict của file này, ánh xạ sang
+biểu thức SQL viết sẵn; giá trị người dùng luôn truyền bằng tham số. Tool đọc bảng phẳng ad_facts
+(crawler/facts.py) nên không phải JOIN bảng creatives.
+
+Chỉ đọc: kết nối đặt `default_transaction_read_only` và `statement_timeout`. Không gọi BigQuery.
 Không dùng print() trong file này: stdout là kênh giao thức của stdio.
 """
 
 import os
 import sys
+import time
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from typing import Literal
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -24,38 +32,181 @@ from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 from mcp.server.transport_security import TransportSecuritySettings  # noqa: E402
 from psycopg.rows import dict_row  # noqa: E402
+from pydantic import BaseModel, ConfigDict, Field, ValidationError  # noqa: E402
 
 from crawler.settings import pg_conninfo  # noqa: E402
 
 REGIONS = ("DE", "FR", "ES")
+PERIOD_START, PERIOD_END = date(2026, 10, 1), date(2026, 10, 31)
 SCOPE_NOTE = "Phạm vi: DE/FR/ES, bản ghi vùng có thời gian quảng cáo giao với 01–31/10/2026."
-# Claude Desktop hủy yêu cầu sau khoảng 60 giây; ngắt sớm hơn để trả lỗi rõ ràng thay vì treo.
+# Client thường hủy yêu cầu sau khoảng 60 giây; ngắt sớm hơn để trả lỗi rõ ràng thay vì treo.
 STATEMENT_TIMEOUT_MS = 50_000
 MAX_LIMIT = 50
+MAX_TIME_ROWS = 100       # chuỗi theo ngày/tuần: đủ cho 3 tháng
+MAX_ROWS = 300            # tổng số dòng một lần trả (khi nhóm theo 2 chiều)
+MAX_NAME_MATCHES = 20     # advertiser_name khớp quá số này thì yêu cầu hỏi cụ thể hơn
+FORMATS = ("TEXT", "IMAGE", "VIDEO")
+VERIFICATION = ("VERIFIED", "UNVERIFIED")
 
-# Hướng dẫn gửi kèm server: client như LibreChat (serverInstructions) đưa vào system prompt của mô hình.
 INSTRUCTIONS = """\
 Bạn là trợ lý phân tích dữ liệu quảng cáo từ Google Ads Transparency Center, đã nạp vào PostgreSQL local.
 
-Phạm vi dữ liệu: chỉ 3 vùng DE (Đức), FR (Pháp), ES (Tây Ban Nha) và các bản ghi vùng có thời gian
-quảng cáo giao với 01–31/10/2026. Câu hỏi ngoài phạm vi (vùng khác, tháng khác, doanh thu, chi phí,
-lượt click) thì nói rõ là dữ liệu không có, không đoán.
+Phạm vi dữ liệu: chỉ 3 vùng hiển thị DE (Đức), FR (Pháp), ES (Tây Ban Nha) và các quảng cáo có thời gian
+chạy giao với 01–31/10/2026. Dữ liệu KHÔNG có: chi phí, ngân sách, click, CTR, doanh thu, nội dung quảng cáo,
+đối tượng nhắm, lượt hiển thị theo ngày, vùng khác, tháng khác. Hỏi những thứ này thì nói rõ là không có,
+không suy diễn từ số creative (ví dụ không coi số creative là mức chi tiêu).
 
-Quy tắc:
-- Mọi con số phải lấy từ kết quả tool; không tự tính thêm hay bịa số. Nếu tool lỗi, báo lỗi và gợi ý cách hỏi lại.
-- Khi người dùng hỏi về độ mới hoặc độ đầy đủ của dữ liệu, gọi data_status trước.
-- Chọn tool theo câu hỏi: tổng quan → scope_overview; top nhà quảng cáo → top_advertisers;
-  vị trí/trạng thái xác minh nhà quảng cáo → advertiser_breakdown; định dạng/chủ đề/đơn vị tài trợ
-  của creative → creative_breakdown; theo ngày → daily_creatives; lượt hiển thị → lower_bound_distribution.
-- Số trên dòng TỔNG đếm ID khác nhau nên không bằng tổng các vùng; giải thích điều này khi so sánh.
-- Lượt hiển thị chỉ có khoảng (cận dưới/cận trên) của nguồn, không phải số chính xác.
-- Trả lời bằng ngôn ngữ người dùng dùng, ngắn gọn, ưu tiên bảng; cuối câu trả lời ghi phạm vi đã dùng.
+Chọn tool:
+- ads_stats: mọi câu "bao nhiêu", "top", "phân bố", "tỷ lệ", "theo ngày/tuần/tháng", "so sánh các vùng".
+  Ghép measure (đếm gì) + group_by (nhóm theo gì, tối đa 2) + filters (lọc gì). Ví dụ: VIDEO ở 3 vùng →
+  measure=creatives, group_by=[region], filters={ad_format:[VIDEO]}. Có tên nhà quảng cáo → filters.advertiser_name.
+- ads_lookup: thông tin một nhà quảng cáo (nước đăng ký, xác minh, số creative mỗi vùng) hoặc xem danh sách
+  creative cụ thể kèm link.
+- data_info: chỉ khi người dùng hỏi dữ liệu mới đến đâu, đã nạp đủ chưa, hoặc hỏi được những gì.
+- Nếu tool báo lỗi tham số, đọc thông báo (có danh sách giá trị hợp lệ) rồi gọi lại cho đúng.
+
+Đọc số đúng nghĩa:
+- creatives/advertisers đếm ID khác nhau. Một creative có thể chạy ở nhiều vùng, nên tổng toàn phạm vi
+  (không nhóm theo region) nhỏ hơn tổng các vùng cộng lại. region_records (bản ghi vùng) thì cộng được.
+- Dùng share_percent và total tool trả. Phép tính tự làm (cộng, chia, so sánh lần) phải ghi rõ là tự tính.
+- Ngày first_shown/last_shown chỉ là lần đầu/lần cuối nguồn ghi nhận, không phải lịch chạy từng ngày.
+  "Đang chạy ngày X" (filters.active_from/active_to) là con số tối đa. last_shown không chứng minh quảng cáo đã dừng.
+- "Gần nhất", "tuần này" tính theo dữ liệu (đến 31/10/2026), không theo ngày hôm nay; nói rõ khoảng ngày đã dùng.
+- Lượt hiển thị chỉ có khoảng (cận dưới–cận trên) cho cả kỳ thống kê của nguồn; không có số chính xác, không có trung bình.
+- Đọc và nhắc lại phần note của tool. Khi không rõ vì sao hai số lệch nhau thì nói là không rõ, không tự giải thích.
+
+Trả lời:
+- Mọi con số lấy từ kết quả tool, không bịa. Tool lỗi thì báo lỗi và gợi ý cách hỏi lại.
+- Toàn bộ câu trả lời (kể cả lời dẫn trước khi gọi tool) bằng ngôn ngữ người dùng dùng; ngắn gọn, ưu tiên bảng;
+  cuối câu trả lời ghi phạm vi đã dùng.
+- Tool chỉ đọc. Không viết lệnh SQL hay hướng dẫn để sửa/xóa dữ liệu.
 """
 
 mcp = MCPServer("dac-ads", instructions=INSTRUCTIONS)
 
 
-# --- Hạ tầng -----------------------------------------------------------------------------
+# --- Danh mục: thước đo, chiều nhóm, bộ lọc ----------------------------------------------
+
+LOWER_BOUND_GROUP = (
+    "CASE WHEN lower_bound IS NULL THEN 'UNKNOWN' WHEN lower_bound < 0 THEN 'INVALID' "
+    "WHEN lower_bound < 1000 THEN '0-999' WHEN lower_bound < 10000 THEN '1000-9999' "
+    "WHEN lower_bound < 100000 THEN '10000-99999' ELSE '100000+' END"
+)
+DURATION = "(last_shown - first_shown)"
+DURATION_BUCKET = (
+    f"CASE WHEN {DURATION} IS NULL THEN 'UNKNOWN' WHEN {DURATION} < 7 THEN '0-6 ngày' "
+    f"WHEN {DURATION} < 30 THEN '7-29 ngày' WHEN {DURATION} < 90 THEN '30-89 ngày' "
+    f"WHEN {DURATION} < 365 THEN '90-364 ngày' ELSE '365+ ngày' END"
+)
+HAS_BOUNDS = "(lower_bound IS NOT NULL AND upper_bound IS NOT NULL)"
+
+
+@dataclass(frozen=True)
+class Measure:
+    sql: str            # biểu thức gộp, hoặc cột cần đếm khác nhau nếu distinct=True
+    distinct: bool
+    description: str
+
+
+@dataclass(frozen=True)
+class Dim:
+    sql: str
+    per_region: bool    # giá trị khác nhau giữa các vùng của cùng một creative
+    description: str
+    time_col: str | None = None     # chiều thời gian: sắp theo thời gian, mặc định lọc tháng 10
+    order: tuple = ()               # chiều có thứ tự cố định (nhóm lượt hiển thị, độ dài)
+
+
+MEASURES = {
+    "creatives": Measure("creative_id", True, "số creative khác nhau"),
+    "advertisers": Measure("advertiser_id", True, "số nhà quảng cáo khác nhau"),
+    "region_records": Measure("COUNT(*)", False,
+                              "số bản ghi vùng (creative × vùng); cộng được giữa các vùng"),
+    "records_with_bounds": Measure(f"COUNT(*) FILTER (WHERE {HAS_BOUNDS})", False,
+                                   "số bản ghi vùng có đủ cận dưới và cận trên lượt hiển thị"),
+    "avg_duration_days": Measure(f"ROUND(AVG({DURATION}), 1)", False,
+                                 "số ngày trung bình từ ghi nhận đầu đến ghi nhận cuối (không phải số ngày chạy thật)"),
+}
+
+DIMENSIONS = {
+    "region": Dim("region_code", True, "vùng hiển thị DE/FR/ES"),
+    "region_set": Dim("region_set", False, "tập vùng creative chạy, vd. DE, DE+FR, DE+ES+FR"),
+    "region_count": Dim("region_count", False, "số vùng creative chạy (1–3)"),
+    "advertiser": Dim("advertiser_id", False, "nhà quảng cáo (trả kèm tên)"),
+    "advertiser_location": Dim("COALESCE(advertiser_location, 'UNKNOWN')", False,
+                               "nước đăng ký của nhà quảng cáo (mã ISO 2 chữ cái)"),
+    "verification_status": Dim("COALESCE(verification_status, 'UNKNOWN')", False,
+                               "trạng thái xác minh nhà quảng cáo"),
+    "ad_format": Dim("COALESCE(ad_format, 'UNKNOWN')", False, "định dạng TEXT/IMAGE/VIDEO"),
+    "topic": Dim("COALESCE(topic, 'UNKNOWN')", False, "chủ đề quảng cáo"),
+    "funded_by": Dim("COALESCE(ad_funded_by, 'UNKNOWN')", False, "đơn vị tài trợ (phần lớn là UNKNOWN)"),
+    "is_grant": Dim("COALESCE(is_grant, FALSE)", False, "có thuộc Google Ad Grants không"),
+    "has_bounds": Dim(HAS_BOUNDS, True, "bản ghi vùng có đủ hai cận lượt hiển thị không"),
+    "impression_group": Dim(LOWER_BOUND_GROUP, True, "nhóm theo cận dưới lượt hiển thị",
+                            order=("0-999", "1000-9999", "10000-99999", "100000+", "UNKNOWN", "INVALID")),
+    "duration_bucket": Dim(DURATION_BUCKET, True, "nhóm theo số ngày từ ghi nhận đầu đến ghi nhận cuối",
+                           order=("0-6 ngày", "7-29 ngày", "30-89 ngày", "90-364 ngày", "365+ ngày", "UNKNOWN")),
+    "first_shown_day": Dim("first_shown", True, "ngày ghi nhận lần đầu (creative mới)", "first_shown"),
+    "first_shown_week": Dim("date_trunc('week', first_shown)::date", True,
+                            "tuần (thứ Hai) ghi nhận lần đầu", "first_shown"),
+    "first_shown_month": Dim("date_trunc('month', first_shown)::date", True,
+                             "tháng ghi nhận lần đầu", "first_shown"),
+    "first_shown_year": Dim("EXTRACT(YEAR FROM first_shown)::int", True,
+                            "năm ghi nhận lần đầu (01/03/2023 là mốc sớm nhất của nguồn)", "first_shown"),
+    "last_shown_day": Dim("last_shown", True, "ngày ghi nhận lần cuối", "last_shown"),
+    "last_shown_week": Dim("date_trunc('week', last_shown)::date", True,
+                           "tuần (thứ Hai) ghi nhận lần cuối", "last_shown"),
+}
+# Chuỗi ngày/tuần không lọc ngày sẽ trải từ 2023: mặc định lọc theo kỳ dữ liệu.
+FINE_TIME_DIMS = ("first_shown_day", "first_shown_week", "last_shown_day", "last_shown_week")
+
+SORTS = ("desc", "asc")
+LOOKUP_SORTS = {
+    "newest": "first_shown DESC NULLS LAST",
+    "oldest": "first_shown ASC NULLS LAST",
+    "last_seen": "last_shown DESC NULLS LAST",
+    "longest": f"{DURATION} DESC NULLS LAST",
+    "most_impressions": "lower_bound DESC NULLS LAST",
+}
+
+NOT_AVAILABLE = [
+    "chi phí, ngân sách, giá thầu, click, CTR, doanh thu",
+    "vùng hiển thị khác DE/FR/ES; quảng cáo không chạy trong tháng 10/2026",
+    "lượt hiển thị chính xác hoặc theo từng ngày (chỉ có khoảng cận dưới–cận trên cho cả kỳ)",
+    "nội dung, hình ảnh, đối tượng nhắm của quảng cáo (chỉ có link xem trên Ads Transparency Center)",
+]
+
+
+class Filters(BaseModel):
+    """Bộ lọc của ads_stats/ads_lookup. Mọi trường đều tùy chọn và kết hợp bằng AND."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    region: list[str] | None = Field(None, description="Vùng hiển thị DE, FR, ES. Bỏ trống = cả 3 vùng")
+    region_count: int | None = Field(None, ge=1, le=3, description="Chỉ creative chạy ở đúng N vùng (3 = cả 3)")
+    region_set: str | None = Field(None, description="Chỉ creative chạy đúng tập vùng này, vd. 'DE' hoặc 'DE+FR'")
+    advertiser_name: str | None = Field(None, description="Tìm gần đúng theo tên nhà quảng cáo, vd. 'zalando'")
+    advertiser_id: list[str] | None = Field(None, description="Mã nhà quảng cáo (AR...)")
+    advertiser_location: list[str] | None = Field(None, description="Nước đăng ký, mã ISO 2 chữ cái, vd. VN, US")
+    verification_status: str | None = Field(None, description="VERIFIED hoặc UNVERIFIED")
+    creative_id: str | None = Field(None, description="Mã creative (CR...)")
+    ad_format: list[str] | None = Field(None, description="TEXT, IMAGE, VIDEO")
+    topic: list[str] | None = Field(None, description="Chủ đề, đúng tên tiếng Anh, vd. 'Travel & Tourism'")
+    funded_by: str | None = Field(None, description="Tìm gần đúng theo đơn vị tài trợ")
+    is_grant: bool | None = Field(None, description="true = chỉ creative Google Ad Grants")
+    has_bounds: bool | None = Field(None, description="true = chỉ bản ghi có đủ hai cận lượt hiển thị")
+    min_impressions: int | None = Field(None, ge=0, description="Cận dưới lượt hiển thị ít nhất bằng số này")
+    first_shown_from: date | None = Field(None, description="Ghi nhận lần đầu từ ngày (YYYY-MM-DD)")
+    first_shown_to: date | None = Field(None, description="Ghi nhận lần đầu đến ngày, tính cả ngày này")
+    last_shown_from: date | None = Field(None, description="Ghi nhận lần cuối từ ngày")
+    last_shown_to: date | None = Field(None, description="Ghi nhận lần cuối đến ngày")
+    active_from: date | None = Field(None, description="Đang chạy (trong khoảng ghi nhận) từ ngày; con số tối đa")
+    active_to: date | None = Field(None, description="Đang chạy đến ngày; một ngày thì đặt active_from = active_to")
+    min_duration_days: int | None = Field(None, ge=0, description="Khoảng ghi nhận dài ít nhất N ngày")
+    max_duration_days: int | None = Field(None, ge=0, description="Khoảng ghi nhận dài nhiều nhất N ngày")
+
+
+# --- Kiểm tra tham số --------------------------------------------------------------------
 
 def _region(region):
     """Chuẩn hóa mã vùng; None nghĩa là cả phạm vi."""
@@ -67,24 +218,243 @@ def _region(region):
     return code
 
 
-def _limit(limit):
-    if not 1 <= limit <= MAX_LIMIT:
-        raise ToolError(f"limit phải từ 1 đến {MAX_LIMIT}.")
+def _regions(values):
+    """Danh sách vùng đã chuẩn hóa, theo thứ tự REGIONS; None nếu bỏ trống hoặc đủ cả 3 vùng."""
+    codes = {_region(v) for v in values or ()} - {None}
+    if not codes or len(codes) == len(REGIONS):
+        return None
+    return [r for r in REGIONS if r in codes]
+
+
+def _limit(limit, maximum=MAX_LIMIT):
+    if not isinstance(limit, int) or not 1 <= limit <= maximum:
+        raise ToolError(f"limit phải từ 1 đến {maximum}.")
     return limit
 
 
 def _day(value, name):
     try:
-        return date.fromisoformat(value)
+        return value if isinstance(value, date) else date.fromisoformat(value)
     except (TypeError, ValueError):
         raise ToolError(f"{name} phải có dạng YYYY-MM-DD, nhận được: {value!r}.") from None
 
 
 def _choice(value, options, name):
     if value not in options:
-        raise ToolError(f"{name} phải là một trong: {', '.join(options)}.")
+        raise ToolError(f"{name} '{value}' không hợp lệ; phải là một trong: {', '.join(options)}.")
     return value
 
+
+def _filters(filters):
+    """Nhận Filters, dict hoặc None (khi gọi trực tiếp từ Python/test); lỗi đổi thành ToolError."""
+    if filters is None:
+        return Filters()
+    if isinstance(filters, Filters):
+        return filters
+    try:
+        return Filters.model_validate(filters)
+    except ValidationError as exc:
+        problems = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
+        raise ToolError(f"filters không hợp lệ ({problems}). Các trường hợp lệ: "
+                        f"{', '.join(Filters.model_fields)}.") from None
+
+
+def _like(text):
+    """Mẫu ILIKE chứa chuỗi, thoát ký tự đại diện của người dùng."""
+    text = str(text).strip()
+    if len(text) < 2:
+        raise ToolError("Chuỗi tìm kiếm phải có ít nhất 2 ký tự.")
+    return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+@dataclass
+class Where:
+    clauses: list
+    params: list
+    regions: list | None        # None = cả 3 vùng
+    per_region: bool            # có bộ lọc theo thuộc tính riêng của từng vùng (ngày, lượt hiển thị)
+    notes: list
+
+
+def build_where(f: Filters, advertiser_ids=None):
+    """Dựng điều kiện WHERE từ bộ lọc đã kiểm tra. advertiser_ids: kết quả tra advertiser_name."""
+    clauses, params, notes = [], [], []
+    per_region = False
+
+    def add(sql, *values):
+        clauses.append(sql)
+        params.extend(values)
+
+    regions = _regions(f.region)
+    if regions:
+        add("region_code = ANY(%s)", regions)
+    if f.region_count is not None:
+        add("region_count = %s", f.region_count)
+    if f.region_set:
+        codes = [c.strip().upper() for c in f.region_set.replace(",", "+").split("+") if c.strip()]
+        add("region_set = %s", "+".join(sorted({_region(c) for c in codes})))
+    ids = list(f.advertiser_id or [])
+    if advertiser_ids is not None:
+        ids = [i for i in advertiser_ids if not ids or i in ids]
+        if not ids:
+            ids = ["(không có)"]  # tên không khớp nhà quảng cáo nào: kết quả rỗng
+    if ids:
+        if len(ids) > MAX_NAME_MATCHES:
+            raise ToolError(f"Tối đa {MAX_NAME_MATCHES} advertiser_id mỗi lần.")
+        add("advertiser_id = ANY(%s)", ids)
+    if f.advertiser_location:
+        add("advertiser_location = ANY(%s)", [c.strip().upper() for c in f.advertiser_location])
+    if f.verification_status:
+        add("verification_status = %s",
+            _choice(f.verification_status.strip().upper(), VERIFICATION, "verification_status"))
+    if f.creative_id:
+        add("creative_id = %s", f.creative_id.strip())
+    if f.ad_format:
+        add("ad_format = ANY(%s)", [_choice(v.strip().upper(), FORMATS, "ad_format") for v in f.ad_format])
+    if f.topic:
+        add("lower(topic) = ANY(%s)", [t.strip().lower() for t in f.topic])
+    if f.funded_by:
+        add("ad_funded_by ILIKE %s", _like(f.funded_by))
+    if f.is_grant is not None:
+        add("COALESCE(is_grant, FALSE) = %s", f.is_grant)
+
+    if f.has_bounds is not None:
+        add(f"{HAS_BOUNDS} = %s", f.has_bounds)
+        per_region = True
+    if f.min_impressions is not None:
+        add("lower_bound >= %s", f.min_impressions)
+        per_region = True
+        notes.append("Lọc theo cận dưới lượt hiển thị của cả kỳ thống kê nguồn, không riêng tháng 10.")
+    for col in ("first_shown", "last_shown"):
+        start, end = getattr(f, f"{col}_from"), getattr(f, f"{col}_to")
+        if start and end and start > end:
+            raise ToolError(f"{col}_from phải không sau {col}_to.")
+        if start:
+            add(f"{col} >= %s", start)
+        if end:
+            add(f"{col} <= %s", end)
+        if start or end:
+            per_region = True
+            if (start and start < PERIOD_START) or (end and end > PERIOD_END) or (end and end < PERIOD_START):
+                notes.append(f"Khoảng {col} có ngày ngoài tháng 10/2026: chỉ gồm creative còn chạy trong "
+                             "tháng 10, không phải toàn bộ creative của khoảng đó.")
+    if f.active_from or f.active_to:
+        start, end = f.active_from or f.active_to, f.active_to or f.active_from
+        if start > end:
+            raise ToolError("active_from phải không sau active_to.")
+        add("first_shown <= %s AND last_shown >= %s", end, start)
+        per_region = True
+        notes.append("'Đang chạy' nghĩa là khoảng ghi nhận đầu–cuối có giao với khoảng ngày đã chọn; đây là "
+                     "con số tối đa, nguồn không cho biết quảng cáo có hiển thị đúng từng ngày hay không.")
+    for name, op in (("min_duration_days", ">="), ("max_duration_days", "<=")):
+        value = getattr(f, name)
+        if value is not None:
+            add(f"{DURATION} {op} %s", value)
+            per_region = True
+    return Where(clauses, params, regions, per_region, notes)
+
+
+# --- Dựng câu thống kê -------------------------------------------------------------------
+
+def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10):
+    """Trả (sql, params, meta). Hàm thuần: không đụng database, test được đầy đủ."""
+    _choice(measure, tuple(MEASURES), "measure")
+    _choice(sort, SORTS, "sort")
+    group_by = list(group_by or [])
+    if len(group_by) > 2:
+        raise ToolError("group_by tối đa 2 chiều.")
+    for name in group_by:
+        _choice(name, tuple(DIMENSIONS), "group_by")
+    if len(set(group_by)) != len(group_by):
+        raise ToolError("group_by không được lặp chiều.")
+    dims = [DIMENSIONS[d] for d in group_by]
+    if sum(1 for d in dims if d.time_col) > 1:
+        raise ToolError("group_by chỉ được có một chiều thời gian.")
+    if measure == "advertisers" and "advertiser" in group_by:
+        raise ToolError("Không đếm nhà quảng cáo theo từng nhà quảng cáo; dùng measure=creatives.")
+    is_time = any(d.time_col for d in dims)
+    limit = _limit(limit, MAX_TIME_ROWS if is_time else MAX_LIMIT)
+
+    m = MEASURES[measure]
+    clauses, params = list(where.clauses), list(where.params)
+    single_region = where.regions is not None and len(where.regions) == 1
+    per_region_dims = any(d.per_region for d in dims)
+    notes = list(where.notes)
+
+    # Cách đếm creative khác nhau rẻ nhất mà vẫn đúng:
+    # - theo từng vùng (nhóm theo region hoặc lọc 1 vùng): mỗi creative một dòng mỗi vùng → COUNT(*);
+    # - cả phạm vi, chỉ lọc/nhóm theo thuộc tính creative: lấy đúng dòng is_primary của mỗi creative;
+    # - còn lại (vd. 2 vùng, hoặc lọc theo ngày trên cả phạm vi): SELECT DISTINCT rồi đếm.
+    strategy = "plain"
+    value_sql = m.sql
+    creative_level = where.regions is None and not where.per_region and not per_region_dims
+    if m.distinct:
+        if measure == "creatives" and ("region" in group_by or single_region):
+            value_sql = "COUNT(*)"
+        elif measure == "creatives" and creative_level:
+            value_sql = "COUNT(*)"
+            clauses.append("is_primary")
+        else:
+            strategy = "distinct"
+            if creative_level:  # nhà quảng cáo: chỉ cần một dòng mỗi creative, bớt khoảng 18% số dòng phải đọc
+                clauses.append("is_primary")
+
+    keys = [f"g{i + 1}" for i in range(len(dims))]
+    where_sql = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    if not dims:
+        if strategy == "distinct":
+            sql = f"SELECT COUNT(*) AS value FROM (SELECT DISTINCT {m.sql} FROM ad_facts{where_sql}) x"
+        else:
+            sql = f"SELECT {value_sql} AS value FROM ad_facts{where_sql}"
+        return sql, params, {"dims": [], "notes": notes, "overlap": False, "share": False}
+
+    select_keys = ", ".join(f"{d.sql} AS {k}" for d, k in zip(dims, keys))
+    key_list = ", ".join(keys)
+    if strategy == "distinct":
+        grouped = (f"SELECT {key_list}, COUNT(*) AS value FROM (SELECT DISTINCT {select_keys}, "
+                   f"{m.sql} AS id FROM ad_facts{where_sql}) x GROUP BY {key_list}")
+    else:
+        grouped = f"SELECT {select_keys}, {value_sql} AS value FROM ad_facts{where_sql} GROUP BY {key_list}"
+
+    direction = "ASC" if sort == "asc" else "DESC"
+
+    def order_for(dim, key, value_col):
+        # Chiều thời gian và chiều có thứ tự cố định sắp theo khóa; còn lại theo giá trị.
+        return f"{key}" if dim.time_col or dim.order else f"{value_col} {direction}, {key}"
+
+    if len(dims) == 1:
+        ranked = (f"SELECT g1, value, SUM(value) OVER () AS group_sum, COUNT(*) OVER () AS n_groups, "
+                  f"ROW_NUMBER() OVER (ORDER BY {order_for(dims[0], 'g1', 'value')}) AS rn FROM g")
+        sql = (f"WITH g AS ({grouped}), r AS ({ranked}) "
+               f"SELECT g1, value, group_sum, n_groups FROM r WHERE rn <= %s ORDER BY rn")
+        params.append(limit)
+    else:
+        # Hai chiều: lấy `limit` nhóm đầu của chiều 1 (theo tổng của nhóm), trong mỗi nhóm lấy `limit`
+        # dòng đầu của chiều 2. share_percent tính trong từng nhóm của chiều 1.
+        totals = "SELECT g1, g2, value, SUM(value) OVER (PARTITION BY g1) AS group_sum FROM g"
+        ranked = (f"SELECT t.*, DENSE_RANK() OVER (ORDER BY {order_for(dims[0], 'g1', 'group_sum')}) AS rank1, "
+                  f"ROW_NUMBER() OVER (PARTITION BY g1 ORDER BY {order_for(dims[1], 'g2', 'value')}) AS rn2 "
+                  "FROM t")
+        sql = (f"WITH g AS ({grouped}), t AS ({totals}), r AS ({ranked}), "
+               "n AS (SELECT MAX(rank1) AS n_groups FROM r) "
+               "SELECT g1, g2, value, group_sum, n.n_groups FROM r, n WHERE rank1 <= %s AND rn2 <= %s "
+               "ORDER BY rank1, rn2 LIMIT %s")
+        params.extend([limit, limit, MAX_ROWS])
+
+    # Một ID thuộc nhiều nhóm khi đếm khác nhau theo chiều riêng của từng vùng (gồm region) hoặc,
+    # với nhà quảng cáo, theo bất kỳ chiều nào ngoài thuộc tính của chính nhà quảng cáo.
+    advertiser_dims = {"advertiser_location", "verification_status"}
+    overlap = m.distinct and (
+        (measure == "creatives" and per_region_dims and not single_region)
+        or (measure == "advertisers" and not set(group_by) <= advertiser_dims))
+    if overlap:
+        notes.append("Một ID có thể thuộc nhiều nhóm (vd. chạy ở nhiều vùng), nên tổng các nhóm lớn hơn số ID "
+                     "khác nhau; share_percent tính trên tổng các nhóm.")
+    return sql, params, {"dims": group_by, "notes": notes, "overlap": overlap,
+                         "share": measure != "avg_duration_days"}
+
+
+# --- Hạ tầng database --------------------------------------------------------------------
 
 def _json(value):
     """Đổi kiểu mà JSON không có: Decimal → float, date/datetime → chuỗi ISO."""
@@ -103,175 +473,253 @@ def run(sql, params=()):
     try:
         with psycopg.connect(**conninfo, row_factory=dict_row) as conn:
             conn.execute("SET work_mem = '128MB'")
+            conn.execute("SET max_parallel_workers_per_gather = 8")
             rows = conn.execute(sql, params).fetchall()
     except psycopg.errors.QueryCanceled:
-        raise ToolError(f"Truy vấn quá {STATEMENT_TIMEOUT_MS // 1000} giây nên bị ngắt. "
-                           "Thử thu hẹp theo vùng hoặc kiểm tra database có đang nạp dữ liệu.") from None
+        raise ToolError(f"Truy vấn quá {STATEMENT_TIMEOUT_MS // 1000} giây nên bị ngắt. Thử thu hẹp "
+                        "(lọc theo vùng, theo khoảng ngày) hoặc kiểm tra database có đang nạp dữ liệu.") from None
     except psycopg.errors.LockNotAvailable:
         raise ToolError("Bảng đang bị khóa, có thể crawler đang nạp dữ liệu. Thử lại sau.") from None
+    except psycopg.errors.UndefinedTable:
+        raise ToolError("Chưa có bảng ad_facts. Chạy: python scripts/crawl.py --refresh-facts") from None
     except psycopg.OperationalError as exc:
         raise ToolError(f"Không kết nối được PostgreSQL local: {exc}") from None
     return [{k: _json(v) for k, v in row.items()} for row in rows]
 
 
-def _agg(sql, params=()):
-    """Đọc bảng tổng hợp; rỗng vì chưa tính thì báo cách sửa thay vì trả kết quả trống."""
-    rows = run(sql, params)
-    if not rows and not run("SELECT 1 FROM agg_refresh"):
-        raise ToolError("Chưa có bảng tổng hợp. Chạy: python scripts/crawl.py --refresh-aggregates")
+def _ensure_facts():
+    if not run("SELECT 1 FROM ad_facts_refresh"):
+        raise ToolError("Chưa dựng bảng ad_facts. Chạy: python scripts/crawl.py --refresh-facts")
+
+
+def _resolve_advertisers(name):
+    """Tên → danh sách (id, tên) nhà quảng cáo khớp; quá nhiều thì yêu cầu hỏi cụ thể hơn."""
+    pattern = _like(name)
+    rows = run("SELECT advertiser_id, advertiser_name FROM advertisers "
+               "WHERE advertiser_name ILIKE %s OR advertiser_legal_name ILIKE %s "
+               "ORDER BY advertiser_name LIMIT %s", [pattern, pattern, MAX_NAME_MATCHES + 1])
+    if len(rows) > MAX_NAME_MATCHES:
+        raise ToolError(f"Tên '{name}' khớp hơn {MAX_NAME_MATCHES} nhà quảng cáo. Dùng tên cụ thể hơn, hoặc "
+                        "ads_lookup(what='advertisers') để xem danh sách rồi lọc theo advertiser_id.")
     return rows
 
 
-def _result(rows, region=None, **extra):
-    return {"region": region or "ALL", "note": SCOPE_NOTE, **extra, "rows": rows}
+def _names(ids):
+    if not ids:
+        return {}
+    rows = run("SELECT advertiser_id, advertiser_name FROM advertisers WHERE advertiser_id = ANY(%s)", [list(ids)])
+    return {r["advertiser_id"]: r["advertiser_name"] for r in rows}
 
 
 # --- Tool ---------------------------------------------------------------------------------
-# Tool số liệu đọc bảng agg_* (crawler/aggregates.py) đã đếm sẵn sau mỗi lần nạp, nên trả lời
-# dưới 1 giây; đếm trực tiếp trên 45 triệu dòng mất 20 giây đến hơn 50 giây mỗi lần gọi.
 
 @mcp.tool()
-def data_status() -> dict:
-    """Cho biết dữ liệu local đã nạp đến đâu: các lượt crawl gần nhất và lần tính bảng tổng hợp.
+def data_info() -> dict:
+    """Tình trạng dữ liệu local và danh mục những gì hỏi được.
 
-    Chỉ gọi khi người dùng hỏi về độ mới hoặc độ đầy đủ của dữ liệu; câu hỏi số liệu thông thường
-    không cần gọi. Nếu chưa có lượt `full` nào `success` thì database mới chỉ có dữ liệu mẫu (pilot),
-    mọi số đếm sẽ nhỏ hơn thực tế.
+    Chỉ gọi khi người dùng hỏi dữ liệu mới đến đâu, đã nạp đủ chưa, hoặc hỏi "tôi hỏi được gì";
+    câu hỏi số liệu thông thường không cần gọi. Nếu chưa có lượt `full` nào `success` thì database mới chỉ
+    có dữ liệu mẫu, mọi số đếm nhỏ hơn thực tế.
     """
-    rows = run("SELECT crawl_id, mode, status, rows_fetched, rows_source, rows_invalid, "
-               "scope_regions, period_start, period_end, started_at, finished_at, "
-               "LEFT(error_message, 300) AS error_message "
-               "FROM crawl_log ORDER BY crawl_id DESC LIMIT 5")
-    for row in rows:
+    crawls = run("SELECT crawl_id, mode, status, rows_fetched, rows_source, rows_invalid, "
+                 "scope_regions, period_start, period_end, started_at, finished_at, "
+                 "LEFT(error_message, 300) AS error_message "
+                 "FROM crawl_log ORDER BY crawl_id DESC LIMIT 5")
+    for row in crawls:
         row["scope_regions"] = list(row["scope_regions"] or [])
-    refresh = run("SELECT crawl_id, refreshed_at, seconds FROM agg_refresh")
-    return _result(rows, aggregates=refresh[0] if refresh else None,
-                   hint="mode=full là nạp đủ phạm vi; sample/pilot/full-test chỉ là mẫu nhỏ, số đếm nhỏ hơn thực tế nhiều lần. Số liệu của các tool "
-                        "lấy từ bảng tổng hợp tính sau lượt crawl `aggregates.crawl_id`.")
+    try:
+        facts = run("SELECT crawl_id, row_count, refreshed_at, seconds FROM ad_facts_refresh")
+    except ToolError:
+        facts = []
+    return {
+        "note": SCOPE_NOTE,
+        "crawls": crawls,
+        "facts_table": facts[0] if facts else None,
+        "hint": ("mode=full là nạp đủ phạm vi; sample/pilot/full-test chỉ là mẫu nhỏ. Số liệu của tool lấy từ "
+                 "bảng ad_facts dựng sau lượt crawl facts_table.crawl_id."),
+        "measures": {k: v.description for k, v in MEASURES.items()},
+        "group_by": {k: v.description for k, v in DIMENSIONS.items()},
+        "filters": {k: v.description for k, v in Filters.model_fields.items()},
+        "not_available": NOT_AVAILABLE,
+    }
+
+
+Measures = Literal[tuple(MEASURES)]
+Dimensions = Literal[tuple(DIMENSIONS)]
 
 
 @mcp.tool()
-def scope_overview() -> dict:
-    """Số liệu tổng quan toàn phạm vi và theo từng vùng DE/FR/ES (Q01, Q05, Q08, Q10, Q14).
+def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None = None,
+              filters: Filters | None = None, sort: Literal["desc", "asc"] = "desc", limit: int = 10) -> dict:
+    """Thống kê quảng cáo: đếm, phân bố, xếp hạng, tỷ lệ, chuỗi theo ngày/tuần/tháng, so sánh các vùng.
 
-    Mỗi dòng: số nhà quảng cáo, số creative, số creative tài trợ Google Ad Grants, số bản ghi vùng
-    và tỷ lệ bản ghi có đủ hai cận lượt hiển thị. Dòng region = "TỔNG" đếm ID khác nhau
-    nên KHÔNG bằng tổng các vùng (một creative có thể chạy ở nhiều vùng).
+    Ghép 3 phần: measure (đếm gì) + group_by (nhóm theo gì, 0–2 chiều) + filters (lọc gì).
+    Kết quả: rows (mỗi dòng có share_percent), total (tổng các nhóm), note (cách đọc số — phải nhắc lại),
+    n_groups (tổng số nhóm trước khi cắt limit), matched_advertisers (khi lọc theo tên).
+
+    measure: creatives (creative khác nhau), advertisers (nhà quảng cáo khác nhau), region_records
+      (bản ghi vùng, cộng được giữa các vùng), records_with_bounds, avg_duration_days.
+    group_by: region, region_set, region_count, advertiser, advertiser_location, verification_status,
+      ad_format, topic, funded_by, is_grant, has_bounds, impression_group, duration_bucket,
+      first_shown_day/week/month/year, last_shown_day/week. Với 2 chiều, share_percent tính trong từng nhóm
+      của chiều đầu. Chiều ngày/tuần không có bộ lọc ngày thì tự lọc 01–31/10/2026.
+    sort/limit: xếp theo số giảm dần (desc) hoặc tăng dần (asc); chiều thời gian xếp theo thời gian.
+      limit 1–50 (chiều thời gian tới 100), áp cho cả chiều 1 và chiều 2.
+
+    Ví dụ:
+    - Tổng số nhà quảng cáo toàn phạm vi: measure=advertisers (không group_by). Theo vùng: group_by=[region].
+    - Top 10 nhà quảng cáo ở Đức: measure=creatives, group_by=[advertiser], filters={region:[DE]}.
+    - Zalando có bao nhiêu creative ở Đức: filters={advertiser_name:"zalando", region:[DE]}.
+    - Top nhà quảng cáo trụ sở Việt Nam: group_by=[advertiser], filters={advertiser_location:[VN]}.
+    - Tỷ lệ video ở Pháp: group_by=[ad_format], filters={region:[FR]}.
+    - So sánh VIDEO giữa 3 vùng: group_by=[region], filters={ad_format:[VIDEO]}.
+    - Creative chạy ở cả 3 vùng: filters={region_count:3}; phân bố theo tập vùng: group_by=[region_set].
+    - Creative mới mỗi ngày tháng 10 tại Pháp: group_by=[first_shown_day], filters={region:[FR]}.
+    - Đang chạy ngày 15/10 ở Đức: filters={region:[DE], active_from:"2026-10-15", active_to:"2026-10-15"}.
+    - Tỷ lệ bản ghi có số lượt hiển thị theo vùng: measure=region_records, group_by=[region, has_bounds].
+    - Phân bố lượt hiển thị ở Đức: group_by=[impression_group], filters={region:[DE]}.
+    - Creative Google Ad Grants theo vùng: group_by=[region], filters={is_grant:true}.
     """
-    rows = _agg(
-        "SELECT CASE WHEN region_code = 'ALL' THEN 'TỔNG' ELSE region_code END AS region, "
-        "advertisers, creatives, grant_creatives, region_records, records_with_bounds "
-        "FROM agg_overview ORDER BY (region_code = 'ALL'), region_code")
-    for row in rows:
-        row["bounds_available_percent"] = (
-            round(100 * row["records_with_bounds"] / row["region_records"], 2) if row["region_records"] else None)
-    return _result(rows)
+    f = _filters(filters)
+    started = time.monotonic()
+    matched = None
+    if f.advertiser_name:
+        matched = _resolve_advertisers(f.advertiser_name)
+    where = build_where(f, [r["advertiser_id"] for r in matched] if matched is not None else None)
+    group_by = list(group_by or [])
+    for name in group_by:  # chuỗi ngày/tuần không lọc ngày: mặc định lọc theo kỳ dữ liệu
+        dim = DIMENSIONS.get(name)
+        if name in FINE_TIME_DIMS and not (getattr(f, f"{dim.time_col}_from") or getattr(f, f"{dim.time_col}_to")):
+            where.clauses.append(f"{dim.time_col} BETWEEN %s AND %s")
+            where.params.extend([PERIOD_START, PERIOD_END])
+            where.notes.append(f"Không có bộ lọc ngày nên chỉ lấy {dim.time_col} trong 01–31/10/2026.")
+    sql, params, meta = build_stats_query(measure, group_by, where, sort, limit)
+    rows = run(sql, params)
+    if not rows or (not group_by and rows[0]["value"] is None):
+        _ensure_facts()
+
+    result_rows, total, n_groups = [], None, 0
+    if not group_by:
+        total = rows[0]["value"] if rows else 0
+        result_rows = [{measure: total}]
+    else:
+        names = _names({r[f"g{group_by.index('advertiser') + 1}"] for r in rows}) if "advertiser" in group_by else {}
+        for r in rows:
+            out = {}
+            for i, dim_name in enumerate(group_by):
+                key = r[f"g{i + 1}"]
+                out[dim_name] = key
+                if dim_name == "advertiser":
+                    out["advertiser_name"] = names.get(key)
+            out[measure] = r["value"]
+            if meta["share"] and r["group_sum"]:
+                out["share_percent"] = round(100 * r["value"] / r["group_sum"], 2)
+            result_rows.append(out)
+            n_groups = r["n_groups"]
+        if len(group_by) == 1 and rows and meta["share"]:
+            total = rows[0]["group_sum"]
+        ordered = DIMENSIONS[group_by[0]].order
+        if ordered and len(group_by) == 1:
+            result_rows.sort(key=lambda row: ordered.index(row[group_by[0]]) if row[group_by[0]] in ordered else 99)
+
+    result = {
+        "measure": measure,
+        "group_by": group_by,
+        "filters": f.model_dump(exclude_none=True, mode="json"),
+        "note": " ".join([SCOPE_NOTE, *meta["notes"]]),
+        "total": total,
+        "n_groups": n_groups if group_by else None,
+        "rows": result_rows,
+        "elapsed_ms": round(1000 * (time.monotonic() - started)),
+    }
+    if matched is not None:
+        result["matched_advertisers"] = matched
+        if not matched:
+            result["note"] += f" Không có nhà quảng cáo nào có tên chứa '{f.advertiser_name}'."
+    return result
 
 
 @mcp.tool()
-def top_advertisers(region: str | None = None, limit: int = 10) -> dict:
-    """Top nhà quảng cáo có nhiều creative nhất (Q02 toàn phạm vi, Q11 khi chọn vùng).
+def ads_lookup(what: Literal["advertisers", "creatives"], name: str | None = None,
+               filters: Filters | None = None,
+               sort: Literal["newest", "oldest", "last_seen", "longest", "most_impressions"] = "newest",
+               limit: int = 10) -> dict:
+    """Tra cứu chi tiết (không phải thống kê).
 
-    Args:
-        region: DE, FR hoặc ES; bỏ trống để tính toàn phạm vi.
-        limit: số dòng trả về, 1–50 (mặc định 10).
+    what="advertisers": tìm nhà quảng cáo theo tên (name, tìm gần đúng). Mỗi dòng: advertiser_id, tên, tên
+      pháp lý, nước đăng ký, trạng thái xác minh, số creative ở DE/FR/ES và tổng (creative khác nhau).
+      Xếp theo tổng số creative giảm dần.
+    what="creatives": liệt kê creative cụ thể kèm link xem quảng cáo, theo filters (giống ads_stats; tên nhà
+      quảng cáo đặt ở filters.advertiser_name). Mỗi dòng là một creative tại một vùng: ngày ghi nhận đầu/cuối,
+      khoảng lượt hiển thị, tập vùng. sort: newest, oldest, last_seen, longest (khoảng ghi nhận dài nhất),
+      most_impressions (cận dưới lượt hiển thị lớn nhất).
+    limit: 1–50 (mặc định 10).
+
+    Ví dụ: "Zalando đăng ký ở đâu, đã xác minh chưa?" → what=advertisers, name="zalando".
+    "Cho xem 5 quảng cáo video mới nhất của Booking ở Pháp" → what=creatives,
+    filters={advertiser_name:"booking", ad_format:[VIDEO], region:[FR]}, sort=newest, limit=5.
     """
-    region, limit = _region(region), _limit(limit)
-    rows = _agg(
-        "SELECT x.advertiser_id, a.advertiser_name, x.total_creatives "
-        "FROM agg_advertiser_creatives x LEFT JOIN advertisers a USING (advertiser_id) "
-        "WHERE x.region_code = %s ORDER BY x.total_creatives DESC, x.advertiser_id LIMIT %s",
-        [region or "ALL", limit])
-    return _result(rows, region)
+    _choice(what, ("advertisers", "creatives"), "what")
+    _choice(sort, tuple(LOOKUP_SORTS), "sort")
+    limit = _limit(limit)
+    f = _filters(filters)
+    started = time.monotonic()
+
+    if what == "advertisers":
+        if not (name or f.advertiser_name or f.advertiser_id):
+            raise ToolError("what='advertisers' cần name (tên cần tìm) hoặc filters.advertiser_id.")
+        if name or f.advertiser_name:
+            pattern = _like(name or f.advertiser_name)
+            match, params = "a.advertiser_name ILIKE %s OR a.advertiser_legal_name ILIKE %s", [pattern, pattern]
+        else:
+            match, params = "a.advertiser_id = ANY(%s)", [list(f.advertiser_id)]
+        rows = run(
+            "WITH m AS (SELECT * FROM advertisers a WHERE " + match + " LIMIT 200) "
+            "SELECT m.advertiser_id, m.advertiser_name, m.advertiser_legal_name, m.advertiser_location, "
+            "m.verification_status, COUNT(*) FILTER (WHERE x.region_code = 'DE') AS creatives_de, "
+            "COUNT(*) FILTER (WHERE x.region_code = 'FR') AS creatives_fr, "
+            "COUNT(*) FILTER (WHERE x.region_code = 'ES') AS creatives_es, "
+            "COUNT(*) FILTER (WHERE x.is_primary) AS creatives_total "
+            "FROM m LEFT JOIN ad_facts x ON x.advertiser_id = m.advertiser_id "
+            "GROUP BY 1, 2, 3, 4, 5 ORDER BY creatives_total DESC, m.advertiser_name LIMIT %s",
+            [*params, limit])
+        note = (SCOPE_NOTE + " Số creative đếm creative khác nhau; một creative có thể chạy ở nhiều vùng nên "
+                "creatives_total nhỏ hơn hoặc bằng tổng ba vùng.")
+        if not rows:
+            note += " Không tìm thấy nhà quảng cáo nào khớp."
+    else:
+        matched = _resolve_advertisers(f.advertiser_name) if f.advertiser_name else None
+        where = build_where(f, [r["advertiser_id"] for r in matched] if matched is not None else None)
+        where_sql = (" WHERE " + " AND ".join(where.clauses)) if where.clauses else ""
+        order = LOOKUP_SORTS[sort]
+        rows = run(
+            "SELECT x.creative_id, x.region_code, x.advertiser_id, a.advertiser_name, x.ad_format, x.topic, "
+            "x.ad_funded_by, x.is_grant, x.first_shown, x.last_shown, x.lower_bound AS impressions_lower_bound, "
+            "x.upper_bound AS impressions_upper_bound, x.region_set, c.creative_page_url "
+            "FROM (SELECT * FROM ad_facts" + where_sql + " ORDER BY " + order + ", creative_id LIMIT %s) x "
+            "JOIN advertisers a ON a.advertiser_id = x.advertiser_id "
+            "JOIN creatives c ON c.creative_id = x.creative_id "
+            "ORDER BY " + order.replace("first_shown", "x.first_shown").replace("last_shown", "x.last_shown")
+            .replace("lower_bound", "x.lower_bound") + ", x.creative_id",
+            [*where.params, limit])
+        note = " ".join([SCOPE_NOTE, *where.notes,
+                         "Khoảng lượt hiển thị là của cả kỳ thống kê nguồn, không riêng tháng 10."])
+        if matched is not None and not matched:
+            note += f" Không có nhà quảng cáo nào có tên chứa '{f.advertiser_name}'."
+
+    result = {"what": what, "note": note, "rows": rows,
+              "elapsed_ms": round(1000 * (time.monotonic() - started))}
+    if what == "creatives" and matched is not None:
+        result["matched_advertisers"] = matched
+    return result
 
 
-@mcp.tool()
-def advertiser_breakdown(by: str, region: str | None = None) -> dict:
-    """Phân bố nhà quảng cáo (đếm ID khác nhau) theo vị trí đăng ký (Q03) hoặc trạng thái xác minh (Q04).
-
-    Args:
-        by: "location" (vị trí đăng ký) hoặc "verification_status" (trạng thái xác minh).
-        region: DE, FR hoặc ES; bỏ trống để tính toàn phạm vi.
-    """
-    _choice(by, ("location", "verification_status"), "by")
-    region = _region(region)
-    rows = _agg(
-        f"SELECT value AS {by}, total_advertisers FROM agg_advertiser_dim "
-        f"WHERE region_code = %s AND dim = %s ORDER BY total_advertisers DESC, value",
-        [region or "ALL", by])
-    return _result(rows, region, by=by)
-
-
-@mcp.tool()
-def creative_breakdown(by: str, region: str | None = None, limit: int = 10) -> dict:
-    """Phân bố creative theo định dạng (Q06), chủ đề (Q07) hoặc đơn vị tài trợ (Q09).
-
-    Args:
-        by: "ad_format" (định dạng), "topic" (chủ đề) hoặc "funded_by" (đơn vị tài trợ).
-        region: DE, FR hoặc ES; bỏ trống để tính toàn phạm vi.
-        limit: số nhóm lớn nhất trả về, 1–50 (mặc định 10).
-    """
-    _choice(by, ("ad_format", "topic", "funded_by"), "by")
-    region, limit = _region(region), _limit(limit)
-    rows = _agg(
-        f"SELECT value AS {by}, total_creatives FROM agg_creative_dim "
-        f"WHERE region_code = %s AND dim = %s ORDER BY total_creatives DESC, value LIMIT %s",
-        [region or "ALL", by, limit])
-    return _result(rows, region, by=by)
-
-
-@mcp.tool()
-def daily_creatives(region: str, kind: str = "first_shown",
-                    start_date: str = "2026-10-01", end_date: str = "2026-10-31") -> dict:
-    """Số creative theo ngày được ghi nhận lần đầu (Q12) hoặc ngày ghi nhận cuối (Q13) tại một vùng.
-
-    Đây là ngày đầu/cuối nguồn ghi nhận, không phải lượt hiển thị theo ngày và không chứng minh
-    quảng cáo đã dừng. Chỉ ngày có ít nhất một creative mới xuất hiện trong kết quả.
-
-    Args:
-        region: DE, FR hoặc ES (bắt buộc).
-        kind: "first_shown" (ngày ghi nhận lần đầu) hoặc "last_shown" (ngày ghi nhận cuối).
-        start_date: ngày bắt đầu YYYY-MM-DD (mặc định 2026-10-01).
-        end_date: ngày kết thúc YYYY-MM-DD, tính cả ngày này (mặc định 2026-10-31).
-    """
-    _choice(kind, ("first_shown", "last_shown"), "kind")
-    region = _region(region)
-    if region is None:
-        raise ToolError("region là bắt buộc (DE, FR hoặc ES).")
-    start, end = _day(start_date, "start_date"), _day(end_date, "end_date")
-    if start > end:
-        raise ToolError("start_date phải không sau end_date.")
-    rows = _agg(
-        "SELECT day, total_creatives FROM agg_daily "
-        "WHERE region_code = %s AND kind = %s AND day BETWEEN %s AND %s ORDER BY day",
-        [region, kind, start, end])
-    return _result(rows, region, kind=kind, start_date=start.isoformat(), end_date=end.isoformat())
-
-
-@mcp.tool()
-def lower_bound_distribution(region: str) -> dict:
-    """Phân bố creative theo nhóm cận dưới lượt hiển thị tại một vùng (Q15).
-
-    Nhóm: UNKNOWN (thiếu cận dưới), 0-999, 1000-9999, 10000-99999, 100000+, INVALID (số âm).
-    Cận dưới thuộc kỳ thống kê của nguồn, không phải riêng tháng 10. Mỗi creative có đúng một bản ghi
-    ở mỗi vùng (khóa creative_id, region_code), nên mỗi creative chỉ thuộc một nhóm.
-
-    Args:
-        region: DE, FR hoặc ES (bắt buộc).
-    """
-    region = _region(region)
-    if region is None:
-        raise ToolError("region là bắt buộc (DE, FR hoặc ES).")
-    rows = _agg(
-        "SELECT lower_bound_group, total_creatives FROM agg_lower_bound "
-        "WHERE region_code = %s ORDER BY lower_bound_group", [region])
-    return _result(rows, region)
-
+# --- Chạy server --------------------------------------------------------------------------
 
 def parse_args(argv=None):
     import argparse
 
-    parser = argparse.ArgumentParser(description="MCP DAC Ads: stdio (mặc định) hoặc HTTP cho LibreChat.")
+    parser = argparse.ArgumentParser(description="MCP DAC Ads: stdio (mặc định) hoặc HTTP cho app chat.")
     parser.add_argument("--http", action="store_true", help="chạy Streamable HTTP thay vì stdio")
     parser.add_argument("--host", default=os.environ.get("MCP_HOST", "127.0.0.1"),
                         help="địa chỉ lắng nghe; trong Docker dùng 0.0.0.0 (mặc định 127.0.0.1)")
