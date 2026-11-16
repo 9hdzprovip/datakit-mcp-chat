@@ -5,14 +5,15 @@ Google Ads Transparency Center (BigQuery công khai): vùng DE/FR/ES, tháng 10/
 
 ```text
 BigQuery ──(crawler, quét 1 lần)──> file Parquet ──> PostgreSQL
-LibreChat ──> mô hình AI ──(gọi tool)──> MCP DAC Ads ──(chỉ đọc)──> PostgreSQL
+App chat (Streamlit) hoặc LibreChat ──> mô hình AI ──(gọi tool)──> MCP DAC Ads ──(chỉ đọc)──> PostgreSQL
 ```
 
 | Thư mục | Nội dung |
 |---|---|
 | `crawler/`, `scripts/crawl.py` | Lấy dữ liệu BigQuery, lưu Parquet, nạp PostgreSQL |
-| `mcp_server/ads_server.py` | MCP server: 7 tool trả lời 15 câu hỏi nghiệp vụ, kèm hướng dẫn cho mô hình |
-| `librechat/` | Cấu hình LibreChat nối với MCP server |
+| `mcp_server/ads_server.py` | MCP server: 3 tool linh hoạt (`data_info`, `ads_stats`, `ads_lookup`), kèm hướng dẫn cho mô hình |
+| `chat_app/` | App chat Streamlit: đổi model giữa chừng, lịch sử chat, dự án, trang hướng dẫn |
+| `librechat/` | Cấu hình LibreChat nối với MCP server (giữ song song với app chat) |
 | `db/` | Schema (`init/`) và migration cho database đã có (`migrations/`) |
 | `sql/`, `docs/` | SQL nguồn, tài liệu từng tuần |
 | `tests/` | Kiểm thử, không cần database hay BigQuery |
@@ -92,6 +93,8 @@ Không mở bảng lớn bằng "View All Rows" trong pgAdmin (tải hết vào 
 
 ### 4. Chat
 
+Container `ads-mcp` (MCP server) và LibreChat chạy bằng Docker Compose:
+
 ```powershell
 docker compose --profile chat up -d --build
 ```
@@ -99,17 +102,29 @@ docker compose --profile chat up -d --build
 Trên Windows, nếu build báo `additional privileges requested ... --allow=fs.read`: chạy `set COMPOSE_BAKE=false`
 rồi chạy lại lệnh trên.
 
-Mở http://localhost:3080, tạo tài khoản (lần đầu). Tạo Agent: chọn mô hình, ví dụ DeepSeek `deepseek-flash`,
-thêm MCP server `dac-ads` (7 tool), lưu rồi chat với Agent đó.
+**App chat riêng** (cần `ads-mcp` đang chạy; key mô hình lấy từ `.env` hoặc `librechat/.env`):
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r chat_app\requirements.txt
+.\.venv\Scripts\python.exe -m streamlit run chat_app\app.py
+```
+
+Mở http://localhost:8501. Chọn model ở nút dưới ô nhập (đổi được giữa chừng), lịch sử chat và dự án ở thanh
+bên, cách dùng ở trang **Hướng dẫn**. Chat và dự án lưu trong `data/chats/`, `data/projects/`.
+
+**LibreChat**: mở http://localhost:3080, tạo tài khoản (lần đầu). Tạo Agent: chọn mô hình, ví dụ DeepSeek
+`deepseek-flash`, thêm MCP server `dac-ads` (3 tool), lưu rồi chat với Agent đó.
 Sau khi tạo tài khoản, đặt `ALLOW_REGISTRATION=false` trong `librechat/.env` rồi chạy lại lệnh trên.
 
 Thử: "Top 10 nhà quảng cáo ở DE?", "Phân bố định dạng quảng cáo ở FR?", "Dữ liệu nạp đến đâu rồi?".
 
 ## MCP server
 
-7 tool, chỉ đọc (`default_transaction_read_only`, timeout 50 giây), SQL cố định nên mô hình không
-tự viết SQL. Tool số liệu đọc bảng tổng hợp đếm sẵn sau mỗi lần nạp, nên trả lời dưới 1 giây. Server gửi kèm hướng dẫn cho mô hình (`INSTRUCTIONS` trong `ads_server.py`): phạm vi dữ
-liệu, chọn tool nào, không bịa số. Chi tiết tool: [docs/week02/tool-design.md](docs/week02/tool-design.md).
+3 tool, chỉ đọc (`default_transaction_read_only`, timeout 50 giây). `ads_stats` ghép thước đo × chiều nhóm ×
+bộ lọc từ danh mục cố định, code tự dựng SQL có tham số, nên mô hình không tự viết SQL. Tool đọc bảng phẳng
+`ad_facts` (dựng lại sau mỗi lần nạp bằng `crawler/facts.py`). Server gửi kèm hướng dẫn cho mô hình
+(`INSTRUCTIONS` trong `ads_server.py`): phạm vi dữ liệu, chọn tool nào, cách đọc số, không bịa số.
+Chi tiết: [docs/week03/progress.md](docs/week03/progress.md).
 
 ```powershell
 # stdio: Claude Desktop, MCP Inspector
@@ -133,7 +148,9 @@ Dùng PostgreSQL cài trên máy thay vì container: đặt `MCP_PGHOST=host.doc
 | Lỗi | Cách xử lý |
 |---|---|
 | Tool báo "Bảng đang bị khóa" | Crawler đang nạp; chờ nạp xong |
-| Tool báo "Chưa có bảng tổng hợp" | `scripts\crawl.py --refresh-aggregates` |
+| Tool báo "Chưa có bảng ad_facts" | `scripts\crawl.py --refresh-facts` (khoảng 22 phút) |
+| App chat báo không nối được MCP | Container `ads-mcp` chưa chạy: `docker compose --profile chat up -d ads-mcp` |
+| App chat báo model hết lượt (429) | Chọn model khác ở nút dưới ô nhập rồi gửi lại; cuộc chat giữ nguyên |
 | Sửa `ads_server.py` mà LibreChat không đổi | Build lại: `docker compose --profile chat up -d --build ads-mcp` |
 | LibreChat không thấy `dac-ads` | `docker compose logs ads-mcp`; kiểm tra `POSTGRES_PASSWORD` trong `.env` |
 | `docker compose` không có | Dùng `docker-compose` (bản cài riêng) với cùng tham số |
@@ -143,7 +160,9 @@ Dùng PostgreSQL cài trên máy thay vì container: đặt `MCP_PGHOST=host.doc
 - Tuần 1: phân tích nguồn, schema, [15 câu hỏi và SQL đã kiểm chứng](docs/week01/verification-results.md).
 - Tuần 2: crawler v1, MCP server, LibreChat — [tiến độ](docs/week02/progress.md),
   [kết quả thử 15 câu hỏi trên LibreChat](docs/week02/librechat-test.md).
-- Tuần 3–8: tối ưu tool, đánh giá câu trả lời, kiểm thử và bàn giao.
+- Tuần 3: 3 tool linh hoạt trên bảng `ad_facts`, app chat Streamlit — [tiến độ](docs/week03/progress.md),
+  [kết quả thử trên LibreChat](docs/week03/librechat-test.md).
+- Tuần 4–8: tối ưu tốc độ, đánh giá câu trả lời, kiểm thử và bàn giao.
 
 Tài liệu tuần 1: [tiến độ](docs/week01/progress.md), [LLM và MCP](docs/week01/llm-tool-calling-mcp.md),
 [từ điển dữ liệu](docs/week01/bigquery-data-dictionary.md), [câu hỏi nghiệp vụ](docs/week01/business-questions.md),
