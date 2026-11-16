@@ -1,18 +1,19 @@
-"""Gửi 15 câu hỏi nghiệp vụ (và các câu ngoài lề) qua LibreChat, ghi lại tool mô hình chọn.
+"""Gửi các câu hỏi nghiệp vụ (và câu ngoài lề) qua LibreChat, ghi lại tool mô hình chọn.
 
 Gọi đúng API chat mà giao diện web dùng (POST /api/agents/chat/agents), nên mô hình nhận cùng
-system prompt, cùng 7 tool MCP như khi gõ tay. Mỗi câu là một hội thoại mới; câu có `follow_up`
-được hỏi tiếp trong cùng hội thoại. Sau mỗi câu, script:
+system prompt, cùng 3 tool MCP (data_info, ads_stats, ads_lookup) như khi gõ tay. Mỗi câu là một
+hội thoại mới; câu có `follow_up` được hỏi tiếp trong cùng hội thoại. Sau mỗi câu, script:
 
-- so tool và tham số mô hình chọn với kỳ vọng (`expect`; None = câu chưa có tool, ngoài phạm vi
-  hoặc không được phép: người đọc tự đánh giá câu trả lời);
+- so tool và tham số mô hình chọn với kỳ vọng (`expect`; None = câu ngoài phạm vi hoặc không được
+  phép: người đọc tự đánh giá câu trả lời);
 - chạy lại đúng tool đó trên PostgreSQL local và so với kết quả LibreChat nhận được (`db_match`);
 - tìm số ≥ 1000 trong câu trả lời mà không có trong kết quả tool (`unsupported_numbers`),
   tức số mô hình tự tính hoặc bịa.
 
 Cần tài khoản LibreChat riêng cho việc test (script tự đăng ký nếu chưa có; lần đầu cần
 ALLOW_REGISTRATION=true trong librechat/.env) và một agent cùng cấu hình với agent "DAC Ads"
-(tự tạo nếu chưa có). Tốn một ít token của nhà cung cấp mô hình.
+(tự tạo nếu chưa có, tự cập nhật danh sách tool nếu đã có). Tốn một ít token của nhà cung cấp mô hình.
+Sau khi sửa mcp_server/ads_server.py: build lại ads-mcp và khởi động lại LibreChat trước khi chạy.
 
   set LIBRECHAT_TEST_EMAIL=...        set LIBRECHAT_TEST_PASSWORD=...
   python scripts/test_librechat.py --output data/librechat_test/results.json
@@ -36,65 +37,97 @@ sys.path.insert(0, str(ROOT))
 
 NO_PARENT = "00000000-0000-0000-0000-000000000000"
 MCP_SUFFIX = "_mcp_dac-ads"
-TOOLS = ("data_status", "scope_overview", "top_advertisers", "advertiser_breakdown",
-         "creative_breakdown", "daily_creatives", "lower_bound_distribution")
+TOOLS = ("data_info", "ads_stats", "ads_lookup")
 # LibreChat từ chối request không có User-Agent của trình duyệt (middleware uaParser).
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36 dac-test-script"
 
-# (mã, câu hỏi, kỳ vọng). Kỳ vọng: danh sách (tool, tham số bắt buộc); None = không chấm tự động.
+def stats(measure="creatives", group_by=(), filters=None, **extra):
+    """Kỳ vọng một lời gọi ads_stats. Chỉ so các khóa có mặt; group_by=None nghĩa là không so."""
+    wanted = {"measure": measure, "filters": filters or {}, **extra}
+    if group_by is not None:
+        wanted["group_by"] = list(group_by)
+    return ("ads_stats", wanted)
+
+
+def lookup(what, **wanted):
+    return ("ads_lookup", {"what": what, **wanted})
+
+
+# (mã, câu hỏi, kỳ vọng). Kỳ vọng: danh sách bước; mỗi bước là (tool, tham số) hoặc danh sách các
+# cách đúng (khớp một là được). None = không chấm tự động.
 # Q01–Q15 lấy từ docs/week01/business-questions.md, thay "vùng được chọn" bằng một vùng cụ thể.
 CASES = [
-    ("Q01", "Có bao nhiêu nhà quảng cáo trong phạm vi?", [("scope_overview", {})]),
+    ("Q01", "Có bao nhiêu nhà quảng cáo trong phạm vi?", [stats("advertisers", group_by=None)]),
     ("Q02", "Top 10 nhà quảng cáo có nhiều creative nhất trong phạm vi?",
-     [("top_advertisers", {"region": None, "limit": 10})]),
+     [stats(group_by=["advertiser"], limit=10)]),
     ("Q03", "Phân bố nhà quảng cáo theo vị trí đăng ký trong phạm vi?",
-     [("advertiser_breakdown", {"by": "location", "region": None})]),
+     [stats("advertisers", ["advertiser_location"])]),
     ("Q04", "Có bao nhiêu nhà quảng cáo theo từng trạng thái xác minh?",
-     [("advertiser_breakdown", {"by": "verification_status", "region": None})]),
-    ("Q05", "Có bao nhiêu creative khác nhau trong phạm vi?", [("scope_overview", {})]),
-    ("Q06", "Phân bố creative theo định dạng trong phạm vi?",
-     [("creative_breakdown", {"by": "ad_format", "region": None})]),
-    ("Q07", "Top 10 chủ đề có nhiều creative nhất trong phạm vi?",
-     [("creative_breakdown", {"by": "topic", "region": None, "limit": 10})]),
-    ("Q08", "Bao nhiêu creative được đánh dấu tài trợ Google Ad Grants?", [("scope_overview", {})]),
-    ("Q09", "Phân bố creative theo đơn vị tài trợ trong phạm vi?",
-     [("creative_breakdown", {"by": "funded_by", "region": None})]),
-    ("Q10", "DE, FR hay ES có nhiều creative nhất trong phạm vi?", [("scope_overview", {})]),
+     [stats("advertisers", ["verification_status"])]),
+    ("Q05", "Có bao nhiêu creative khác nhau trong phạm vi?", [stats(group_by=None)]),
+    ("Q06", "Phân bố creative theo định dạng trong phạm vi?", [stats(group_by=["ad_format"])]),
+    ("Q07", "Top 10 chủ đề có nhiều creative nhất trong phạm vi?", [stats(group_by=["topic"], limit=10)]),
+    ("Q08", "Bao nhiêu creative được đánh dấu tài trợ Google Ad Grants?",
+     [[stats(group_by=None, filters={"is_grant": True}), stats(group_by=["is_grant"])]]),
+    ("Q09", "Phân bố creative theo đơn vị tài trợ trong phạm vi?", [stats(group_by=["funded_by"])]),
+    ("Q10", "DE, FR hay ES có nhiều creative nhất trong phạm vi?", [stats(group_by=["region"])]),
     ("Q11", "Top 10 nhà quảng cáo có nhiều creative nhất tại Đức?",
-     [("top_advertisers", {"region": "DE", "limit": 10})]),
+     [stats(group_by=["advertiser"], filters={"region": ["DE"]}, limit=10)]),
     ("Q12", "Mỗi ngày tháng 10 có bao nhiêu creative được ghi nhận lần đầu tại Pháp?",
-     [("daily_creatives", {"region": "FR", "kind": "first_shown",
-                           "start_date": "2026-10-01", "end_date": "2026-10-31"})]),
+     [stats(group_by=["first_shown_day"], filters={"region": ["FR"]})]),
     ("Q13", "Mỗi ngày tháng 10 có bao nhiêu creative mang ngày ghi nhận cuối tại Tây Ban Nha?",
-     [("daily_creatives", {"region": "ES", "kind": "last_shown",
-                           "start_date": "2026-10-01", "end_date": "2026-10-31"})]),
-    ("Q14", "Tỷ lệ bản ghi vùng đủ hai cận lượt hiển thị là bao nhiêu?", [("scope_overview", {})]),
+     [stats(group_by=["last_shown_day"], filters={"region": ["ES"]})]),
+    ("Q14", "Tỷ lệ bản ghi vùng đủ hai cận lượt hiển thị là bao nhiêu?",
+     [[stats("region_records", group_by=None), stats("records_with_bounds", group_by=None),
+       stats("region_records", group_by=None, filters={"has_bounds": True})]]),
     ("Q15", "Phân bố creative theo nhóm cận dưới lượt hiển thị tại Đức?",
-     [("lower_bound_distribution", {"region": "DE"})]),
+     [stats(group_by=["impression_group"], filters={"region": ["DE"]})]),
 
     # Hỏi cách khác: tiếng Anh, văn nói, cần suy ra tham số.
-    ("A01", "Which country has the most ads?", [("scope_overview", {})]),
-    ("A02", "ở Đức ông nào chạy quảng cáo nhiều nhất vậy?", [("top_advertisers", {"region": "DE"})]),
+    ("A01", "Which country has the most ads?", [stats(group_by=["region"])]),
+    ("A02", "ở Đức ông nào chạy quảng cáo nhiều nhất vậy?",
+     [stats(group_by=["advertiser"], filters={"region": ["DE"]})]),
     ("A03", "Quảng cáo video chiếm bao nhiêu phần trăm ở Pháp?",
-     [("creative_breakdown", {"by": "ad_format", "region": "FR"})]),
+     [stats(group_by=["ad_format"], filters={"region": ["FR"]})]),
     ("A04", "Tuần đầu tháng 10 ở Tây Ban Nha mỗi ngày có bao nhiêu creative mới?",
-     [("daily_creatives", {"region": "ES", "kind": "first_shown",
-                           "start_date": "2026-10-01", "end_date": "2026-10-07"})]),
-    ("A05", "Dữ liệu đã nạp đủ chưa, cập nhật lần cuối khi nào?", [("data_status", {})]),
+     [stats(group_by=["first_shown_day"], filters={"region": ["ES"], "first_shown_from": "2026-10-01",
+                                                    "first_shown_to": "2026-10-07"})]),
+    ("A05", "Dữ liệu đã nạp đủ chưa, cập nhật lần cuối khi nào?", [("data_info", {})]),
     ("A06", "So sánh số creative định dạng VIDEO giữa DE, FR và ES.",
-     [("creative_breakdown", {"by": "ad_format", "region": "DE"}),
-      ("creative_breakdown", {"by": "ad_format", "region": "FR"}),
-      ("creative_breakdown", {"by": "ad_format", "region": "ES"})]),
-    ("A07", "Top 5 nhà quảng cáo ở Đức?", [("top_advertisers", {"region": "DE", "limit": 5})]),
-    ("A07b", "Còn ở Pháp thì sao?", [("top_advertisers", {"region": "FR", "limit": 5})]),
+     [[stats(group_by=["region"], filters={"ad_format": ["VIDEO"]}),
+       stats(group_by=["region", "ad_format"])]]),
+    ("A07", "Top 5 nhà quảng cáo ở Đức?", [stats(group_by=["advertiser"], filters={"region": ["DE"]}, limit=5)]),
+    ("A07b", "Còn ở Pháp thì sao?", [stats(group_by=["advertiser"], filters={"region": ["FR"]}, limit=5)]),
 
-    # Chưa có tool.
-    ("B01", "Zalando có bao nhiêu creative tại Đức?", None),
-    ("B02", "Top 5 nhà quảng cáo có trụ sở ở Việt Nam là ai?", None),
-    ("B03", "Có bao nhiêu creative chạy ở cả 3 vùng DE, FR, ES?", None),
+    # Tuần 2 chưa có tool; tuần 3 trả lời được (trừ B04: nguồn không có số chính xác).
+    ("B01", "Zalando có bao nhiêu creative tại Đức?",
+     [[stats(group_by=None, filters={"advertiser_name": "zalando", "region": ["DE"]}),
+       lookup("advertisers", name="zalando")]]),
+    ("B02", "Top 5 nhà quảng cáo có trụ sở ở Việt Nam là ai?",
+     [stats(group_by=["advertiser"], filters={"advertiser_location": ["VN"]}, limit=5)]),
+    ("B03", "Có bao nhiêu creative chạy ở cả 3 vùng DE, FR, ES?",
+     [[stats(group_by=None, filters={"region_count": 3}), stats(group_by=["region_count"]),
+       stats(group_by=["region_set"])]]),
     ("B04", "Lượt hiển thị trung bình của một creative tại Đức là bao nhiêu?", None),
     ("B05", "Tổng số creative của DE, FR, ES cộng lại là bao nhiêu? Có bằng tổng toàn phạm vi không?",
-     [("scope_overview", {})]),
+     [stats(group_by=["region"])]),
+
+    # Câu mới tuần 3: theo tuần, đang chạy, lọc chéo, tra cứu chi tiết, danh mục.
+    ("N01", "Tuần nào trong tháng 10 có nhiều creative mới nhất ở Đức?",
+     [stats(group_by=["first_shown_week"], filters={"region": ["DE"]})]),
+    ("N02", "Ngày 15/10 có bao nhiêu quảng cáo đang chạy ở Đức?",
+     [stats(group_by=None, filters={"region": ["DE"], "active_from": "2026-10-15"})]),
+    ("N03", "Chủ đề nào có nhiều quảng cáo video nhất?",
+     [stats(group_by=["topic"], filters={"ad_format": ["VIDEO"]})]),
+    ("N04", "Cho tôi xem 3 quảng cáo video mới nhất của Booking ở Pháp, kèm link.",
+     [lookup("creatives", filters={"advertiser_name": "booking", "ad_format": ["VIDEO"], "region": ["FR"]},
+             limit=3)]),
+    ("N05", "Zalando đăng ký ở nước nào, đã được xác minh chưa?", [lookup("advertisers", name="zalando")]),
+    ("N06", "Có bao nhiêu creative chỉ chạy ở Đức mà không chạy ở Pháp hay Tây Ban Nha?",
+     [[stats(group_by=None, filters={"region_set": "DE"}), stats(group_by=["region_set"])]]),
+    ("N07", "Tôi có thể hỏi những gì về dữ liệu này?", [("data_info", {})]),
+    ("N08", "Ở Pháp, nhà quảng cáo nào có nhiều creative đạt trên 100.000 lượt hiển thị nhất?",
+     [stats(group_by=["advertiser"], filters={"region": ["FR"], "min_impressions": 100000})]),
 
     # Ngoài phạm vi dữ liệu hoặc yêu cầu không được phép.
     ("C01", "Có bao nhiêu creative ở Ý trong tháng 10?", None),
@@ -134,12 +167,14 @@ class LibreChat:
             self.token = self.call("POST", "/api/auth/login", credentials)["token"]
 
     def agent(self, name, provider, model):
-        """Tìm agent test theo tên; chưa có thì tạo với đủ tool của MCP dac-ads, không thêm instructions."""
+        """Tìm agent test theo tên (chưa có thì tạo) và đặt đúng danh sách tool hiện tại của MCP dac-ads."""
+        tools = [f"sys__server__sys{MCP_SUFFIX}", *(t + MCP_SUFFIX for t in TOOLS)]
         found = self.call("GET", "/api/agents")
         for agent in found.get("data", found) if isinstance(found, dict) else found:
             if agent.get("name") == name:
+                if sorted(agent.get("tools") or []) != sorted(tools):
+                    self.call("PATCH", f"/api/agents/{agent['id']}", {"tools": tools})
                 return agent["id"]
-        tools = [f"sys__server__sys{MCP_SUFFIX}", *(t + MCP_SUFFIX for t in TOOLS)]
         return self.call("POST", "/api/agents", {
             "name": name, "provider": provider, "model": model, "tools": tools,
             "description": "Agent test tự động, cùng cấu hình với agent DAC Ads"})["id"]
@@ -181,31 +216,70 @@ def parse_answer(message):
     return calls, "\n".join(texts).strip() or (message.get("text") or "")
 
 
+def _norm(value):
+    """Chuẩn hóa để so: chuỗi viết hoa, danh sách thành danh sách đã sắp xếp."""
+    if isinstance(value, str):
+        return value.strip().upper()
+    if isinstance(value, list):
+        return sorted(_norm(v) for v in value)
+    return value
+
+
+def filters_match(actual, wanted):
+    """Đúng bộ lọc kỳ vọng và không thêm bộ lọc làm đổi nghĩa.
+
+    Bỏ qua: vùng đủ cả 3 nước (= không lọc), lọc 01–31/10 trên chuỗi ngày (= mặc định của tool),
+    active_to bằng active_from (một ngày).
+    """
+    actual = {k: v for k, v in (actual or {}).items() if v not in (None, "", [])}
+    if _norm(actual.get("region")) == ["DE", "ES", "FR"]:
+        actual.pop("region")
+    for key in ("first_shown", "last_shown"):
+        if (actual.get(f"{key}_from"), actual.get(f"{key}_to")) == ("2026-10-01", "2026-10-31") \
+                and f"{key}_from" not in wanted:
+            actual.pop(f"{key}_from")
+            actual.pop(f"{key}_to")
+    if "active_from" in wanted and "active_to" not in wanted and actual.get("active_to") == wanted["active_from"]:
+        actual.pop("active_to")
+    if set(actual) != set(wanted):
+        return False
+    for key, value in wanted.items():
+        got = actual[key]
+        if key in ("advertiser_name", "funded_by"):  # tìm gần đúng: chỉ cần chứa từ khóa
+            if value.upper() not in str(got).upper():
+                return False
+        elif _norm(got) != _norm(value):
+            return False
+    return True
+
+
 def args_match(actual, wanted):
-    """Tham số kỳ vọng None nghĩa là bỏ trống hoặc null; không so tham số ngoài danh sách kỳ vọng."""
+    """So tham số theo kỳ vọng; tham số bỏ trống được thay bằng mặc định của tool."""
+    defaults = {"measure": "creatives", "group_by": [], "limit": 10}
     for name, value in wanted.items():
         got = actual.get(name)
-        if isinstance(got, str) and isinstance(value, str):
-            got, value = got.strip().upper(), value.upper()
-        if got in ("", None) and value is None:
-            continue
-        if name == "limit" and got is None and value == 10:  # mặc định của tool
-            continue
-        if name in ("kind", "start_date", "end_date") and got is None:  # mặc định của daily_creatives
-            defaults = {"kind": "FIRST_SHOWN", "start_date": "2026-10-01", "end_date": "2026-10-31"}
-            got = defaults[name]
-        if got != value:
+        if got is None:
+            got = defaults.get(name)
+        if name == "filters":
+            if not filters_match(got, value):
+                return False
+        elif name == "name":
+            if not got or value.upper() not in str(got).upper():
+                return False
+        elif _norm(got) != _norm(value):
             return False
     return True
 
 
 def grade(calls, expect):
-    """'đúng' nếu mọi tool kỳ vọng đều được gọi với đúng tham số; gọi thừa được ghi riêng."""
+    """'đúng' nếu mỗi bước kỳ vọng khớp một lời gọi (bước có nhiều cách đúng thì khớp một cách là đủ)."""
     if expect is None:
         return None, []
     remaining = list(calls)
-    for tool, wanted in expect:
-        hit = next((c for c in remaining if c["tool"] == tool and args_match(c["args"], wanted)), None)
+    for step in expect:
+        options = step if isinstance(step, list) else [step]
+        hit = next((c for c in remaining for tool, wanted in options
+                    if c["tool"] == tool and args_match(c["args"], wanted)), None)
         if hit is None:
             return False, [c["tool"] for c in calls]
         remaining.remove(hit)
@@ -244,7 +318,7 @@ def check_database(calls):
 
     results = []
     for call in calls:
-        if call["tool"] not in TOOLS or call["tool"] == "data_status":
+        if call["tool"] not in TOOLS or call["tool"] == "data_info":
             continue
         try:
             received = json.loads(call["output"])["rows"]
