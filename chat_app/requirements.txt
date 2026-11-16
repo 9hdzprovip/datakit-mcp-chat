@@ -1,0 +1,3 @@
+# Thêm cho app chat (ngoài requirements.txt gốc): pip install -r chat_app/requirements.txt
+streamlit>=1.50,<2
+openai>=1.50
