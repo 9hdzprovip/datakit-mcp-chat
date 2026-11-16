@@ -1,0 +1,89 @@
+/* Giao diện kiểu app chat (Claude/LibreChat) cho Streamlit. Bám theo data-testid và class st-key-<key>. */
+
+/* Ẩn phần trang trí mặc định của Streamlit */
+[data-testid="stDecoration"], [data-testid="stAppDeployButton"], [data-testid="stMainMenu"] { display: none; }
+[data-testid="stHeader"] { background: transparent; }
+
+/* Khung nội dung hẹp, căn giữa như các app chat */
+[data-testid="stMainBlockContainer"] { max-width: 840px; padding-top: 2.5rem; padding-bottom: 2rem; }
+[data-testid="stBottomBlockContainer"] { max-width: 840px; padding-top: 0.5rem; padding-bottom: 0.75rem; }
+
+/* Tin nhắn: không nền, khoảng cách thoáng, luôn rộng hết khung (để bong bóng người dùng dạt phải) */
+[data-testid="stChatMessage"] { background: transparent; padding: 0.35rem 0; gap: 0.75rem; width: 100% !important; }
+[data-testid="stLayoutWrapper"]:has(> [data-testid="stChatMessage"]),
+[data-testid="stElementContainer"]:has(> [data-testid="stChatMessage"]) { width: 100% !important; }
+[data-testid="stChatMessageAvatarImage"] img { border-radius: 50%; }
+
+/* Câu hỏi của người dùng: bong bóng bên phải (app tự vẽ bằng HTML, không dùng st.chat_message) */
+.user-row { display: flex; justify-content: flex-end; margin: 0.9rem 0 0.4rem; }
+.user-bubble {
+    max-width: 78%; background: #EEF3FE; color: #1F2430; border-radius: 18px 18px 4px 18px;
+    padding: 0.6rem 1rem; line-height: 1.5; white-space: normal; overflow-wrap: anywhere;
+}
+
+/* Bảng trong câu trả lời gọn hơn */
+[data-testid="stChatMessageContent"] table { font-size: 0.92rem; }
+
+/* Ô nhập bo tròn, có bóng */
+[data-testid="stChatInput"] {
+    border-radius: 22px; border: 1px solid #DDE2EA; box-shadow: 0 4px 18px rgba(16, 24, 40, 0.08);
+}
+
+/* Hàng điều khiển dưới ô nhập: nút model dạng viên + ghi chú */
+.st-key-composer_bar { margin-top: -0.25rem; }
+.st-key-model_picker button {
+    border-radius: 999px; min-height: 2rem; padding: 0.1rem 0.85rem; font-size: 0.85rem;
+    background: #F4F6FA; border: 1px solid #E3E7EE;
+}
+.st-key-composer_note [data-testid="stCaptionContainer"] { text-align: right; }
+.st-key-model_picker button span[data-testid="stIconMaterial"] { color: #3070E8; }
+
+/* Màn hình chào: avatar, lời chào căn giữa */
+/* (CSS của Streamlit nạp sau file này nên phần căn chỉnh cần !important) */
+.st-key-welcome { align-items: center !important; text-align: center; padding-top: 7vh; gap: 0.4rem !important; }
+.st-key-welcome [data-testid="stElementContainer"] { width: auto !important; }
+.st-key-welcome [data-testid="stImage"] img { border-radius: 50%; }
+.st-key-welcome [data-testid="stElementToolbar"] { display: none; }
+.st-key-welcome h2 { font-weight: 650; line-height: 1.3; padding: 0.6rem 0 0.35rem !important; }
+.st-key-suggestions { margin-top: 1rem; }
+.st-key-suggestions button {
+    height: 100%; min-height: 3.4rem; border-radius: 14px !important; border: 1px solid #E3E7EE;
+    background: #FFFFFF; padding: 0.55rem 0.95rem !important; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+    transition: border-color .15s, background .15s, transform .15s;
+}
+.st-key-suggestions button > div,
+.st-key-suggestions button span[data-has-shortcut] { justify-content: flex-start !important; width: 100%; gap: 0.6rem; }
+.st-key-suggestions button [data-testid="stMarkdownContainer"] p { text-align: left; }
+.st-key-suggestions button:hover { border-color: #3070E8; background: #F7F9FF; transform: translateY(-1px); }
+.st-key-suggestions button p { font-size: 0.9rem; }
+.st-key-suggestions button span[data-testid="stIconMaterial"] { color: #3070E8; }
+
+/* Thanh bên: thương hiệu, lịch sử chat gọn */
+[data-testid="stSidebar"] { background: #F7F8FA; }
+.st-key-brand { margin-bottom: 0.25rem; }
+.st-key-brand p { margin: 0; line-height: 1.25; }
+.st-key-brand [data-testid="stImage"] img { border-radius: 50%; }
+/* Danh sách chat (ngoài dự án: st-key-history; trong dự án: st-key-history_<id>) và nhóm dự án */
+[class*="st-key-history"] [data-testid="stCaptionContainer"] p,
+.st-key-projects > [data-testid="stHorizontalBlock"] [data-testid="stCaptionContainer"] p {
+    font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+    color: #8A93A3; margin: 0.75rem 0 0.1rem;
+}
+[class*="st-key-history"] button, .st-key-projects [data-testid="stExpander"] button {
+    justify-content: flex-start; text-align: left; min-height: 2rem; padding: 0.15rem 0.6rem;
+    border-radius: 8px;
+}
+[class*="st-key-history"] button p {
+    font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+[class*="st-key-history"] [data-testid="stHorizontalBlock"] { gap: 0.1rem; }
+/* Nút ⋮ của từng chat: mờ, rõ khi rê chuột */
+[class*="st-key-menu_"] button { opacity: 0.35; border: none; background: transparent; padding: 0.15rem; min-height: 2rem; }
+[class*="st-key-menu_"] button:hover { opacity: 1; }
+[class*="st-key-menu_"] button > div > div[aria-hidden="true"] { display: none; }  /* mũi tên ⌄ của popover */
+/* Dự án: thư mục gọn, không viền nặng */
+.st-key-projects [data-testid="stExpander"] details { border: none; background: transparent; }
+.st-key-projects [data-testid="stExpander"] summary { padding: 0.35rem 0.5rem; border-radius: 8px; font-size: 0.9rem; }
+.st-key-projects [data-testid="stExpander"] summary:hover { background: #ECEFF5; }
+.st-key-projects [data-testid="stExpanderDetails"] { padding: 0 0 0.25rem 0.75rem; }
+.st-key-new_project button { justify-content: center; }

@@ -1,0 +1,17 @@
+# Cấu hình Streamlit cho app chat (chat_app/), đọc khi chạy `streamlit run` từ thư mục gốc repo.
+
+[theme]
+base = "light"
+primaryColor = "#3070E8"          # xanh của avatar DAC
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F6FA"
+textColor = "#1F2430"
+baseRadius = "medium"
+showSidebarBorder = true
+
+[client]
+toolbarMode = "minimal"           # ẩn menu nhà phát triển
+showSidebarNavigation = false     # app tự vẽ thanh bên (lịch sử chat)
+
+[browser]
+gatherUsageStats = false
