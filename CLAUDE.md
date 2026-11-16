@@ -31,7 +31,8 @@ python -m venv .venv
 
 # Local PostgreSQL: connection comes from PG* vars in .env (see .env.example, gitignored)
 #   personal machine: docker compose up -d   -> 127.0.0.1:5433 (also needs POSTGRES_PASSWORD)
-#   company machine:  native PostgreSQL 18   -> 127.0.0.1:5432, no Docker available
+#   company machine:  native PostgreSQL 18   -> 127.0.0.1:5432 (holds the full load); Docker is also
+#                     available there and runs the `chat` profile (ads-mcp, LibreChat) plus dac-postgres
 # Existing databases need db/migrations/*.sql applied by hand (01_schema.sql only runs on fresh init).
 
 # Crawler
