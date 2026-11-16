@@ -1,4 +1,4 @@
-"""Vòng lặp tool calling với API chat kiểu OpenAI (DeepSeek, OpenRouter, GitHub Models).
+"""Vòng lặp tool calling với API chat kiểu OpenAI (DeepSeek, OpenRouter).
 
 Lịch sử chat là danh sách message chuẩn OpenAI (user / assistant kèm tool_calls / tool), dùng chung cho
 mọi model. Vì vậy đổi model giữa chừng vẫn giữ nguyên ngữ cảnh: lượt sau chỉ gửi cùng lịch sử đó

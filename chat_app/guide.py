@@ -74,7 +74,7 @@ Dữ liệu lấy từ **Google Ads Transparency Center** (Google công khai tr�
 - **“Gần nhất”, “tuần này”** tính theo dữ liệu (đến 31/10/2026), không theo ngày hôm nay.
 - **Lượt hiển thị** chỉ có **khoảng** cho cả kỳ thống kê (ví dụ 1.000–2.000 lượt), nên không có số chính xác
   hay trung bình.
-- Mỗi câu trả lời có ô **🔧 Đã gọi tool**: mở ra để xem chính xác đã tra gì và số liệu gốc.
+- Mỗi câu trả lời có ô **Đã tra cứu N lần**: mở ra để xem chính xác đã tra gì và số liệu gốc.
 """)
 
     st.header(":material/block: Không hỏi được")
@@ -103,5 +103,5 @@ Dự án gom các cuộc chat cùng chủ đề, giống thư mục. Bấm biể
                 "khác rồi gửi lại.\n\nThanh bên trái là **lịch sử chat**: bấm để mở lại, biểu tượng thùng rác để "
                 "xóa. Cuộc chat được lưu tự động sau mỗi câu trả lời (trên máy chạy app).")
     st.table([{"Model": m["label"], "Ghi chú": m["note"]} for m in config.MODELS])
-    st.caption("Câu hỏi và kết quả tra cứu được gửi tới nhà cung cấp model đang chọn (DeepSeek, OpenRouter hoặc "
-               "GitHub). Không nhập thông tin nhạy cảm.")
+    st.caption("Câu hỏi và kết quả tra cứu được gửi tới nhà cung cấp model đang chọn (DeepSeek hoặc OpenRouter). "
+               "Không nhập thông tin nhạy cảm.")
