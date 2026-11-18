@@ -1,6 +1,6 @@
 # Tiến độ tuần 3
 
-Cập nhật ngày 16/11/2026. Nhánh `feat/week03-flexible-tools`.
+Cập nhật ngày 18/11/2026. Nhánh `feat/week03-flexible-tools`.
 
 ## Mục tiêu
 
@@ -30,13 +30,14 @@ Theo góp ý của mentor sau báo cáo tuần 2:
       [check_facts.py](../../scripts/check_facts.py).
 - [x] Dựng `ad_facts` trên dữ liệu đủ (crawl 11): 45.509.962 dòng, khoảng 22 phút, 7 GB dữ liệu và 11 GB kèm index.
 - [x] Chạy `check_facts.py`: 42/43 phép khớp `agg_*`. Phép còn lại (số nhà quảng cáo theo từng vùng)
-      không lệch số mà vượt 50 giây. Trung vị 3,9 giây; câu theo một vùng 0,6–4 giây, câu toàn phạm vi 8–33 giây.
+      không lệch số mà vượt giới hạn 50 giây của tool (đo lại 18/11: 21–22 giây, khớp số). Trung vị 3,9 giây; câu theo một vùng 0,6–4 giây, câu toàn phạm vi 8–33 giây.
 - [x] Build lại container `ads-mcp`; agent test cập nhật tự động. Agent `DAC Ads` của tài khoản chính
       phải chọn lại 3 tool trong Agent Builder.
 - [x] Thử 40 câu trên LibreChat: đúng tool 35/35, khớp database, không số bịa, trung vị 12 giây/câu
       ([librechat-test.md](librechat-test.md)).
-- [ ] Thu nhỏ `ad_facts` (mã số thay chuỗi; cờ dòng đại diện cho nhà quảng cáo), đo lại.
-- [ ] Nếu vẫn chậm: chỉnh cấu hình PostgreSQL (`shared_buffers`; cần tài khoản admin), hoặc đếm sẵn
+- [x] Đo lại câu chậm nhất (số nhà quảng cáo theo từng vùng) và thử cách tăng tốc. Quyết định giữ nguyên
+      `ad_facts`, không thu nhỏ bảng (xem "Kết quả đo: câu đếm nhà quảng cáo" bên dưới).
+- [ ] Nếu cần nhanh hơn: chỉnh cấu hình PostgreSQL (`shared_buffers`; cần tài khoản admin), hoặc đếm sẵn
       vài câu nóng làm bộ nhớ đệm phía sau `ads_stats` (hỏi mentor).
 - [ ] Đo thêm phương án partition phụ theo `first_shown` (gợi ý của mentor), giữ nếu nhanh hơn.
 - [ ] Tạo tài khoản PostgreSQL chỉ có quyền `SELECT` cho MCP (cần tài khoản admin).
@@ -98,6 +99,33 @@ Kết luận:
 - Partition theo ngày có ích khi database chứa nhiều tháng và người dùng hỏi theo một tháng cụ thể.
   Khi đó nên chia theo kỳ crawl. Vẫn đo thêm phương án mentor gợi ý trên `ad_facts` để có số so sánh.
 
+## Kết quả đo: câu đếm nhà quảng cáo
+
+Đo ngày 18/11 trên máy công ty, câu `ads_stats(measure="advertisers", group_by=["region"])`, đã có sẵn
+8 worker song song, `work_mem = 128MB` và đếm bằng `SELECT DISTINCT` trong subquery. Chỉ đổi thiết lập
+trong phiên, không sửa bảng. Mọi lần chạy đều ra cùng số: DE 818.952, FR 706.882, ES 690.874.
+
+| Cách chạy | Lần 1 | Lần 2 |
+|---|---|---|
+| Hiện tại | 21,9 s | 21,0 s |
+| Gộp riêng từng partition (`enable_partitionwise_aggregate`) | 21,5 s | 22,0 s |
+| Ép dùng index (`enable_seqscan = off`) | 42,7 s | 42,6 s |
+| Cả hai | 46,5 s | 49,2 s |
+
+`EXPLAIN ANALYZE` cho thấy thời gian chia đều cho ba bước: khoảng 7 giây đọc 7 GB từ ổ đĩa, khoảng 9 giây
+sắp xếp 2,2 triệu cặp (vùng, nhà quảng cáo), khoảng 5 giây gộp kết quả từ các worker. Lần chạy thứ hai không
+nhanh hơn nên dữ liệu không nằm vừa trong bộ nhớ đệm, lần nào cũng đọc lại từ đĩa.
+
+Kết luận:
+
+- Chỉnh thiết lập không giúp được nữa; dùng index chậm gấp đôi.
+- Giữ nguyên: 21 giây chấp nhận được cho một câu trên toàn phạm vi; câu theo một vùng vẫn 0,6–4 giây.
+- Không làm "mã số thay chuỗi": phải sửa nhiều chỗ mà chỉ bớt được phần đọc đĩa. Đây cũng là việc database
+  lưu theo cột (DuckDB, ClickHouse) tự làm.
+- Không làm cờ dòng đại diện cho nhà quảng cáo: bỏ được bước sắp xếp nhưng vẫn đọc 7 GB, ước khoảng 8–10 giây.
+- Nếu cần nhanh hẳn: thêm bảng nhỏ (nhà quảng cáo, vùng), khoảng 2,2 triệu dòng, dùng chung cho mọi câu chỉ
+  về nhà quảng cáo và cho `ads_lookup`. Câu nhà quảng cáo có lọc theo thuộc tính creative vẫn đọc `ad_facts`.
+
 ## Thiết kế tool
 
 | Tool | Trả về | Dùng khi |
@@ -124,3 +152,5 @@ nhất" được trả lời bằng số creative đạt ít nhất 100.000 lư�
 - Câu hỏi về ngày ngoài tháng 10: trả số kèm ghi chú (cách đang làm) hay từ chối hẳn?
 - Có dự định nạp thêm tháng khác không? Nếu có, nên partition theo kỳ crawl.
 - Giao diện: tự viết app chat riêng hay tiếp tục cấu hình LibreChat?
+- Câu toàn phạm vi mất 8–33 giây trên PostgreSQL. Có cần nhanh hơn không? Nếu có: thêm bảng nhỏ cho nhà quảng cáo,
+  hay cân nhắc database lưu theo cột (DuckDB, ClickHouse)?
