@@ -29,20 +29,20 @@ Theo góp ý của mentor sau báo cáo tuần 2:
 - [x] Viết lại unit test (59 test, không cần database) và script đối chiếu
       [check_facts.py](../../scripts/check_facts.py).
 - [x] Dựng `ad_facts` trên dữ liệu đủ (crawl 11): 45.509.962 dòng, khoảng 22 phút, 7 GB dữ liệu và 11 GB kèm index.
-- [x] Chạy `check_facts.py`: 42/43 phép khớp `agg_*`. Phép còn lại (số nhà quảng cáo theo từng vùng)
-      không lệch số mà vượt giới hạn 50 giây của tool (đo lại 18/11: 21–22 giây, khớp số). Trung vị 3,9 giây; câu theo một vùng 0,6–4 giây, câu toàn phạm vi 8–33 giây.
+- [x] Chạy `check_facts.py`: 16/11 được 42/43 phép khớp `agg_*` (số nhà quảng cáo theo từng vùng vượt giới hạn
+      50 giây của tool). Chạy lại 18/11: 43/43 khớp, trung vị 5,2 giây, chậm nhất 22,8 giây.
 - [x] Build lại container `ads-mcp`; agent test cập nhật tự động. Agent `DAC Ads` của tài khoản chính
       phải chọn lại 3 tool trong Agent Builder.
 - [x] Thử 40 câu trên LibreChat: đúng tool 35/35, khớp database, không số bịa, trung vị 12 giây/câu
       ([librechat-test.md](librechat-test.md)).
 - [x] Đo lại câu chậm nhất (số nhà quảng cáo theo từng vùng) và thử cách tăng tốc. Quyết định giữ nguyên
-      `ad_facts`, không thu nhỏ bảng (xem "Kết quả đo: câu đếm nhà quảng cáo" bên dưới).
+      `ad_facts`, không thu nhỏ bảng ([tool-design.md](tool-design.md), mục 4).
 - [ ] Nếu cần nhanh hơn: chỉnh cấu hình PostgreSQL (`shared_buffers`; cần tài khoản admin), hoặc đếm sẵn
       vài câu nóng làm bộ nhớ đệm phía sau `ads_stats` (hỏi mentor).
 - [ ] Đo thêm phương án partition phụ theo `first_shown` (gợi ý của mentor), giữ nếu nhanh hơn.
 - [ ] Tạo tài khoản PostgreSQL chỉ có quyền `SELECT` cho MCP (cần tài khoản admin).
 - [ ] Bỏ bước tính `agg_*` khỏi crawler khi tool mới đã khớp số.
-- [ ] Viết [tool-design.md](tool-design.md): thiết kế 3 tool, bảng đo trước/sau, lý do chọn partition.
+- [x] Viết [tool-design.md](tool-design.md): thiết kế 3 tool, bảng đo trước/sau, lý do chọn partition.
 
 ### Phần B: giao diện chat
 
@@ -66,91 +66,15 @@ nhánh `feat/week03-chat-app`.
 - [ ] Chạy lại bộ câu hỏi (32 câu cũ + câu mới), so với lần 12/11.
 - [ ] Cập nhật README, CLAUDE.md và báo cáo tuần 3 cho mentor.
 
-## Kết quả đo: partition theo ngày
+## Thiết kế và số đo
 
-Đo trên PostgreSQL 18 máy công ty, 45.509.962 bản ghi vùng, chỉ đọc.
-
-| Câu hỏi | Mặc định | Tăng worker song song lên 8 |
-|---|---|---|
-| Creative mới tuần 25–31/10 (lọc `first_shown`, có index) | 0,0 s | – |
-| Creative mới ngày 01–31/10 tại FR theo ngày | 0,2 s | – |
-| Q06: DE theo định dạng (JOIN `creatives` 9,8 GB) | 29 s | 17,6 s |
-| Creative mới tuần 25–31/10 tại DE theo định dạng (JOIN) | 21,5 s | 12,5 s |
-| Đang chạy ngày 31/10 tại DE theo định dạng (JOIN) | 29,3 s | – |
-| Q01: số nhà quảng cáo khác nhau, toàn phạm vi | 100 s | 73,5 s |
-
-Phân bố `first_shown` (năm/tháng ghi nhận lần đầu) của các bản ghi:
-
-| Ghi nhận lần đầu | Số bản ghi | Tỷ lệ |
-|---|---|---|
-| 2023 | 15.958.434 | 35% |
-| 2024 | 8.312.388 | 18% |
-| 2025 | 7.751.107 | 17% |
-| 01–09/2026 | 10.292.360 | 23% |
-| 10/2026 | 3.195.673 | 7% |
-
-Kết luận:
-
-- Mọi bản ghi trong database đều chạy trong tháng 10, nhưng 93% bắt đầu từ trước đó. Câu hỏi "đang chạy
-  trong tuần/ngày X" vẫn khớp 70–93% dữ liệu, nên partition theo ngày gần như không bỏ qua được partition nào.
-- Câu hỏi "creative mới trong tuần/ngày X" đã nhanh sẵn nhờ index `(region_code, first_shown)`.
-- Chỗ chậm thật là **JOIN với bảng `creatives`** và **đếm ID khác nhau trên toàn phạm vi**. Vì vậy hướng xử lý
-  là bảng phẳng `ad_facts`: mỗi dòng có sẵn thuộc tính creative và nhà quảng cáo, nên không phải JOIN.
-- Partition theo ngày có ích khi database chứa nhiều tháng và người dùng hỏi theo một tháng cụ thể.
-  Khi đó nên chia theo kỳ crawl. Vẫn đo thêm phương án mentor gợi ý trên `ad_facts` để có số so sánh.
-
-## Kết quả đo: câu đếm nhà quảng cáo
-
-Đo ngày 18/11 trên máy công ty, câu `ads_stats(measure="advertisers", group_by=["region"])`, đã có sẵn
-8 worker song song, `work_mem = 128MB` và đếm bằng `SELECT DISTINCT` trong subquery. Chỉ đổi thiết lập
-trong phiên, không sửa bảng. Mọi lần chạy đều ra cùng số: DE 818.952, FR 706.882, ES 690.874.
-
-| Cách chạy | Lần 1 | Lần 2 |
-|---|---|---|
-| Hiện tại | 21,9 s | 21,0 s |
-| Gộp riêng từng partition (`enable_partitionwise_aggregate`) | 21,5 s | 22,0 s |
-| Ép dùng index (`enable_seqscan = off`) | 42,7 s | 42,6 s |
-| Cả hai | 46,5 s | 49,2 s |
-
-`EXPLAIN ANALYZE` cho thấy thời gian chia đều cho ba bước: khoảng 7 giây đọc 7 GB từ ổ đĩa, khoảng 9 giây
-sắp xếp 2,2 triệu cặp (vùng, nhà quảng cáo), khoảng 5 giây gộp kết quả từ các worker. Lần chạy thứ hai không
-nhanh hơn nên dữ liệu không nằm vừa trong bộ nhớ đệm, lần nào cũng đọc lại từ đĩa.
-
-Kết luận:
-
-- Chỉnh thiết lập không giúp được nữa; dùng index chậm gấp đôi.
-- Giữ nguyên: 21 giây chấp nhận được cho một câu trên toàn phạm vi; câu theo một vùng vẫn 0,6–4 giây.
-- Không làm "mã số thay chuỗi": phải sửa nhiều chỗ mà chỉ bớt được phần đọc đĩa. Đây cũng là việc database
-  lưu theo cột (DuckDB, ClickHouse) tự làm.
-- Không làm cờ dòng đại diện cho nhà quảng cáo: bỏ được bước sắp xếp nhưng vẫn đọc 7 GB, ước khoảng 8–10 giây.
-- Nếu cần nhanh hẳn: thêm bảng nhỏ (nhà quảng cáo, vùng), khoảng 2,2 triệu dòng, dùng chung cho mọi câu chỉ
-  về nhà quảng cáo và cho `ads_lookup`. Câu nhà quảng cáo có lọc theo thuộc tính creative vẫn đọc `ad_facts`.
-
-## Thiết kế tool
-
-| Tool | Trả về | Dùng khi |
-|---|---|---|
-| `data_info` | Lượt crawl gần nhất, phạm vi, danh mục thước đo/chiều nhóm/bộ lọc, những gì dữ liệu không có | Hỏi dữ liệu mới đến đâu, hỏi được những gì |
-| `ads_stats` | Số đếm, phân bố, xếp hạng, chuỗi theo ngày/tuần/tháng; mỗi dòng có tỷ lệ % | Mọi câu "bao nhiêu", "top", "phân bố", "tỷ lệ", "so sánh vùng" |
-| `ads_lookup` | Thông tin nhà quảng cáo theo tên; danh sách creative kèm link | Câu có tên riêng, "cho xem vài quảng cáo" |
-
-`ads_stats` ghép từ 3 phần: **measure** (đếm gì) × **group_by** (nhóm theo gì, tối đa 2 chiều) × **filters**
-(lọc gì). Mô hình chỉ chọn trong danh sách cố định; code ghép SQL viết sẵn, giá trị luôn truyền bằng tham số.
-Khoảng 40 kiểu câu hỏi chỉ là tổ hợp của 5 thước đo, 19 chiều nhóm và 22 bộ lọc, nên có câu hỏi mới thường
-chỉ cần thêm một mục vào danh mục, không cần thêm tool.
-
-Một số câu dễ hiểu sai được giữ, kèm ghi chú trong kết quả:
-
-- "Đang chạy ngày X": chỉ là con số tối đa, vì nguồn chỉ có mốc ghi nhận đầu và cuối.
-- Khoảng ngày ngoài tháng 10: chỉ gồm creative còn chạy trong tháng 10.
-
-Không làm phép cộng lượt hiển thị, vì mỗi bản ghi có kỳ thống kê khác nhau. Câu "ai nhiều lượt hiển thị
-nhất" được trả lời bằng số creative đạt ít nhất 100.000 lượt.
+Thiết kế 3 tool, bảng `ad_facts`, lý do partition theo vùng, số đo trước/sau và các phương án đã
+cân nhắc: [tool-design.md](tool-design.md).
 
 ## Câu hỏi cho mentor
 
 - Câu hỏi về ngày ngoài tháng 10: trả số kèm ghi chú (cách đang làm) hay từ chối hẳn?
 - Có dự định nạp thêm tháng khác không? Nếu có, nên partition theo kỳ crawl.
 - Giao diện: tự viết app chat riêng hay tiếp tục cấu hình LibreChat?
-- Câu toàn phạm vi mất 8–33 giây trên PostgreSQL. Có cần nhanh hơn không? Nếu có: thêm bảng nhỏ cho nhà quảng cáo,
+- Câu toàn phạm vi mất khoảng 9–23 giây trên PostgreSQL. Có cần nhanh hơn không? Nếu có: thêm bảng nhỏ cho nhà quảng cáo,
   hay cân nhắc database lưu theo cột (DuckDB, ClickHouse)?
