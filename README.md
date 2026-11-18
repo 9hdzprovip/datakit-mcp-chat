@@ -109,6 +109,9 @@ rồi chạy lại lệnh trên.
 .\.venv\Scripts\python.exe -m streamlit run chat_app\app.py
 ```
 
+Hoặc gõ `chat` trong cmd (`.\chat` trong PowerShell), hay bấm đúp `chat.cmd`: file này bật `ads-mcp` rồi chạy
+app.
+
 Mở http://localhost:8501. Chọn model ở nút dưới ô nhập (đổi được giữa chừng), lịch sử chat và dự án ở thanh
 bên, cách dùng ở trang **Hướng dẫn**. Chat và dự án lưu trong `data/chats/`, `data/projects/`.
 
