@@ -39,7 +39,9 @@ Theo góp ý của mentor sau báo cáo tuần 2:
       `ad_facts`, không thu nhỏ bảng ([tool-design.md](tool-design.md), mục 4).
 - [ ] Nếu cần nhanh hơn: chỉnh cấu hình PostgreSQL (`shared_buffers`; cần tài khoản admin), hoặc đếm sẵn
       vài câu nóng làm bộ nhớ đệm phía sau `ads_stats` (hỏi mentor).
-- [ ] Đo thêm phương án partition phụ theo `first_shown` (gợi ý của mentor), giữ nếu nhanh hơn.
+- [x] Đo thêm phương án partition phụ theo `first_shown` (gợi ý của mentor) trên DE. Câu "creative mới" nhanh hơn
+      3–10 lần (từ 0,8–2,5 giây còn 0,1–0,9 giây). Các câu khác, gồm cả các câu chậm nhất, không đổi. Không áp dụng
+      ([tool-design.md](tool-design.md), mục 3; [bench_subpartition.py](../../scripts/bench_subpartition.py)).
 - [ ] Tạo tài khoản PostgreSQL chỉ có quyền `SELECT` cho MCP (cần tài khoản admin).
 - [ ] Bỏ bước tính `agg_*` khỏi crawler khi tool mới đã khớp số.
 - [x] Viết [tool-design.md](tool-design.md): thiết kế 3 tool, bảng đo trước/sau, lý do chọn partition.
