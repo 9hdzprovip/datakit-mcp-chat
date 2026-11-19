@@ -11,7 +11,7 @@ BigQuery (public Google Ads Transparency Center) → Python crawler → local Po
 Chat app → MCP server → local PostgreSQL
 ```
 
-The MCP server only queries the local database; only the crawler talks to BigQuery. Week 1 (source analysis, schema, 15 business queries, verification) is done. Week 2 = crawler v1 (small pilot sample, UPSERT, reconcile with BigQuery, measure local size before full load) + a first "hello" MCP server. The October scope is fully loaded (crawl 11, 45.5M region rows, ~17 GB). Week 3: `mcp_server/ads_server.py` has 3 read-only tools (`data_info`, `ads_stats` = measure × group_by × filters from fixed catalogs, `ads_lookup`) reading the flat table `ad_facts`; it runs in the `ads-mcp` container (Docker Compose profile `chat`) and serves both LibreChat (port 3080) and the Streamlit app in `chat_app/` (port 8501: model switch mid-chat, chat history and projects saved as JSON in `data/chats`, `data/projects`). Current status lives in `docs/week03/progress.md`.
+The MCP server only queries the local database; only the crawler talks to BigQuery. Week 1 (source analysis, schema, 15 business queries, verification) is done. Week 2 = crawler v1 (small pilot sample, UPSERT, reconcile with BigQuery, measure local size before full load) + a first "hello" MCP server. The October scope is fully loaded (crawl 11, 45.5M region rows, ~17 GB). Week 3: `mcp_server/ads_server.py` has 3 read-only tools (`data_info`, `ads_stats` = measure × group_by × filters from fixed catalogs, `ads_lookup`) reading the flat table `ad_facts`; it runs in the `ads-mcp` container (Docker Compose profile `chat`) and serves both LibreChat (port 3080) and the Streamlit app in `chat_app/` (port 8501: model switch mid-chat, chat history and projects saved as JSON in `data/chats`, `data/projects`). Current status lives in `docs/week03/progress.md`; the week 3 summary for the mentor is `docs/week03/report.md`. `ad_facts` stays partitioned by region only: a `first_shown` sub-partition was measured and rejected (`docs/week03/tool-design.md`).
 
 Crawler layout: `scripts/crawl.py` (CLI, three modes) and `crawler/`:
 - Pilot: `source.py` (preview read) → `transform.py` (pure filtering, mirrors `sql/source_scope.sql` in Python; raises `DataConflict`) → `load.upsert`.
@@ -52,6 +52,12 @@ python -m venv .venv
 
 # LibreChat test (needs profile `chat` up + LIBRECHAT_TEST_EMAIL/PASSWORD of a test account; spends model tokens)
 .\.venv\Scripts\python.exe scripts/test_librechat.py --output data/librechat_test/results.json
+# Same question set through chat_app/llm.py + MCP over HTTP (needs ads-mcp or `ads_server.py --http` on :8000;
+# spends model tokens). Grading helpers (CASES, evaluate, result_line) are shared from test_librechat.py.
+.\.venv\Scripts\python.exe scripts/test_chat_app.py --output data/chat_app_test/results.json [--model deepseek-v4-pro] [--follow-up-model "Nemotron 3 Ultra"]
+
+# Week 3 benchmark: DE copy of ad_facts sub-partitioned by first_shown (bench_de_fs, ~3.8 GB) vs ad_facts
+.\.venv\Scripts\python.exe scripts/bench_subpartition.py --build | --rounds 3 | --drop
 
 # Tests (unittest, no DB/BigQuery needed)
 .\.venv\Scripts\python.exe -m unittest discover -s tests

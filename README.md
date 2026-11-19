@@ -87,8 +87,10 @@ Nạp vào PostgreSQL (chỉ đọc file, không đụng BigQuery):
 .\.venv\Scripts\python.exe scripts\crawl.py --load-snapshot --truncate-first  # đủ 45,5 triệu dòng
 ```
 
-Nạp đủ mất khoảng 1,5 giờ trên máy 16 GB RAM, database khoảng 17 GB. Sau khi nạp, crawler tự tính
-bảng tổng hợp cho MCP tool (`agg_*`); muốn tính lại riêng: `scripts\crawl.py --refresh-aggregates`.
+Nạp đủ mất khoảng 1,5 giờ trên máy 16 GB RAM, database khoảng 17 GB. Sau khi nạp, crawler tự dựng
+bảng phẳng `ad_facts` cho MCP tool (khoảng 22 phút); muốn dựng lại riêng: `scripts\crawl.py --refresh-facts`.
+Bảng tổng hợp `agg_*` của tuần 2 không còn được tool dùng, chỉ để đối chiếu số
+(`scripts\crawl.py --refresh-aggregates` rồi `scripts\check_facts.py`).
 Không mở bảng lớn bằng "View All Rows" trong pgAdmin (tải hết vào RAM); dùng "First 100 Rows".
 
 ### 4. Chat
@@ -143,7 +145,12 @@ Dùng PostgreSQL cài trên máy thay vì container: đặt `MCP_PGHOST=host.doc
 ## Kiểm thử
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests
+.\.venv\Scripts\python.exe -m unittest discover -s tests          # không cần database
+.\.venv\Scripts\python.exe scripts\check_facts.py                  # ads_stats so với agg_*, kèm thời gian
+# 40 câu hỏi qua app chat (cần MCP đang chạy và key mô hình; tốn token)
+.\.venv\Scripts\python.exe scripts\test_chat_app.py --output data\chat_app_test\results.json
+# cùng bộ câu qua LibreChat (cần tài khoản test, xem đầu file script)
+.\.venv\Scripts\python.exe scripts\test_librechat.py --output data\librechat_test\results.json
 ```
 
 ## Lỗi thường gặp
@@ -163,8 +170,9 @@ Dùng PostgreSQL cài trên máy thay vì container: đặt `MCP_PGHOST=host.doc
 - Tuần 1: phân tích nguồn, schema, [15 câu hỏi và SQL đã kiểm chứng](docs/week01/verification-results.md).
 - Tuần 2: crawler v1, MCP server, LibreChat — [tiến độ](docs/week02/progress.md),
   [kết quả thử 15 câu hỏi trên LibreChat](docs/week02/librechat-test.md).
-- Tuần 3: 3 tool linh hoạt trên bảng `ad_facts`, app chat Streamlit — [tiến độ](docs/week03/progress.md),
-  [kết quả thử trên LibreChat](docs/week03/librechat-test.md).
+- Tuần 3: 3 tool linh hoạt trên bảng `ad_facts`, app chat Streamlit — [báo cáo](docs/week03/report.md),
+  [tiến độ](docs/week03/progress.md), [thiết kế tool và số đo](docs/week03/tool-design.md),
+  [kết quả thử trên LibreChat](docs/week03/librechat-test.md) và [trên app chat](docs/week03/chat-app-test.md).
 - Tuần 4–8: tối ưu tốc độ, đánh giá câu trả lời, kiểm thử và bàn giao.
 
 Tài liệu tuần 1: [tiến độ](docs/week01/progress.md), [LLM và MCP](docs/week01/llm-tool-calling-mcp.md),

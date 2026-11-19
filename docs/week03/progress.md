@@ -1,6 +1,6 @@
 # Tiến độ tuần 3
 
-Cập nhật ngày 18/11/2026. Nhánh `feat/week03-flexible-tools`.
+Cập nhật ngày 19/11/2026. Báo cáo tóm tắt cho mentor: [report.md](report.md).
 
 ## Mục tiêu
 
@@ -43,7 +43,8 @@ Theo góp ý của mentor sau báo cáo tuần 2:
       3–10 lần (từ 0,8–2,5 giây còn 0,1–0,9 giây). Các câu khác, gồm cả các câu chậm nhất, không đổi. Không áp dụng
       ([tool-design.md](tool-design.md), mục 3; [bench_subpartition.py](../../scripts/bench_subpartition.py)).
 - [ ] Tạo tài khoản PostgreSQL chỉ có quyền `SELECT` cho MCP (cần tài khoản admin).
-- [ ] Bỏ bước tính `agg_*` khỏi crawler khi tool mới đã khớp số.
+- [x] Bỏ bước tính `agg_*` khỏi crawler: `--load-snapshot` chỉ dựng `ad_facts`; `agg_*` chỉ còn tính khi chạy
+      `--refresh-aggregates` để đối chiếu.
 - [x] Viết [tool-design.md](tool-design.md): thiết kế 3 tool, bảng đo trước/sau, lý do chọn partition.
 
 ### Phần B: giao diện chat
@@ -61,12 +62,15 @@ nhánh `feat/week03-chat-app`.
 - [x] Trang hướng dẫn: dữ liệu có gì, câu hỏi mẫu, cách đọc số, những gì không hỏi được, chọn model.
 - [ ] Chưa có đăng nhập: mọi người mở app trên máy dùng chung lịch sử. Cần làm nếu triển khai cho nhiều người.
 - [ ] Chạy app trong Docker Compose (thêm service cạnh `ads-mcp`).
-- [ ] Script thử tự động cho app (dùng lại bộ câu của `test_librechat.py`, gọi thẳng `chat_app/llm.py`).
+- [x] Script thử tự động cho app [test_chat_app.py](../../scripts/test_chat_app.py): dùng lại bộ câu và cách chấm
+      của `test_librechat.py`, gọi thẳng `chat_app/llm.py` và MCP; `--save-chats` lưu từng câu thành cuộc chat để
+      xem trên app.
 
 ### Báo cáo
 
-- [ ] Chạy lại bộ câu hỏi (32 câu cũ + câu mới), so với lần 12/11.
-- [ ] Cập nhật README, CLAUDE.md và báo cáo tuần 3 cho mentor.
+- [x] Chạy lại bộ câu hỏi (32 câu cũ + 8 câu mới) trên app chat ngày 19/11: đúng tool 35/35, khớp database
+      46/46 lần gọi, 1 số chép sai (Q03), trung vị 11 giây/câu ([chat-app-test.md](chat-app-test.md)).
+- [x] Cập nhật README, CLAUDE.md và viết [báo cáo tuần 3](report.md).
 
 ## Thiết kế và số đo
 

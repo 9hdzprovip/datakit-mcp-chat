@@ -332,13 +332,8 @@ def check_database(calls):
     return results
 
 
-def run_case(chat, agent_id, code, question, expect, threads):
-    conversation_id, parent_id = threads.get(FOLLOW_UPS.get(code), (None, NO_PARENT))
-    started = time.monotonic()
-    conversation_id, message = chat.ask(agent_id, question, conversation_id, parent_id)
-    seconds = round(time.monotonic() - started, 1)
-    threads[code] = (conversation_id, message["messageId"])
-    calls, answer = parse_answer(message)
+def evaluate(question, expect, calls, answer):
+    """Chấm một câu. calls: [{tool, args, output}]. Dùng chung với scripts/test_chat_app.py."""
     tool_ok, extra = grade(calls, expect)
     supported = {2026}
     for call in calls:
@@ -347,12 +342,32 @@ def run_case(chat, agent_id, code, question, expect, threads):
         except (TypeError, ValueError):
             supported |= big_numbers(str(call["output"]))
     return {
-        "code": code, "question": question, "seconds": seconds, "conversation_id": conversation_id,
         "calls": [{"tool": c["tool"], "args": c["args"]} for c in calls],
         "tool_ok": tool_ok, "extra_calls": extra, "db_match": check_database(calls),
         "unsupported_numbers": sorted(big_numbers(answer) - supported - big_numbers(question)),
-        "error": bool(message.get("error")), "answer": answer,
     }
+
+
+def result_line(result):
+    """Một dòng tóm tắt kết quả của một câu để in ra màn hình."""
+    if "failed" in result:
+        return f"{result['code']}  LỖI  {result['failed']}"
+    verdict = {True: "đúng", False: "SAI", None: "xem tay"}[result["tool_ok"]]
+    calls = "; ".join(f"{c['tool']}({json.dumps(c['args'], ensure_ascii=False)})" for c in result["calls"])
+    return (f"{result['code']}  {verdict:<7} {result['seconds']:>5}s  {calls or '(không gọi tool)'}"
+            + (f"  | DB: {result['db_match']}" if result["db_match"] else "")
+            + (f"  | số lạ: {result['unsupported_numbers']}" if result["unsupported_numbers"] else ""))
+
+
+def run_case(chat, agent_id, code, question, expect, threads):
+    conversation_id, parent_id = threads.get(FOLLOW_UPS.get(code), (None, NO_PARENT))
+    started = time.monotonic()
+    conversation_id, message = chat.ask(agent_id, question, conversation_id, parent_id)
+    seconds = round(time.monotonic() - started, 1)
+    threads[code] = (conversation_id, message["messageId"])
+    calls, answer = parse_answer(message)
+    return {"code": code, "question": question, "seconds": seconds, "conversation_id": conversation_id,
+            **evaluate(question, expect, calls, answer), "error": bool(message.get("error")), "answer": answer}
 
 
 def main():
@@ -386,15 +401,9 @@ def main():
         except Exception as exc:
             result = {"code": code, "question": question, "failed": f"{type(exc).__name__}: {exc}"}
         results.append(result)
+        print(result_line(result), flush=True)
         if "failed" in result:
-            print(f"{code}  LỖI  {result['failed']}", flush=True)
             continue
-        verdict = {True: "đúng", False: "SAI", None: "xem tay"}[result["tool_ok"]]
-        calls = "; ".join(f"{c['tool']}({json.dumps(c['args'], ensure_ascii=False)})" for c in result["calls"])
-        print(f"{code}  {verdict:<7} {result['seconds']:>5}s  {calls or '(không gọi tool)'}"
-              + (f"  | DB: {result['db_match']}" if result["db_match"] else "")
-              + (f"  | số lạ: {result['unsupported_numbers']}" if result["unsupported_numbers"] else ""),
-              flush=True)
         if args.output:  # ghi sau mỗi câu để không mất kết quả khi dừng giữa chừng
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
