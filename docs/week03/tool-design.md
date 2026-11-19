@@ -120,6 +120,45 @@ Phân bố năm/tháng ghi nhận lần đầu (`first_shown`) của các bản 
   chỉ đọc partition của vùng đó (DE khoảng một nửa bảng, FR và ES mỗi vùng khoảng một phần tư).
 - Partition theo thời gian có ích khi database chứa nhiều tháng; khi đó nên chia theo kỳ crawl.
 
+### Đo thử partition phụ theo `first_shown` (19/11/2026)
+
+Theo gợi ý của mentor, đã dựng thử bảng `bench_de_fs` bằng cách chép `ad_facts_de` (21.565.327 dòng). Bảng chia
+partition theo `first_shown`: năm 2023–2025 mỗi năm một partition, năm 2026 mỗi tháng một partition, tổng 13
+partition. Index phụ giống `ad_facts`. Bảng dựng trong 2 phút 15 giây.
+[bench_subpartition.py](../../scripts/bench_subpartition.py) chạy 11 câu DE, mỗi câu 3 lần trên mỗi bảng, xen kẽ
+thứ tự giữa hai bảng, rồi lấy trung vị. Câu SQL sinh bằng chính `build_stats_query` của tool. Mọi câu cho kết quả
+giống hệt nhau trên hai bảng.
+
+| Câu hỏi (DE) | `ad_facts` | Partition phụ | Số partition phải đọc |
+|---|---|---|---|
+| Creative theo định dạng | 4,7 s | 3,4 s | 13/13 |
+| Top nhà quảng cáo theo số creative | 14,6 s | 13,4 s | 13/13 |
+| Số nhà quảng cáo | 9,7 s | 8,8 s | 13/13 |
+| Creative theo tháng ghi nhận lần đầu | 4,9 s | 5,3 s | 13/13 |
+| Đang chạy ngày 31/10 theo định dạng | 4,7 s | 5,0 s | 13/13 |
+| Q13: ghi nhận lần cuối theo ngày, tháng 10 | 4,7 s | 4,9 s | 13/13 |
+| Q12: creative mới theo ngày, tháng 10 | 1,3 s | 0,1 s | 1/13 |
+| Creative mới 25–31/10 theo định dạng | 0,8 s | 0,1 s | 1/13 |
+| Nhà quảng cáo có creative mới trong tháng 10 | 1,9 s | 0,2 s | 1/13 |
+| Top nhà quảng cáo, creative mới tháng 10 | 2,5 s | 0,9 s | 1/13 |
+| Creative mới năm 2025 theo chủ đề | 1,6 s | 0,2 s | 1/13 |
+
+- **Câu lọc hẹp theo `first_shown`** ("creative mới trong tuần/tháng/năm X") nhanh hơn 3–10 lần, vì chỉ phải đọc
+  một partition. Tuy vậy các câu này vốn đã nhanh nhờ index (0,8–2,5 giây), nên mỗi câu chỉ bớt được 1–2 giây.
+  Trên LibreChat, một câu trả lời mất trung vị 12 giây (tính cả thời gian mô hình).
+- **Các câu còn lại không nhanh hơn.** Câu không lọc ngày, câu "đang chạy ngày X" và câu lọc `last_shown` đều
+  phải đọc cả 13 partition. Chênh lệch giữa hai bảng nhỏ hơn mức dao động giữa các lần chạy: cùng một câu mất
+  khoảng 4,7 giây khi đọc từ đĩa và khoảng 1,2 giây khi dữ liệu đã nằm trong bộ nhớ đệm. Các câu chậm nhất
+  (đếm nhà quảng cáo, đặc biệt trên cả 3 vùng) nằm trong nhóm này.
+- **Nhược điểm:**
+  - Khóa chính `(region_code, creative_id)` không dùng được, vì khóa chính của bảng chia partition phải chứa
+    cột partition.
+  - Số bảng con tăng từ 4 lên khoảng 40.
+  - Mỗi tháng nạp thêm phải tạo partition mới.
+
+**Quyết định: không áp dụng.** Phương án này chỉ làm nhanh nhóm câu vốn đã nhanh, còn nhóm câu chậm thì không
+đổi. Nên xem lại khi database chứa nhiều kỳ crawl (xem mục 6).
+
 ## 4. Kết quả đo
 
 [check_facts.py](../../scripts/check_facts.py) chạy 43 phép so `ads_stats` với số của bảng `agg_*` tuần 2
@@ -169,7 +208,7 @@ kết quả các worker. Không thiết lập nào cải thiện, nên giữ ngu
 | `run_query(sql)` cho mô hình tự viết SQL | Không làm | Mentor yêu cầu; SQL sai hoặc quá nặng |
 | Bảng `agg_*` cho từng câu | Bỏ dần | Mỗi kiểu câu mới phải thêm bảng; giờ chỉ dùng để đối chiếu |
 | Partition `ad_facts` theo ngày | Không làm | 93% bản ghi bắt đầu trước tháng 10, không bỏ qua được partition |
-| Partition phụ theo `first_shown` trong từng vùng | Chưa đo | Gợi ý của mentor, sẽ đo để có số so sánh |
+| Partition phụ theo `first_shown` trong từng vùng | Không làm | Đã đo trên DE (mục 3): câu "creative mới" nhanh hơn 3–10 lần nhưng vốn đã dưới 3 giây; các câu chậm không đổi |
 | Mã số thay chuỗi trong `ad_facts` | Không làm | Sửa nhiều chỗ, chỉ bớt phần đọc đĩa; database lưu theo cột tự làm việc này |
 | Cờ dòng đại diện cho nhà quảng cáo | Không làm | Bỏ được bước sắp xếp nhưng vẫn đọc 7 GB, ước 8–10 giây |
 | Bảng nhỏ (nhà quảng cáo, vùng), khoảng 2,2 triệu dòng | Để dành | Đếm nhà quảng cáo gần như tức thì, dùng chung cho `ads_lookup`; thêm một bảng phải dựng |
