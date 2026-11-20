@@ -166,6 +166,24 @@ class StatsQueryTest(unittest.TestCase):
             self.assertEqual(len(re.findall(r"%s", sql)), len(params), case)
 
 
+class AdvertiserListQueryTest(unittest.TestCase):
+    def test_creative_level_filter_counts_primary_rows(self):
+        sql, params = s.build_advertiser_list_query(where(advertiser_location=["VN"]), 5)
+        self.assertIn("COUNT(*) FILTER (WHERE is_primary) AS creatives_total", sql)
+        self.assertIn("advertiser_location = ANY(%s)", sql)
+        self.assertEqual(params, [["VN"], 5])
+        self.assertEqual(sql.count("%s"), len(params))
+
+    def test_region_or_date_filter_counts_distinct(self):
+        for filters in ({"region": ["DE"]}, {"active_from": "2026-10-15"}):
+            sql, _ = s.build_advertiser_list_query(where(advertiser_location=["VN"], **filters))
+            self.assertIn("COUNT(DISTINCT creative_id) AS creatives_total", sql)
+
+    def test_limit_is_checked(self):
+        with self.assertRaises(ToolError):
+            s.build_advertiser_list_query(where(advertiser_location=["VN"]), 0)
+
+
 class ToolTest(unittest.TestCase):
     """Tool chạy với run() giả: kiểm tra lỗi tham số xảy ra trước database và cách ghép kết quả."""
 
@@ -221,6 +239,39 @@ class ToolTest(unittest.TestCase):
         self.assertEqual(result["matched_advertisers"], matches)
         self.assertEqual(result["total"], 42)
         self.assertIn(["AR1"], calls[1][1])
+
+    def test_advertisers_without_name_or_filter_asks_for_filter(self):
+        calls, fake = self.fake([])
+        with fake:
+            for filters in (None, {"advertiser_location": []}):
+                with self.assertRaises(ToolError) as ctx:
+                    s.ads_lookup("advertisers", filters=filters)
+                self.assertIn("advertiser_location", str(ctx.exception))
+        self.assertEqual(calls, [])
+
+    def test_advertisers_listed_by_location(self):
+        rows = [{"advertiser_id": "AR1", "advertiser_name": "Hasaki", "creatives_total": 20, "n_matches": 812}]
+        calls, fake = self.fake([rows])
+        with fake:
+            result = s.ads_lookup("advertisers", filters={"advertiser_location": ["vn"]})
+        self.assertEqual(result["n_matches"], 812)
+        self.assertNotIn("n_matches", result["rows"][0])
+        self.assertIn(["VN"], calls[0][1])
+        self.assertNotIn("ILIKE", calls[0][0])
+
+    def test_advertisers_by_name_unchanged(self):
+        calls, fake = self.fake([[{"advertiser_id": "AR1"}]])
+        with fake:
+            result = s.ads_lookup("advertisers", name="zalando")
+        self.assertIn("ILIKE", calls[0][0])
+        self.assertNotIn("n_matches", result)
+
+    def test_advertisers_by_name_keeps_location_filter(self):
+        calls, fake = self.fake([[]])
+        with fake:
+            s.ads_lookup("advertisers", name="vietnam", filters={"advertiser_location": ["VN"]})
+        self.assertIn("a.advertiser_location = ANY(%s)", calls[0][0])
+        self.assertIn(["VN"], calls[0][1])
 
     def test_missing_facts_table_raises_clear_error(self):
         _, fake = self.fake([[], []])

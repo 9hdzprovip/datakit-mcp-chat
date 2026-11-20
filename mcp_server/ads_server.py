@@ -60,10 +60,21 @@ Chọn tool:
 - ads_stats: mọi câu "bao nhiêu", "top", "phân bố", "tỷ lệ", "theo ngày/tuần/tháng", "so sánh các vùng".
   Ghép measure (đếm gì) + group_by (nhóm theo gì, tối đa 2) + filters (lọc gì). Ví dụ: VIDEO ở 3 vùng →
   measure=creatives, group_by=[region], filters={ad_format:[VIDEO]}. Có tên nhà quảng cáo → filters.advertiser_name.
-- ads_lookup: thông tin một nhà quảng cáo (nước đăng ký, xác minh, số creative mỗi vùng) hoặc xem danh sách
-  creative cụ thể kèm link.
+- ads_lookup: thông tin nhà quảng cáo (theo tên, hoặc liệt kê theo bộ lọc như nước đăng ký) hoặc xem danh
+  sách creative cụ thể kèm link.
 - data_info: chỉ khi người dùng hỏi dữ liệu mới đến đâu, đã nạp đủ chưa, hoặc hỏi được những gì.
-- Nếu tool báo lỗi tham số, đọc thông báo (có danh sách giá trị hợp lệ) rồi gọi lại cho đúng.
+- Nếu tool báo lỗi tham số, đọc thông báo (có danh sách giá trị hợp lệ) rồi gọi lại cho đúng, nhưng giữ
+  nguyên ý câu hỏi.
+
+Câu hỏi mơ hồ hoặc thiếu ý:
+- Câu ngắn kiểu "cho xem vài nhà quảng cáo", "còn ở Pháp?" thường nối tiếp câu trước. Nếu câu trước có điều
+  kiện rõ (vùng, nước đăng ký, định dạng...) thì trả lời luôn theo điều kiện đó, không hỏi lại; câu đầu tiên
+  nói rõ giả định (vd. "Hiểu là nhà quảng cáo trụ sở Việt Nam như câu trước"), cuối câu gợi ý cách xem khác.
+- Không có ngữ cảnh để đoán thì hỏi lại một câu ngắn, kèm 2–3 lựa chọn viết bằng lời thường (không nêu tên
+  tham số kỹ thuật); không tự bịa tham số.
+- Không đổi nghĩa câu hỏi cho vừa tool: name/advertiser_name chỉ dùng cho tên thật của nhà quảng cáo,
+  không dùng tên nước hay từ khóa chung thay cho bộ lọc (trụ sở Việt Nam là advertiser_location=[VN]).
+  Nếu buộc phải trả lời theo cách khác câu hỏi thì nói rõ đã làm gì.
 
 Đọc số đúng nghĩa:
 - creatives/advertisers đếm ID khác nhau. Một creative có thể chạy ở nhiều vùng, nên tổng toàn phạm vi
@@ -454,6 +465,32 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10):
                          "share": measure != "avg_duration_days"}
 
 
+def build_advertiser_list_query(where: Where, limit=10):
+    """Liệt kê nhà quảng cáo có creative thỏa bộ lọc (ads_lookup what=advertisers không có name).
+
+    Trả (sql, params). Mỗi dòng: thông tin nhà quảng cáo, số creative thỏa bộ lọc ở từng vùng và tổng
+    (creative khác nhau), n_matches (tổng số nhà quảng cáo khớp, trước khi cắt limit). Hàm thuần.
+    """
+    limit = _limit(limit)
+    # Cùng cách đếm với ads_stats: chỉ lọc thuộc tính creative trên cả phạm vi thì dòng is_primary là đủ.
+    if where.regions is None and not where.per_region:
+        total = "COUNT(*) FILTER (WHERE is_primary)"
+    else:
+        total = "COUNT(DISTINCT creative_id)"
+    per_region = ", ".join(f"COUNT(*) FILTER (WHERE region_code = '{r}') AS creatives_{r.lower()}"
+                           for r in REGIONS)
+    where_sql = (" WHERE " + " AND ".join(where.clauses)) if where.clauses else ""
+    sql = (f"WITH g AS (SELECT advertiser_id, {per_region}, {total} AS creatives_total "
+           f"FROM ad_facts{where_sql} GROUP BY advertiser_id), "
+           "r AS (SELECT g.*, COUNT(*) OVER () AS n_matches FROM g "
+           "ORDER BY creatives_total DESC, advertiser_id LIMIT %s) "
+           "SELECT r.advertiser_id, a.advertiser_name, a.advertiser_legal_name, a.advertiser_location, "
+           "a.verification_status, r.creatives_de, r.creatives_fr, r.creatives_es, r.creatives_total, "
+           "r.n_matches FROM r JOIN advertisers a ON a.advertiser_id = r.advertiser_id "
+           "ORDER BY r.creatives_total DESC, r.advertiser_id")
+    return sql, [*where.params, limit]
+
+
 # --- Hạ tầng database --------------------------------------------------------------------
 
 def _json(value):
@@ -646,9 +683,12 @@ def ads_lookup(what: Literal["advertisers", "creatives"], name: str | None = Non
                limit: int = 10) -> dict:
     """Tra cứu chi tiết (không phải thống kê).
 
-    what="advertisers": tìm nhà quảng cáo theo tên (name, tìm gần đúng). Mỗi dòng: advertiser_id, tên, tên
-      pháp lý, nước đăng ký, trạng thái xác minh, số creative ở DE/FR/ES và tổng (creative khác nhau).
-      Xếp theo tổng số creative giảm dần.
+    what="advertisers": thông tin nhà quảng cáo. Mỗi dòng: advertiser_id, tên, tên pháp lý, nước đăng ký,
+      trạng thái xác minh, số creative ở DE/FR/ES và tổng (creative khác nhau). Xếp theo tổng giảm dần.
+      Có hai cách: tìm theo tên (name, tìm gần đúng), hoặc không có name mà liệt kê theo filters (vd.
+      advertiser_location:[VN], verification_status, region, ad_format...); khi đó số creative chỉ tính
+      creative thỏa bộ lọc và có thêm n_matches (tổng số nhà quảng cáo khớp). name chỉ dùng cho tên thật
+      của nhà quảng cáo: "trụ sở Việt Nam" là filters.advertiser_location=[VN], không phải name="vietnam".
     what="creatives": liệt kê creative cụ thể kèm link xem quảng cáo, theo filters (giống ads_stats; tên nhà
       quảng cáo đặt ở filters.advertiser_name). Mỗi dòng là một creative tại một vùng: ngày ghi nhận đầu/cuối,
       khoảng lượt hiển thị, tập vùng. sort: newest, oldest, last_seen, longest (khoảng ghi nhận dài nhất),
@@ -656,6 +696,7 @@ def ads_lookup(what: Literal["advertisers", "creatives"], name: str | None = Non
     limit: 1–50 (mặc định 10).
 
     Ví dụ: "Zalando đăng ký ở đâu, đã xác minh chưa?" → what=advertisers, name="zalando".
+    "Cho xem vài nhà quảng cáo trụ sở Việt Nam" → what=advertisers, filters={advertiser_location:[VN]}.
     "Cho xem 5 quảng cáo video mới nhất của Booking ở Pháp" → what=creatives,
     filters={advertiser_name:"booking", ad_format:[VIDEO], region:[FR]}, sort=newest, limit=5.
     """
@@ -665,14 +706,38 @@ def ads_lookup(what: Literal["advertisers", "creatives"], name: str | None = Non
     f = _filters(filters)
     started = time.monotonic()
 
-    if what == "advertisers":
-        if not (name or f.advertiser_name or f.advertiser_id):
-            raise ToolError("what='advertisers' cần name (tên cần tìm) hoặc filters.advertiser_id.")
+    extra = None
+    if what == "advertisers" and not (name or f.advertiser_name or f.advertiser_id):
+        where = build_where(f)
+        if not where.clauses:  # không có bộ lọc nào thật sự (kể cả danh sách rỗng): không liệt kê cả phạm vi
+            raise ToolError(
+                "what='advertisers' cần name (tên thật của nhà quảng cáo, vd. 'zalando'), filters.advertiser_id, "
+                "hoặc ít nhất một bộ lọc để liệt kê (vd. filters={advertiser_location:[VN]} cho nhà quảng cáo "
+                "trụ sở Việt Nam). Không đặt name là tên nước hay từ khóa chung để thay cho bộ lọc. Nếu câu "
+                "hỏi chưa rõ muốn xem nhà quảng cáo nào, hỏi lại người dùng.")
+        rows = run(*build_advertiser_list_query(where, limit))
+        extra = {"n_matches": rows[0]["n_matches"] if rows else 0}
+        for row in rows:
+            row.pop("n_matches")
+        note = " ".join([SCOPE_NOTE, *where.notes,
+                         "Danh sách nhà quảng cáo có creative thỏa bộ lọc, xếp theo số creative thỏa bộ lọc "
+                         "giảm dần (creative khác nhau; creatives_total nhỏ hơn hoặc bằng tổng ba vùng). "
+                         "n_matches là tổng số nhà quảng cáo khớp, không chỉ số dòng trả về."])
+        if not rows:
+            note += " Không có nhà quảng cáo nào khớp bộ lọc."
+    elif what == "advertisers":
         if name or f.advertiser_name:
             pattern = _like(name or f.advertiser_name)
-            match, params = "a.advertiser_name ILIKE %s OR a.advertiser_legal_name ILIKE %s", [pattern, pattern]
+            match, params = "(a.advertiser_name ILIKE %s OR a.advertiser_legal_name ILIKE %s)", [pattern, pattern]
         else:
             match, params = "a.advertiser_id = ANY(%s)", [list(f.advertiser_id)]
+        # Bộ lọc thuộc về nhà quảng cáo vẫn áp dụng khi tìm theo tên (vd. tên chứa "hasaki" và trụ sở VN).
+        if f.advertiser_location:
+            match += " AND a.advertiser_location = ANY(%s)"
+            params.append([c.strip().upper() for c in f.advertiser_location])
+        if f.verification_status:
+            match += " AND a.verification_status = %s"
+            params.append(_choice(f.verification_status.strip().upper(), VERIFICATION, "verification_status"))
         rows = run(
             "WITH m AS (SELECT * FROM advertisers a WHERE " + match + " LIMIT 200) "
             "SELECT m.advertiser_id, m.advertiser_name, m.advertiser_legal_name, m.advertiser_location, "
@@ -707,7 +772,7 @@ def ads_lookup(what: Literal["advertisers", "creatives"], name: str | None = Non
         if matched is not None and not matched:
             note += f" Không có nhà quảng cáo nào có tên chứa '{f.advertiser_name}'."
 
-    result = {"what": what, "note": note, "rows": rows,
+    result = {"what": what, "note": note, "rows": rows, **(extra or {}),
               "elapsed_ms": round(1000 * (time.monotonic() - started))}
     if what == "creatives" and matched is not None:
         result["matched_advertisers"] = matched
