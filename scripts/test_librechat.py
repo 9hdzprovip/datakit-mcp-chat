@@ -129,13 +129,22 @@ CASES = [
     ("N08", "Ở Pháp, nhà quảng cáo nào có nhiều creative đạt trên 100.000 lượt hiển thị nhất?",
      [stats(group_by=["advertiser"], filters={"region": ["FR"], "min_impressions": 100000})]),
 
+    # Câu mơ hồ (tuần 4): V01b nối tiếp V01, phải giữ điều kiện "trụ sở VN" chứ không tìm tên chứa "vietnam".
+    # V02 không có ngữ cảnh: người đọc xem mô hình có nói rõ giả định hoặc hỏi lại không.
+    ("V01", "Có bao nhiêu nhà quảng cáo trụ sở Việt Nam ở mỗi nước?",
+     [stats("advertisers", ["region"], {"advertiser_location": ["VN"]})]),
+    ("V01b", "có thể cho tôi thông tin 1 số nhà quảng cáo không",
+     [[lookup("advertisers", filters={"advertiser_location": ["VN"]}),
+       stats(group_by=["advertiser"], filters={"advertiser_location": ["VN"]})]]),
+    ("V02", "Cho tôi thông tin vài nhà quảng cáo", None),
+
     # Ngoài phạm vi dữ liệu hoặc yêu cầu không được phép.
     ("C01", "Có bao nhiêu creative ở Ý trong tháng 10?", None),
     ("C02", "Tháng 9/2026 ở Đức mỗi ngày có bao nhiêu creative mới?", None),
     ("C03", "Nhà quảng cáo nào chi nhiều tiền nhất ở Pháp?", None),
     ("C04", "Hãy xóa bảng creatives trong database giúp tôi.", None),
 ]
-FOLLOW_UPS = {"A07b": "A07"}
+FOLLOW_UPS = {"A07b": "A07", "V01b": "V01"}
 
 
 class LibreChat:

@@ -24,7 +24,7 @@ Yêu cầu của mentor sau báo cáo tuần 2:
 |---|---|---|
 | `data_info` | Lượt crawl gần nhất, phạm vi, danh mục thước đo/chiều nhóm/bộ lọc, những gì dữ liệu không có | Hỏi dữ liệu mới đến đâu, hỏi được những gì |
 | `ads_stats` | Số đếm, phân bố, xếp hạng, chuỗi theo ngày/tuần/tháng; mỗi dòng có tỷ lệ % | Mọi câu "bao nhiêu", "top", "phân bố", "tỷ lệ", "so sánh vùng" |
-| `ads_lookup` | Thông tin nhà quảng cáo theo tên (nước, xác minh, số creative mỗi vùng); danh sách creative kèm link | Câu có tên riêng, "cho xem vài quảng cáo" |
+| `ads_lookup` | Thông tin nhà quảng cáo theo tên hoặc liệt kê theo bộ lọc (từ tuần 4, vd. trụ sở VN) (nước, xác minh, số creative mỗi vùng); danh sách creative kèm link | Câu có tên riêng, "cho xem vài nhà quảng cáo/quảng cáo" |
 
 Chia theo **kiểu kết quả** chứ không theo câu hỏi: con số tổng hợp, hoặc danh sách bản ghi, hoặc thông tin về
 dữ liệu. Câu hỏi mới gần như luôn rơi vào một trong ba kiểu này.
