@@ -1,0 +1,217 @@
+% Báo cáo tuần 3 (bản ngắn). Biên dịch bằng pdfLaTeX trên Overleaf; ảnh để trong thư mục img/.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage[a4paper,margin=1.8cm]{geometry}
+\usepackage{graphicx}
+\usepackage[table]{xcolor}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{nosep,leftmargin=1.4em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\captionsetup{font=small,labelfont=bf}
+
+% Bảng có đường kẻ, dòng tiêu đề tô nền xám nhạt
+\renewcommand{\arraystretch}{1.3}
+\setlength{\arrayrulewidth}{0.5pt}
+\definecolor{headgray}{gray}{0.90}
+
+% Mã nguồn trong dòng: giữ nguyên dấu _ { } [ ]
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+
+% ---------------- Tiêu đề ----------------
+\begin{center}
+  {\LARGE\bfseries BÁO CÁO TUẦN 3}\\[4pt]
+  {\large Chat app hỏi đáp dữ liệu quảng cáo bằng LLM tool calling và MCP}\\[8pt]
+  Lê Đức Chính \quad$|$\quad Ngày 20/11/2026
+\end{center}
+\vspace{-4pt}
+\noindent\rule{\linewidth}{0.6pt}
+
+Tuần 3 đã hoàn thành: thay 7 tool cứng bằng 3 tool linh hoạt đọc bảng phẳng \code{ad_facts} (số khớp 43/43 phép
+so với tuần 2), và thêm app chat riêng cho phép đổi model ngay giữa cuộc chat.
+
+% ---------------- 1. Thiết kế tool ----------------
+\section*{1. Thiết kế tool}
+
+Tuần 2 có 7 tool, mỗi tool bám một câu trong Q01--Q15. Tuần 3 thay bằng 3 tool, chia theo \textbf{kiểu kết quả}
+chứ không theo câu hỏi. Mỗi tool trả về JSON, luôn kèm \code{note} ghi phạm vi dữ liệu và cách đọc số.
+
+{\small
+\begin{tabularx}{\linewidth}{|P{2cm}|L|L|L|}
+\hline
+\rowcolor{headgray} \textbf{Tool} & \textbf{Đầu vào} & \textbf{Đầu ra} & \textbf{Câu hỏi ví dụ} \\
+\hline
+\code{data_info} & Không có &
+  5 lượt crawl gần nhất, lần dựng \code{ad_facts}, danh mục \code{measure}/\code{group_by}/\code{filters},
+  những gì dữ liệu không có &
+  ``Dữ liệu cập nhật đến khi nào?'' \\
+\hline
+\code{ads_stats} &
+  \code{measure}, \code{group_by}, \code{filters}, \code{sort} (giảm/tăng), \code{limit} (1--50, mặc định 10) &
+  Bảng kết quả: mỗi dòng là một nhóm, kèm con số và tỷ lệ \%; tổng của mọi nhóm; tổng số nhóm (ví dụ bên dưới) &
+  ``Top 5 chủ đề ở Đức?'' \\
+\hline
+\code{ads_lookup} &
+  \code{what=advertisers} + \code{name} (tìm gần đúng) &
+  Mỗi nhà quảng cáo khớp tên: mã, tên pháp lý, nước đăng ký, trạng thái xác minh, số creative ở DE/FR/ES &
+  ``Zalando đăng ký ở đâu?'' \\
+\cline{2-4}
+ & \code{what=creatives} + \code{filters}, \code{sort} (mới nhất, lâu nhất, nhiều lượt hiển thị nhất\ldots),
+   \code{limit} &
+  Mỗi creative ở một vùng: nhà quảng cáo, định dạng, chủ đề, ngày đầu/cuối, khoảng lượt hiển thị,
+  link xem quảng cáo &
+  ``Cho xem 5 quảng cáo video của Booking ở Pháp'' \\
+\hline
+\end{tabularx}
+}
+
+Ba tham số chính của \code{ads_stats} (bộ \code{filters} dùng chung với \code{ads_lookup}). Mô hình chỉ chọn
+giá trị trong danh sách có sẵn, không viết SQL:
+
+{\small
+\begin{tabularx}{\linewidth}{|l|l|c|c|L|}
+\hline
+\rowcolor{headgray} \textbf{Tham số} & \textbf{Ý nghĩa} & \textbf{Số lựa chọn} & \textbf{Mỗi lần gọi} & \textbf{Ví dụ} \\
+\hline
+\code{measure}  & Đếm cái gì            & 5  & chọn 1           & số creative, số nhà quảng cáo, thời gian chạy trung bình \\
+\hline
+\code{group_by} & Chia nhóm theo gì     & 19 & chọn 0--2        & vùng, nhà quảng cáo, định dạng, chủ đề, theo tuần \\
+\hline
+\code{filters}  & Lọc theo điều kiện gì & 22 & ghép tùy ý (AND) & vùng, tên nhà quảng cáo, khoảng ngày, lượt hiển thị tối thiểu \\
+\hline
+\end{tabularx}
+}
+
+\textbf{Ví dụ:} câu ``Top 5 chủ đề nhiều creative nhất ở Đức'' (Hình~\ref{fig:project}).
+Đầu vào: \code{measure=creatives, group_by=[topic], filters={region:[DE]}, limit=5}. Đầu ra (số thật):
+
+{\small
+\begin{tabularx}{\linewidth}{|L|r|r|}
+\hline
+\rowcolor{headgray}
+\code{topic} $\leftarrow$ nhóm (\code{group_by}) &
+  \code{creatives} $\leftarrow$ con số (\code{measure}) &
+  \code{share_percent} $\leftarrow$ tỷ lệ trên \code{total} \\
+\hline
+Travel \& Tourism         & 6.155.251 & 28,54 \\
+\hline
+Business \& Industrial    & 2.610.051 & 12,10 \\
+\hline
+Home \& Garden            & 1.534.953 & 7,12 \\
+\hline
+Apparel                   & 1.417.690 & 6,57 \\
+\hline
+Hobbies, Games \& Leisure & 1.240.358 & 5,75 \\
+\hline
+\end{tabularx}
+}
+
+Kèm theo bảng: \code{total} = 21.565.327 (tổng creative ở Đức của \textbf{cả 57 chủ đề}, không chỉ 5 dòng trên),
+\code{n_groups} = 57 (số chủ đề, để mô hình nói đúng ``top 5 trong 57''), \code{note} (phạm vi dữ liệu, lưu ý khi
+đọc số) và \code{elapsed_ms} (thời gian truy vấn). Nhờ có sẵn \code{total} và \code{share_percent}, mô hình không
+phải tự cộng hay tự chia.
+
+Code ghép SQL từ các mục viết sẵn và truyền giá trị người dùng bằng tham số. Tham số sai thì tool trả lỗi kèm danh
+sách giá trị hợp lệ để mô hình gọi lại. Kết nối chỉ đọc, mỗi truy vấn tự ngắt sau 50 giây. Câu hỏi kiểu mới thường
+chỉ cần thêm một mục vào danh mục, không phải thêm tool hay bảng \code{agg_*}.
+
+% ---------------- 2. Bảng phẳng ----------------
+\section*{2. Bảng phẳng \texorpdfstring{\code{ad_facts}}{ad\_facts} cho \texorpdfstring{\code{ads_stats}}{ads\_stats}}
+
+Truy vấn trên bảng gốc chậm vì phải JOIN \code{creative_regions} với \code{creatives} (9,8 GB) và đếm ID khác nhau
+trên toàn phạm vi. Vì vậy em gộp thành một bảng phẳng:
+
+\begin{itemize}
+  \item Mỗi dòng là một creative ở một vùng (45,5 triệu dòng), chép sẵn thuộc tính của creative và nhà quảng cáo
+        nên không cần JOIN.
+  \item Thêm 2 cột tính sẵn lúc dựng bảng:
+  \begin{itemize}
+    \item \code{region_set}: các vùng creative đó chạy (ví dụ \code{DE+FR}). Câu ``chỉ chạy ở Đức'' chỉ cần lọc
+          \code{region_set = 'DE'}, không phải gom từng creative trên 45 triệu dòng.
+    \item \code{is_primary}: TRUE ở đúng một dòng của mỗi creative. Creative chạy ở 2 vùng có 2 dòng, nên đếm
+          thẳng sẽ bị trùng. Đếm \code{COUNT(*) WHERE is_primary} cho đúng số creative mà nhanh hơn
+          \code{COUNT(DISTINCT creative_id)}.
+  \end{itemize}
+  \item Chia partition theo vùng (DE, FR, ES), vì gần như mọi câu hỏi đều lọc hoặc nhóm theo vùng. Đã đo thử
+        partition theo ngày: không giúp các câu chậm, vì 93\% quảng cáo bắt đầu trước tháng 10.
+  \item Bảng dựng lại toàn bộ sau mỗi lần nạp dữ liệu (khoảng 22 phút, 11 GB kèm index).
+\end{itemize}
+
+\begin{center}
+{\small
+\begin{tabular}{|l|c|c|}
+\hline
+\rowcolor{headgray} & \textbf{Trước (JOIN bảng gốc)} & \textbf{Sau (\code{ad_facts})} \\
+\hline
+Q06: creative DE theo định dạng   & 17,6 s & 5,2 s \\
+\hline
+Q01: số nhà quảng cáo, cả 3 vùng  & 73,5 s & 16,2 s \\
+\hline
+\end{tabular}
+}
+\end{center}
+
+Số của \code{ads_stats} khớp các bảng \code{agg_*} tuần 2 ở 43/43 phép so. Thử 40 câu hỏi qua chat: chọn đúng tool
+35/35, kết quả tool khớp database 46/46 lần gọi.
+
+% ---------------- 3. App chat ----------------
+\section*{3. App chat đổi model giữa chừng}
+
+App viết bằng Streamlit (cổng 8501), chạy song song LibreChat, gọi các model có API kiểu OpenAI (DeepSeek,
+OpenRouter) và MCP \code{dac-ads} qua HTTP.
+
+\begin{itemize}
+  \item Nút chọn model nằm ngay dưới ô nhập (Hình~\ref{fig:picker}). Lịch sử chat dùng chung cho mọi model, nên
+        đổi model giữa cuộc chat vẫn giữ ngữ cảnh: DeepSeek trả lời ``Top 3 ở Đức'', đổi sang Nemotron hỏi tiếp
+        ``Còn ở Pháp thì sao?'' thì Nemotron gọi đúng tool cho FR.
+  \item Mỗi câu trả lời ghi tên model, thời gian và có ô xem các tool đã gọi (Hình~\ref{fig:nemotron}).
+  \item Có lịch sử chat, dự án (ví dụ dự án ``Thị trường Đức'' tự lọc vùng DE, Hình~\ref{fig:project}) và trang
+        hướng dẫn sử dụng.
+\end{itemize}
+
+% ---------------- Phụ lục ----------------
+\clearpage
+\section*{Phụ lục: ảnh kết quả}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{img/model_picker.png}
+  \caption{Chọn model ngay dưới ô nhập.}
+  \label{fig:picker}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{img/final.png}
+  \caption{Top 3 nhà quảng cáo ở ES do Nemotron trả lời, có ghi tên model, số lần tra cứu và thời gian.}
+  \label{fig:nemotron}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{img/opened.png}
+  \caption{Creative chạy ở cả 3 nước (tuần 2 chưa trả lời được).}
+  \label{fig:three}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{img/project_answer.png}
+  \caption{Dự án ``Thị trường Đức'' tự lọc vùng DE.}
+  \label{fig:project}
+\end{figure}
+
+\end{document}
