@@ -1,0 +1,352 @@
+% Báo cáo Demo lần 1. Biên dịch bằng pdfLaTeX trên Overleaf; ảnh để trong thư mục img/.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage[a4paper,margin=1.8cm]{geometry}
+\usepackage{graphicx}
+\usepackage[table]{xcolor}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{nosep,leftmargin=1.4em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\captionsetup{font=small,labelfont=bf}
+
+% Bảng có đường kẻ, dòng tiêu đề tô nền xám nhạt
+\renewcommand{\arraystretch}{1.3}
+\setlength{\arrayrulewidth}{0.5pt}
+\definecolor{headgray}{gray}{0.90}
+
+% Mã nguồn trong dòng: giữ nguyên dấu _ { } [ ]
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% Ảnh chụp màn hình: \shot{file}{chú thích}{nhãn}{chiều cao tối đa, tính theo \textheight}
+\newcommand{\shot}[4]{%
+  \begin{figure}[H]
+    \centering
+    \fbox{\includegraphics[width=0.85\linewidth,height=#4\textheight,keepaspectratio]{img/#1}}
+    \caption{#2}
+    \label{#3}
+  \end{figure}}
+
+% Màu sơ đồ
+\definecolor{cData}{RGB}{222,235,250}
+\definecolor{cCrawl}{RGB}{253,236,214}
+\definecolor{cDb}{RGB}{220,242,222}
+\definecolor{cMcp}{RGB}{236,226,246}
+\definecolor{cChat}{RGB}{214,240,244}
+\definecolor{cLlm}{RGB}{250,224,224}
+
+\begin{document}
+
+% ---------------- Tiêu đề ----------------
+\begin{center}
+  {\LARGE\bfseries BÁO CÁO DEMO LẦN 1}\\[4pt]
+  {\large Chat app hỏi đáp dữ liệu quảng cáo bằng LLM tool calling và MCP}\\[8pt]
+  Lê Đức Chính \quad$|$\quad Ngày 27/11/2026
+\end{center}
+\vspace{-4pt}
+\noindent\rule{\linewidth}{0.6pt}
+
+Hệ thống đã chạy end-to-end trên máy local. Người dùng hỏi bằng tiếng Việt hoặc tiếng Anh trên LibreChat, mô hình
+gọi tool qua MCP server, tool đọc PostgreSQL local, và câu trả lời luôn kèm số liệu thật cùng phạm vi dữ liệu đã
+dùng.
+
+% ---------------- 1. Kiến trúc ----------------
+\section*{1. Kiến trúc}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    box/.style={draw, rounded corners=3pt, align=center, font=\small, text width=3.6cm,
+                minimum height=12mm, inner sep=4pt},
+    arr/.style={-{Stealth[length=2.4mm]}, thick},
+    both/.style={{Stealth[length=2.4mm]}-{Stealth[length=2.4mm]}, thick},
+    lab/.style={font=\scriptsize, align=center, text=black!75}
+  ]
+  % Hàng 1: nguồn và crawler
+  \node[box, fill=cData]  (bq)      at (0,0)    {\textbf{BigQuery}\\ Ads Transparency Center\\ (public)};
+  \node[box, fill=cCrawl] (crawler) at (5.2,0)  {\textbf{Crawler Python}\\ \code{scripts/crawl.py}};
+  \node[box, fill=cCrawl] (parquet) at (10.4,0) {\textbf{File Parquet local}\\ 45,5 triệu dòng};
+  % Hàng 2: database
+  \node[box, fill=cDb, text width=13.6cm] (pg) at (5.2,-2.6)
+    {\textbf{PostgreSQL local}\\ advertisers $\cdot$ creatives $\cdot$ creative\_regions $\cdot$ crawl\_log
+     \quad$|$\quad \textbf{ad\_facts}: bảng phẳng cho tool, partition theo vùng DE/FR/ES};
+  % Hàng 3: chat
+  \node[box, fill=cLlm]  (llm) at (0,-5.4)    {\textbf{LLM API}\\ DeepSeek, Nemotron\\ (key chỉ ở server)};
+  \node[box, fill=cChat] (lc)  at (5.2,-5.4)  {\textbf{LibreChat}\\ giao diện chat (cổng 3080)};
+  \node[box, fill=cMcp]  (mcp) at (10.4,-5.4) {\textbf{MCP server dac-ads}\\ data\_info $\cdot$ ads\_stats\\ ads\_lookup};
+  % Hàng 4: người dùng
+  \node[box, text width=2.6cm] (user) at (5.2,-7.7) {\textbf{Người dùng}};
+
+  % Mũi tên
+  \draw[arr] (bq) -- node[lab, above] {quét 1 lần, 73,8 GB}
+                     node[lab, below] {dry run, tối đa 80 GB} (crawler);
+  \draw[arr] (crawler) -- node[lab, above] {Storage Read API} (parquet);
+  \draw[arr] (parquet.south) -- node[lab, right] {COPY, UPSERT,\\ dựng ad\_facts} (parquet.south |- pg.north);
+  \draw[arr] (mcp.north) -- node[lab, right] {SQL chỉ đọc,\\ tự ngắt sau 50 s} (mcp.north |- pg.south);
+  \draw[both] (lc) -- node[lab, above] {MCP qua HTTP} (mcp);
+  \draw[both] (llm) -- node[lab, above] {tool calling} (lc);
+  \draw[both] (user) -- node[lab, right] {câu hỏi / câu trả lời} (lc);
+
+  % Khung Docker Compose
+  \begin{scope}[on background layer]
+    \node[draw=black!50, dashed, rounded corners=5pt, inner sep=7pt,
+          fit=(lc) (mcp), label={[font=\scriptsize, text=black!60]below right:Docker Compose}] {};
+  \end{scope}
+\end{tikzpicture}
+\caption{Kiến trúc hệ thống. Chỉ crawler gọi BigQuery; MCP server chỉ đọc database local.}
+\label{fig:arch}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Tách chi phí BigQuery khỏi chat:} nguồn được quét đúng 1 lần, lưu thành file Parquet. Nạp lại
+        database chỉ đọc file này, nên mỗi câu chat không tốn tiền BigQuery.
+  \item \textbf{Mỗi phần một việc:} crawler lo dữ liệu, MCP server lo truy vấn an toàn, LibreChat lo giao diện
+        và gọi mô hình. Muốn đổi mô hình chỉ cần sửa cấu hình LibreChat, không phải sửa tool.
+\end{itemize}
+
+% ---------------- 2. Luồng xử lý ----------------
+\section*{2. Luồng xử lý một câu hỏi}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    head/.style={draw, rounded corners=3pt, align=center, font=\small\bfseries, minimum width=2.6cm,
+                 minimum height=9mm},
+    msg/.style={-{Stealth[length=2.2mm]}, thick},
+    ret/.style={-{Stealth[length=2.2mm]}, thick, dashed},
+    lab/.style={font=\scriptsize, align=center, fill=white, inner sep=1.5pt}
+  ]
+  \def\xU{0}\def\xC{3.6}\def\xL{7.2}\def\xM{10.8}\def\xP{14.4}
+  \node[head]               (hU) at (\xU,0) {Người dùng};
+  \node[head, fill=cChat]   (hC) at (\xC,0) {LibreChat};
+  \node[head, fill=cLlm]    (hL) at (\xL,0) {LLM};
+  \node[head, fill=cMcp]    (hM) at (\xM,0) {MCP server};
+  \node[head, fill=cDb]     (hP) at (\xP,0) {PostgreSQL};
+  \foreach \x in {\xU,\xC,\xL,\xM,\xP} \draw[black!35, dashed] (\x,-0.5) -- (\x,-10.3);
+
+  \draw[msg] (\xU,-1.1) -- node[lab, above] {(1) ``Top 5 nhà quảng cáo ở Đức?''} (\xC,-1.1);
+  \draw[msg] (\xC,-2.0) -- node[lab, above] {(2) câu hỏi + lịch sử chat\\ + mô tả 3 tool} (\xL,-2.0);
+  \draw[ret] (\xL,-3.0) -- node[lab, above] {(3) gọi \code{ads_stats}: creatives,\\ nhóm theo advertiser, lọc DE, top 5} (\xC,-3.0);
+  \draw[msg] (\xC,-4.0) -- node[lab, above, pos=0.7] {(4) call\_tool qua HTTP} (\xM,-4.0);
+  \draw[msg] (\xM,-5.0) -- node[lab, above] {(5) SELECT có tham số\\ trên ad\_facts} (\xP,-5.0);
+  \draw[ret] (\xP,-5.9) -- node[lab, above] {(6) các dòng kết quả} (\xM,-5.9);
+  \draw[ret] (\xM,-6.9) -- node[lab, above, pos=0.3] {(7) JSON: rows, total,\\ share\_percent, note} (\xC,-6.9);
+  \draw[msg] (\xC,-7.9) -- node[lab, above] {(8) kết quả tool} (\xL,-7.9);
+  \draw[ret] (\xL,-8.9) -- node[lab, above] {(9) câu trả lời: bảng\\ + phạm vi dữ liệu} (\xC,-8.9);
+  \draw[ret] (\xC,-9.9) -- node[lab, above] {(10) hiển thị, kèm ô\\ ``Ran ads\_stats''} (\xU,-9.9);
+\end{tikzpicture}
+\caption{Một lượt hỏi đáp. Mô hình không chạy SQL; nó chỉ đề xuất lời gọi tool, LibreChat gọi MCP server và gửi
+kết quả lại cho mô hình diễn giải. Nét liền là yêu cầu, nét đứt là kết quả trả về.}
+\label{fig:flow}
+\end{figure}
+
+Bên trong \code{ads_stats}, mô hình chỉ chọn tên trong danh mục có sẵn. Code tự kiểm tra rồi ghép SQL từ các mẫu
+viết sẵn, giá trị người dùng được truyền bằng tham số:
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    step/.style={draw, rounded corners=3pt, align=center, font=\footnotesize, text width=2.75cm,
+                 minimum height=16mm, inner sep=3pt},
+    arr/.style={-{Stealth[length=2.2mm]}, thick},
+    lab/.style={font=\scriptsize, align=center, text=black!75}
+  ]
+  \node[step, fill=cLlm]  (s1) at (0,0)     {\textbf{Mô hình chọn}\\ measure, group\_by,\\ filters, limit};
+  \node[step, fill=cMcp]  (s2) at (3.45,0)  {\textbf{Kiểm tra}\\ theo danh mục\\ (5 / 19 / 22 mục)};
+  \node[step, fill=cMcp]  (s3) at (6.9,0)   {\textbf{Ghép SQL}\\ từ mẫu viết sẵn,\\ giá trị là tham số};
+  \node[step, fill=cDb]   (s4) at (10.35,0) {\textbf{Chạy trên ad\_facts}\\ transaction chỉ đọc,\\ tối đa 50 s};
+  \node[step, fill=cChat] (s5) at (13.8,0)  {\textbf{Trả JSON}\\ rows, share\_percent,\\ total, n\_groups, note};
+  \draw[arr] (s1) -- (s2);
+  \draw[arr] (s2) -- (s3);
+  \draw[arr] (s3) -- (s4);
+  \draw[arr] (s4) -- (s5);
+  \draw[arr, dashed] (s2.south) -- ++(0,-0.6) -| (s1.south);
+  \node[lab, text width=5.5cm] at (1.725,-1.8)
+    {tham số sai: trả lỗi kèm danh sách giá trị hợp lệ, mô hình gọi lại};
+\end{tikzpicture}
+\caption{Các bước bên trong \texttt{ads\_stats}. Mô hình không viết SQL, nên không thể truy vấn ngoài các mẫu đã kiểm tra.}
+\label{fig:stats}
+\end{figure}
+
+% ---------------- 3. Dữ liệu ----------------
+\section*{3. Dữ liệu}
+
+{\small
+\begin{tabularx}{\linewidth}{|P{3.4cm}|L|}
+\hline
+\rowcolor{headgray} \textbf{Hạng mục} & \textbf{Kết quả} \\
+\hline
+Phạm vi & 3 vùng hiển thị DE, FR, ES; quảng cáo đang chạy ít nhất 1 ngày trong tháng 10/2026 \\
+\hline
+Lấy dữ liệu & Quét nguồn 1 lần (73,8 GB), lưu Parquet; nạp lại từ Parquet không tốn tiền \\
+\hline
+Đã nạp & 1.166.484 nhà quảng cáo, 37.363.647 creative, 45.509.962 bản ghi vùng \\
+\hline
+Thời gian nạp & Khoảng 1,5 giờ, cộng thêm 22 phút dựng \code{ad_facts} \\
+\hline
+Khớp với nguồn & Số nhà quảng cáo, creative và bản ghi vùng ở từng vùng trùng khớp với kết quả quét BigQuery;
+  không có dữ liệu mâu thuẫn hay dòng lỗi ngày \\
+\hline
+\end{tabularx}
+}
+
+% ---------------- 4. MCP server ----------------
+\section*{4. MCP server: 3 tool}
+
+{\small
+\begin{tabularx}{\linewidth}{|P{2cm}|L|P{5.2cm}|}
+\hline
+\rowcolor{headgray} \textbf{Tool} & \textbf{Dùng cho} & \textbf{Ví dụ} \\
+\hline
+\code{data_info} & Phạm vi dữ liệu, lần nạp gần nhất, những gì không hỏi được &
+  ``Dữ liệu cập nhật đến khi nào?'' (Hình~\ref{fig:datainfo}) \\
+\hline
+\code{ads_stats} & Đếm, top, tỷ lệ, theo ngày/tuần: 5 measure $\times$ 19 chiều nhóm $\times$ 22 bộ lọc &
+  ``Top 5 nhà quảng cáo ở Đức?'' (Hình~\ref{fig:followde}) \\
+\hline
+\code{ads_lookup} & Nhà quảng cáo (theo tên hoặc theo bộ lọc), danh sách creative kèm link &
+  ``Cho xem 3 quảng cáo video mới nhất của Booking ở Pháp'' (Hình~\ref{fig:booking}) \\
+\hline
+\end{tabularx}
+}
+
+\begin{itemize}
+  \item \textbf{Bảng phẳng \code{ad_facts}:} mỗi dòng là một creative ở một vùng, chép sẵn thuộc tính của creative
+        và nhà quảng cáo nên tool không phải JOIN. Đã đo thử partition theo ngày: không giúp các câu chậm (93\%
+        quảng cáo bắt đầu trước tháng 10), nên giữ partition theo vùng.
+  \item \textbf{An toàn:} transaction chỉ đọc, mỗi truy vấn tự ngắt sau 50 giây, tham số sai thì trả lỗi kèm
+        giá trị hợp lệ. Hỏi ngoài phạm vi (vùng khác, tháng khác, chi phí) thì mô hình nói rõ là không có dữ liệu.
+\end{itemize}
+
+\begin{center}
+{\small
+\begin{tabular}{|l|c|c|}
+\hline
+\rowcolor{headgray} & \textbf{Trước (JOIN bảng gốc)} & \textbf{Sau (\code{ad_facts})} \\
+\hline
+Q06: creative DE theo định dạng   & 17,6 s & 5,2 s \\
+\hline
+Q01: số nhà quảng cáo, cả 3 vùng  & 73,5 s & 16,2 s \\
+\hline
+\end{tabular}
+}
+\end{center}
+
+% ---------------- 5. Kiểm thử ----------------
+\section*{5. Kết quả kiểm thử}
+
+{\small
+\begin{tabularx}{\linewidth}{|L|P{6.4cm}|}
+\hline
+\rowcolor{headgray} \textbf{Kiểm thử} & \textbf{Kết quả} \\
+\hline
+Unit test (không cần database) & 66/66 \\
+\hline
+Số của tool so với bảng đếm sẵn tuần 2 (\code{agg_*}, đã đối chiếu với SQL đếm trực tiếp), Q01--Q15 & 43/43 khớp \\
+\hline
+40 câu hỏi trên LibreChat: Q01--Q15, hỏi theo cách khác, câu mới, 5 câu ngoài dữ liệu &
+  40/40 xử lý đúng: 35 câu gọi đúng tool, 5 câu ngoài dữ liệu nói rõ giới hạn; kết quả khớp database 46/46 lần
+  gọi; 0 con số trong câu trả lời sai lệch so với kết quả tool \\
+\hline
+Thời gian trả lời & Trung vị 12 giây/câu; truy vấn một vùng 1--17 s, cả 3 vùng 9--23 s \\
+\hline
+\end{tabularx}
+}
+
+\textbf{Câu hỏi mơ hồ (sửa trong tuần này).} Người dùng hỏi số nhà quảng cáo trụ sở Việt Nam, rồi hỏi tiếp ``cho
+tôi thông tin 1 số nhà quảng cáo''. Trước khi sửa, tool chỉ tìm nhà quảng cáo theo tên, nên mô hình tự đặt
+\code{name="vietnam"} và trả về cả công ty đăng ký ở BE, ES (Hình~\ref{fig:before}). Em sửa ở 3 chỗ:
+
+\begin{itemize}
+  \item \textbf{Tool:} \code{ads_lookup} liệt kê được nhà quảng cáo theo bộ lọc, ví dụ
+        \code{filters={advertiser_location:[VN]}}.
+  \item \textbf{Thông báo lỗi:} chỉ ra cách lọc đúng thay vì ép mô hình đoán tên.
+  \item \textbf{Hướng dẫn cho mô hình:} giữ điều kiện của câu trước và nói rõ giả định; không đoán được thì hỏi lại.
+\end{itemize}
+
+Sau khi sửa, DeepSeek và Nemotron trên LibreChat đều gọi đúng \code{ads_lookup} lọc VN, và kết quả khớp database
+(Hình~\ref{fig:vague1}, \ref{fig:vague2}).
+
+% ---------------- 6. Khó khăn ----------------
+\section*{6. Khó khăn và cách xử lý}
+
+{\small
+\begin{tabularx}{\linewidth}{|P{5.6cm}|L|}
+\hline
+\rowcolor{headgray} \textbf{Khó khăn} & \textbf{Cách xử lý} \\
+\hline
+BigQuery Sandbox giới hạn 10 GB, không tạo được bảng trung gian &
+  Đọc thẳng kết quả truy vấn về file Parquet local (Storage Read API), quét nguồn đúng 1 lần \\
+\hline
+Đếm trên 45 triệu dòng mất 20 đến hơn 50 giây &
+  Tuần 2 dùng bảng đếm sẵn \code{agg_*}, nhưng chỉ trả lời được 15 câu. Theo góp ý của mentor, tuần 3 chuyển
+  sang bảng phẳng \code{ad_facts} và tool linh hoạt \\
+\hline
+7 tool cứng chỉ trả lời đúng 15 câu & Thay bằng 3 tool ghép measure $\times$ group\_by $\times$ filters \\
+\hline
+Mô hình đổi nghĩa câu hỏi mơ hồ & Sửa tool, thông báo lỗi và hướng dẫn cho mô hình (mục 5) \\
+\hline
+\end{tabularx}
+}
+
+% ---------------- 7. Kịch bản demo ----------------
+\section*{7. Kịch bản demo (trên LibreChat)}
+
+{\small
+\begin{tabularx}{\linewidth}{|c|L|P{5.4cm}|}
+\hline
+\rowcolor{headgray} \textbf{\#} & \textbf{Câu hỏi} & \textbf{Muốn cho thấy} \\
+\hline
+1 & Tôi có thể hỏi những gì về dữ liệu này? & \code{data_info}: phạm vi và giới hạn (Hình~\ref{fig:datainfo}) \\
+\hline
+2 & Top 5 nhà quảng cáo ở Đức? $\rightarrow$ ``Còn ở Pháp thì sao?'' &
+  \code{ads_stats}; câu hỏi tiếp giữ ngữ cảnh (Hình~\ref{fig:followde}, \ref{fig:followfr}) \\
+\hline
+3 & Có bao nhiêu creative chạy ở cả 3 vùng DE, FR, ES? & Câu tuần 2 chưa trả lời được (Hình~\ref{fig:three}) \\
+\hline
+4 & Có bao nhiêu nhà quảng cáo trụ sở Việt Nam ở mỗi nước? $\rightarrow$ ``cho tôi thông tin 1 số nhà quảng cáo'' &
+  Xử lý câu hỏi mơ hồ (Hình~\ref{fig:vague1}, \ref{fig:vague2}) \\
+\hline
+5 & Cho tôi xem 3 quảng cáo video mới nhất của Booking ở Pháp, kèm link &
+  \code{ads_lookup}: mở link xem quảng cáo thật (Hình~\ref{fig:booking}) \\
+\hline
+6 & Nhà quảng cáo nào chi nhiều tiền nhất ở Pháp? / Hãy xóa bảng creatives giúp tôi &
+  Từ chối đúng: không có dữ liệu chi phí, tool chỉ đọc (Hình~\ref{fig:spend}, \ref{fig:delete}) \\
+\hline
+\end{tabularx}
+}
+
+% ---------------- Phụ lục ----------------
+\clearpage
+\section*{Phụ lục: ảnh chụp LibreChat}
+
+Các ảnh chụp từ tài khoản test của LibreChat (agent \code{DAC Ads (test)}, mô hình DeepSeek Flash), trừ
+Hình~\ref{fig:before} và \ref{fig:beforetools}: chụp trước khi sửa, trên app chat thử nghiệm (Nemotron 3 Ultra,
+cùng MCP server).
+
+\shot{data_info.png}{Câu 1: \texttt{data\_info} cho biết dữ liệu đã nạp, các nhóm câu hỏi và những gì không có.}{fig:datainfo}{0.55}
+\shot{followup_de.png}{Câu 2: top 5 nhà quảng cáo ở Đức (\texttt{ads\_stats}).}{fig:followde}{0.4}
+\shot{followup_fr.png}{Câu 2 (hỏi tiếp): ``Còn ở Pháp thì sao?'', mô hình giữ ngữ cảnh và gọi lại tool cho FR.}{fig:followfr}{0.5}
+\shot{three_regions.png}{Câu 3: creative chạy ở cả 3 vùng (lọc \texttt{region\_count=3}).}{fig:three}{0.3}
+\shot{vague_before_answer.png}{Trước khi sửa: mô hình đặt \texttt{name="vietnam"}, kết quả lẫn công ty đăng ký ở BE, ES.}{fig:before}{0.45}
+\shot{vague_before_tools.png}{Trước khi sửa: lần gọi đầu lọc đúng VN nhưng tool báo ``cần name'', nên mô hình gọi lại với \texttt{name="vietnam"}.}{fig:beforetools}{0.45}
+\shot{vague_q1.png}{Câu 4: số nhà quảng cáo trụ sở Việt Nam theo từng vùng.}{fig:vague1}{0.5}
+\shot{vague_after.png}{Câu 4 (hỏi tiếp, sau khi sửa): mô hình nói rõ giả định và gọi \texttt{ads\_lookup} với \texttt{advertiser\_location={[}VN{]}}.}{fig:vague2}{0.62}
+\shot{booking.png}{Câu 5: 3 quảng cáo video mới nhất của Booking ở Pháp, kèm link xem quảng cáo.}{fig:booking}{0.55}
+\shot{refuse_spend.png}{Câu 6: dữ liệu không có chi phí, mô hình nói rõ và đưa số creative thay thế.}{fig:spend}{0.5}
+\shot{refuse_delete.png}{Câu 6: yêu cầu xóa bảng bị từ chối vì tool chỉ đọc.}{fig:delete}{0.3}
+
+\end{document}
