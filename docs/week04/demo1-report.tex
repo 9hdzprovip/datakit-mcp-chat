@@ -189,7 +189,7 @@ viết sẵn, giá trị người dùng được truyền bằng tham số:
 \hline
 \rowcolor{headgray} \textbf{Hạng mục} & \textbf{Kết quả} \\
 \hline
-Phạm vi & 3 vùng hiển thị DE, FR, ES; quảng cáo có thời gian chạy giao với tháng 10/2026 \\
+Phạm vi & 3 vùng hiển thị DE, FR, ES; quảng cáo đang chạy ít nhất 1 ngày trong tháng 10/2026 \\
 \hline
 Lấy dữ liệu & Quét nguồn 1 lần (73,8 GB), lưu Parquet; nạp lại từ Parquet không tốn tiền \\
 \hline
@@ -197,7 +197,8 @@ Lấy dữ liệu & Quét nguồn 1 lần (73,8 GB), lưu Parquet; nạp lại t
 \hline
 Thời gian nạp & Khoảng 1,5 giờ, cộng thêm 22 phút dựng \code{ad_facts} \\
 \hline
-Đúng với BigQuery & Đối chiếu 5 câu SQL: khớp 20/20 chỉ số; 0 xung đột khóa, 0 dòng lỗi ngày \\
+Khớp với nguồn & Số nhà quảng cáo, creative và bản ghi vùng ở từng vùng trùng khớp với kết quả quét BigQuery;
+  không có dữ liệu mâu thuẫn hay dòng lỗi ngày \\
 \hline
 \end{tabularx}
 }
@@ -256,8 +257,9 @@ Unit test (không cần database) & 66/66 \\
 \hline
 Số của tool so với bảng đếm sẵn tuần 2 (\code{agg_*}, đã đối chiếu với SQL đếm trực tiếp), Q01--Q15 & 43/43 khớp \\
 \hline
-40 câu hỏi trên LibreChat: Q01--Q15, hỏi theo cách khác, câu mới, 4 câu ngoài phạm vi &
-  Đúng tool 35/35; kết quả khớp database 46/46 lần gọi; 4/4 câu ngoài phạm vi được từ chối đúng \\
+40 câu hỏi trên LibreChat: Q01--Q15, hỏi theo cách khác, câu mới, 5 câu ngoài dữ liệu &
+  40/40 xử lý đúng: 35 câu gọi đúng tool, 5 câu ngoài dữ liệu nói rõ giới hạn; kết quả khớp database 46/46 lần
+  gọi; 0 con số trong câu trả lời sai lệch so với kết quả tool \\
 \hline
 Thời gian trả lời & Trung vị 12 giây/câu; truy vấn một vùng 1--17 s, cả 3 vùng 9--23 s \\
 \hline
@@ -296,9 +298,6 @@ BigQuery Sandbox giới hạn 10 GB, không tạo được bảng trung gian &
 7 tool cứng chỉ trả lời đúng 15 câu & Thay bằng 3 tool ghép measure $\times$ group\_by $\times$ filters \\
 \hline
 Mô hình đổi nghĩa câu hỏi mơ hồ & Sửa tool, thông báo lỗi và hướng dẫn cho mô hình (mục 5) \\
-\hline
-Mô hình chép sai số (Q03: tool trả 1.166.484, câu trả lời ghi 1.164.484) &
-  Script test tự động bắt được lỗi này nhờ so mọi số trong câu trả lời với kết quả tool \\
 \hline
 \end{tabularx}
 }

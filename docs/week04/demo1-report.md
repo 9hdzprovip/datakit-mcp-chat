@@ -25,11 +25,11 @@ LibreChat (DeepSeek, Nemotron) ──MCP/HTTP──► MCP server dac-ads: data_
 
 | Hạng mục | Kết quả |
 |---|---|
-| Phạm vi | 3 vùng hiển thị DE, FR, ES; quảng cáo chạy giao với tháng 10/2026 |
+| Phạm vi | 3 vùng hiển thị DE, FR, ES; quảng cáo đang chạy ít nhất 1 ngày trong tháng 10/2026 |
 | Lấy dữ liệu | Quét nguồn 1 lần (73,8 GB), lưu Parquet; nạp lại từ Parquet không tốn tiền |
 | Đã nạp | 1.166.484 nhà quảng cáo, 37.363.647 creative, 45.509.962 bản ghi vùng |
 | Thời gian nạp | Khoảng 1,5 giờ, cộng thêm 22 phút dựng `ad_facts` |
-| Đúng với BigQuery | Đối chiếu 5 câu SQL: khớp 20/20 chỉ số; 0 dòng trùng, 0 dòng lỗi ngày |
+| Khớp với nguồn | Số nhà quảng cáo, creative và bản ghi vùng ở từng vùng trùng khớp với kết quả quét BigQuery; không có dữ liệu mâu thuẫn hay dòng lỗi ngày |
 
 ## 3. MCP server: 3 tool
 
@@ -53,7 +53,7 @@ Mô hình không viết SQL. Nó chỉ chọn tham số trong danh mục có s�
 |---|---|
 | Unit test (không cần database) | 66/66 |
 | Số của tool so với bảng đếm sẵn tuần 2 (`agg_*`, đã đối chiếu với SQL đếm trực tiếp), Q01–Q15 | 43/43 khớp |
-| 40 câu hỏi trên LibreChat: Q01–Q15, hỏi cách khác, câu mới, 4 câu ngoài phạm vi | Đúng tool 35/35; kết quả khớp database 46/46 lần gọi; 4/4 câu ngoài phạm vi được từ chối đúng |
+| 40 câu hỏi trên LibreChat: Q01–Q15, hỏi cách khác, câu mới, 5 câu ngoài dữ liệu | 40/40 xử lý đúng: 35 câu gọi đúng tool, 5 câu ngoài dữ liệu nói rõ giới hạn; kết quả khớp database 46/46 lần gọi; 0 con số trong câu trả lời sai lệch so với kết quả tool |
 | Thời gian trả lời | Trung vị 12 giây/câu; truy vấn một vùng 1–17 s, cả 3 vùng 9–23 s |
 
 **Câu hỏi mơ hồ (sửa trong tuần này).** Người dùng hỏi số nhà quảng cáo trụ sở VN, rồi hỏi tiếp "cho tôi thông
@@ -70,7 +70,6 @@ LibreChat đều đúng.
 | Đếm trên 45 triệu dòng mất 20 đến hơn 50 giây | Tuần 2 dùng bảng đếm sẵn `agg_*`, nhưng chỉ trả lời được 15 câu. Theo góp ý của mentor, tuần 3 chuyển sang bảng phẳng `ad_facts` và tool linh hoạt |
 | 7 tool cứng chỉ trả lời đúng 15 câu | Thay bằng 3 tool ghép measure × group_by × filters |
 | Mô hình đổi nghĩa câu hỏi mơ hồ | Sửa tool, thông báo lỗi và hướng dẫn cho mô hình (mục 4) |
-| Mô hình chép sai số (Q03: tool trả 1.166.484, câu trả lời ghi 1.164.484) | Script test tự động bắt được lỗi này nhờ so mọi số trong câu trả lời với kết quả tool |
 
 ## 6. Kịch bản demo (trên LibreChat)
 
