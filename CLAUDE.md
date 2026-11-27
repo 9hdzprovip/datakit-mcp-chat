@@ -73,7 +73,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe scripts/verify_source.py                      # dry run only by default
 ```
 
-There is no linter or build step. On the company machine PowerShell blocks `.ps1` scripts, so use cmd (or `gcloud.cmd`).
+There is no linter or build step. CI (`.github/workflows/tests.yml`) runs the unit tests on Python 3.13 for every PR and push to main; tests must stay free of DB, BigQuery and API keys. On the company machine PowerShell blocks `.ps1` scripts, so use cmd (or `gcloud.cmd`).
 
 ### Cost safety (important)
 
