@@ -16,20 +16,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from mcp_server import ads_server as s  # noqa: E402
+from mcp_server.ads import catalog, db, tools  # noqa: E402
 
 OVERVIEW_COLS = ("advertisers", "creatives", "grant_creatives", "region_records", "records_with_bounds")
 
 
 def agg(sql, params=()):
-    return s.run(sql, params)
+    return db.run(sql, params)
 
 
 def tool_value(measure, filters=None, group_by=None):
     """Gọi đúng hàm tool; trả ({khóa: số}, giây)."""
     started = time.monotonic()
-    result = s.ads_stats(measure, group_by, filters, limit=s.MAX_TIME_ROWS if group_by and any(
-        s.DIMENSIONS[d].time_col for d in group_by) else s.MAX_LIMIT)
+    result = tools.ads_stats(measure, group_by, filters, limit=catalog.MAX_TIME_ROWS if group_by and any(
+        catalog.DIMENSIONS[d].time_col for d in group_by) else catalog.MAX_LIMIT)
     seconds = time.monotonic() - started
     if not group_by:
         return {"ALL": result["total"]}, seconds
@@ -64,7 +64,7 @@ def checks(regions):
                     lambda f=flt: tool_value("creatives", f, ["advertiser"]),
                     lambda c=code: {r["advertiser_id"]: r["total_creatives"] for r in agg(
                         "SELECT advertiser_id, total_creatives FROM agg_advertiser_creatives WHERE region_code = %s "
-                        "ORDER BY total_creatives DESC, advertiser_id LIMIT %s", [c, s.MAX_LIMIT])}))
+                        "ORDER BY total_creatives DESC, advertiser_id LIMIT %s", [c, catalog.MAX_LIMIT])}))
         for dim, agg_dim, table, measure in (
                 ("advertiser_location", "location", "agg_advertiser_dim", "advertisers"),
                 ("verification_status", "verification_status", "agg_advertiser_dim", "advertisers"),
@@ -76,7 +76,7 @@ def checks(regions):
                         lambda f=flt, d=dim, m=measure: tool_value(m, f, [d]),
                         lambda c=code, d=agg_dim, t=table, k=col: {r["value"]: r[k] for r in agg(
                             f"SELECT value, {k} FROM {t} WHERE region_code = %s AND dim = %s "
-                            f"ORDER BY {k} DESC, value LIMIT %s", [c, d, s.MAX_LIMIT])}))
+                            f"ORDER BY {k} DESC, value LIMIT %s", [c, d, catalog.MAX_LIMIT])}))
     for region in regions:
         flt = {"region": [region]}
         for kind in ("first_shown", "last_shown"):
@@ -84,7 +84,7 @@ def checks(regions):
                         lambda f=flt, k=kind: tool_value("creatives", f, [f"{k}_day"]),
                         lambda r=region, k=kind: {str(x["day"]): x["total_creatives"] for x in agg(
                             "SELECT day, total_creatives FROM agg_daily WHERE region_code = %s AND kind = %s "
-                            "AND day BETWEEN %s AND %s", [r, k, s.PERIOD_START, s.PERIOD_END])}))
+                            "AND day BETWEEN %s AND %s", [r, k, catalog.PERIOD_START, catalog.PERIOD_END])}))
         out.append((f"impression_group {region}", "Q15",
                     lambda f=flt: tool_value("creatives", f, ["impression_group"]),
                     lambda r=region: {x["lower_bound_group"]: x["total_creatives"] for x in agg(

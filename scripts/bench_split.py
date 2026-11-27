@@ -19,7 +19,7 @@ import psycopg  # noqa: E402
 from psycopg.rows import dict_row  # noqa: E402
 
 from crawler.settings import pg_conninfo  # noqa: E402
-from mcp_server import ads_server as s  # noqa: E402
+from mcp_server.ads import catalog, db, params, queries  # noqa: E402
 
 # (tên, measure, group_by, filters). Kiểu chia ghi trong tên: concat / union / sum.
 CASES = [
@@ -52,17 +52,17 @@ def timed(sql, params, timeout_ms):
             rows = conn.execute(sql, params).fetchall()
     except psycopg.errors.QueryCanceled:
         return None, round(time.monotonic() - started, 1)
-    return [{k: s._json(v) for k, v in r.items()} for r in rows], round(time.monotonic() - started, 1)
+    return [{k: db._json(v) for k, v in r.items()} for r in rows], round(time.monotonic() - started, 1)
 
 
 def bench(case, rounds, timeout_ms, log=print):
     name, measure, group_by, filters = case
-    where = s.build_where(s._filters(filters))
-    limit = s.MAX_TIME_ROWS if any(s.DIMENSIONS[d].time_col for d in group_by) else s.MAX_LIMIT
+    where = queries.build_where(params._filters(filters))
+    limit = catalog.MAX_TIME_ROWS if any(catalog.DIMENSIONS[d].time_col for d in group_by) else catalog.MAX_LIMIT
     result = {"name": name, "measure": measure, "group_by": group_by, "filters": filters}
     rows = {}
     for label, split in (("split", True), ("gộp", False)):
-        sql, params, meta = s.build_stats_query(measure, group_by, where, "desc", limit, split=split)
+        sql, params, meta = queries.build_stats_query(measure, group_by, where, "desc", limit, split=split)
         times = []
         for _ in range(rounds):
             got, seconds = timed(sql, params, timeout_ms)

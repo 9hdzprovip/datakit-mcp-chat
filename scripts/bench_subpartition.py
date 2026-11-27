@@ -25,7 +25,7 @@ import psycopg  # noqa: E402
 
 from crawler.facts import INDEXES  # noqa: E402
 from crawler.settings import pg_conninfo  # noqa: E402
-from mcp_server import ads_server as s  # noqa: E402
+from mcp_server.ads import catalog, queries  # noqa: E402
 
 TABLE = "bench_de_fs"
 BASELINE = "ad_facts"   # tool đọc bảng này; lọc region=DE thì PostgreSQL chỉ đọc ad_facts_de
@@ -92,8 +92,8 @@ QUERIES = [
 
 
 def sql_for(measure, group_by, filters):
-    where = s.build_where(s.Filters(region=["DE"], **filters))
-    sql, params, _ = s.build_stats_query(measure, group_by, where, limit=s.MAX_LIMIT)
+    where = queries.build_where(catalog.Filters(region=["DE"], **filters))
+    sql, params, _ = queries.build_stats_query(measure, group_by, where, limit=catalog.MAX_LIMIT)
     return sql, params
 
 
@@ -116,7 +116,7 @@ def scanned(conn, sql, params):
 
 
 def bench(conn, rounds, log=print):
-    conn.execute("SET work_mem = '128MB'")          # giống ads_server.run
+    conn.execute("SET work_mem = '128MB'")          # giống mcp_server/ads/db.run
     conn.execute("SET max_parallel_workers_per_gather = 8")
     conn.execute("SET statement_timeout = 120000")
     results = []
