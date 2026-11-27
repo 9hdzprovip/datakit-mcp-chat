@@ -94,6 +94,17 @@ def run(sql, params=(), cache=False):
     return rows
 
 
+READ_TABLES = ("ad_facts", "ad_facts_refresh", "advertisers", "creatives", "crawl_log")
+
+
+def access():
+    """Tài khoản MCP đang dùng và nó có quyền ghi vào bảng nào không (nên là ads_reader, không ghi được)."""
+    row = run("SELECT current_user AS db_user, COALESCE(array_agg(t) FILTER (WHERE has_table_privilege("
+              "current_user, t, 'INSERT, UPDATE, DELETE, TRUNCATE')), '{}') AS writable "
+              "FROM unnest(%s::text[]) AS t", [list(READ_TABLES)])[0]
+    return {"db_user": row["db_user"], "read_only": not row["writable"], "writable_tables": row["writable"]}
+
+
 def _ensure_facts():
     if not run("SELECT 1 FROM ad_facts_refresh"):
         raise ToolError("Chưa dựng bảng ad_facts. Chạy: python scripts/crawl.py --refresh-facts")

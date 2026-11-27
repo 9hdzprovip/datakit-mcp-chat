@@ -27,6 +27,8 @@ services:
   # MCP DAC Ads qua Streamable HTTP (http://ads-mcp:8000/mcp trong mạng Docker).
   # Mặc định đọc PostgreSQL trong compose; dùng PostgreSQL cài trên máy thì đặt
   # MCP_PGHOST=host.docker.internal và MCP_PGPORT=5432 trong .env.
+  # Nên chạy bằng tài khoản chỉ đọc: tạo bằng db/migrations/06_mcp_reader.sql rồi đặt
+  # MCP_PGUSER=ads_reader và MCP_PGPASSWORD trong .env (bỏ trống thì dùng ads_user như cũ).
   ads-mcp:
     profiles: ["chat"]
     build:
@@ -38,8 +40,8 @@ services:
       PGHOST: ${MCP_PGHOST:-postgres}
       PGPORT: ${MCP_PGPORT:-5432}
       PGDATABASE: ads_local
-      PGUSER: ads_user
-      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGUSER: ${MCP_PGUSER:-ads_user}
+      PGPASSWORD: ${MCP_PGPASSWORD:-${POSTGRES_PASSWORD}}
     ports:
       - "127.0.0.1:8000:8000"   # để thử bằng MCP Inspector trên máy
 

@@ -515,6 +515,65 @@ class PagedToolTest(ToolTest):
         self.assertTrue(result["page"]["has_more"])
 
 
+PAYLOADS = [
+    "x'); DROP TABLE creatives; --",
+    "' OR '1'='1",
+    "%' UNION SELECT passwd FROM pg_shadow --",
+    "\\'; DELETE FROM ad_facts; --",
+    "1; TRUNCATE ad_facts",
+]
+DANGEROUS = ("DROP", "DELETE", "TRUNCATE", "pg_shadow", "'1'='1", "--")
+
+
+class InjectionTest(ToolTest):
+    """Chuỗi tấn công trong mọi trường mô hình gửi lên: hoặc bị từ chối, hoặc chỉ nằm trong tham số %s."""
+
+    def assert_safe(self, sql, params, payload):
+        for token in (payload, *DANGEROUS):
+            self.assertNotIn(token, sql, (payload, token))
+        placeholders_match(self, sql, params, payload)
+
+    def test_free_text_filters_only_reach_params(self):
+        fields = {"funded_by": lambda v: v, "topic": lambda v: [v], "advertiser_location": lambda v: [v],
+                  "creative_id": lambda v: v, "advertiser_id": lambda v: [v]}
+        for payload in PAYLOADS:
+            for field, wrap in fields.items():
+                for split in (None, True, False):
+                    sql, params, _ = q.build_stats_query("advertisers", ["topic"], where(**{field: wrap(payload)}),
+                                                         split=split)
+                    self.assert_safe(sql, params, payload)
+                    flat = repr(params)
+                    self.assertTrue(payload.strip().lower() in flat.lower() or "\\\\" in flat, (field, payload))
+                sql, params = q.build_advertiser_list_query(where(**{field: wrap(payload)}))
+                self.assert_safe(sql, params, payload)
+
+    def test_choice_fields_reject_payloads(self):
+        for payload in PAYLOADS:
+            for filters in ({"region": [payload]}, {"region_set": payload}, {"ad_format": [payload]},
+                            {"verification_status": payload}, {"first_shown_from": payload},
+                            {"min_impressions": payload}, {payload: "x"}):
+                with self.assertRaises(ToolError, msg=filters):
+                    where(**filters)
+            for kwargs in ({"measure": payload}, {"group_by": [payload]}, {"sort": payload}):
+                with self.assertRaises(ToolError, msg=kwargs):
+                    query(**kwargs)
+
+    def test_tools_send_names_as_params(self):
+        for payload in PAYLOADS:
+            # Lần lượt: tra tên (lookup), tìm tên + liệt kê creative, tìm tên + đếm (ads_stats).
+            calls, fake = self.fake([[], [], [], [], [{"value": 0}]])
+            with fake:
+                tools.ads_lookup("advertisers", name=payload)
+                tools.ads_lookup("creatives", filters={"advertiser_name": payload, "funded_by": payload})
+                tools.ads_stats(filters={"advertiser_name": payload})
+            self.assertGreaterEqual(len(calls), 3)
+            for sql, params in calls:
+                self.assert_safe(sql, params, payload)
+            for bad in ({"what": payload}, {"what": "creatives", "sort": payload}):
+                with self.assertRaises(ToolError):
+                    tools.ads_lookup(**bad)
+
+
 class FakeConnection:
     """Kết nối giả cho run(): ghi lại câu SQL, trả số phiên bản ad_facts và một dòng kết quả."""
 

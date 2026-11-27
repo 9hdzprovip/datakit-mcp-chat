@@ -36,6 +36,7 @@ def data_info() -> dict:
         "note": SCOPE_NOTE,
         "crawls": crawls,
         "facts_table": facts[0] if facts else None,
+        "db_access": db.access(),
         "hint": ("mode=full là nạp đủ phạm vi; sample/pilot/full-test chỉ là mẫu nhỏ. Số liệu của tool lấy từ "
                  "bảng ad_facts dựng sau lượt crawl facts_table.crawl_id."),
         "measures": {k: v.description for k, v in MEASURES.items()},
