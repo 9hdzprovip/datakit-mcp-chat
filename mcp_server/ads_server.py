@@ -15,9 +15,12 @@ Chỉ đọc: kết nối đặt `default_transaction_read_only` và `statement_
 Không dùng print() trong file này: stdout là kênh giao thức của stdio.
 """
 
+import json
 import os
 import sys
+import threading
 import time
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -40,11 +43,22 @@ REGIONS = ("DE", "FR", "ES")
 PERIOD_START, PERIOD_END = date(2026, 10, 1), date(2026, 10, 31)
 SCOPE_NOTE = "Phạm vi: DE/FR/ES, bản ghi vùng có thời gian quảng cáo giao với 01–31/10/2026."
 # Client thường hủy yêu cầu sau khoảng 60 giây; ngắt sớm hơn để trả lỗi rõ ràng thay vì treo.
-STATEMENT_TIMEOUT_MS = 50_000
-MAX_LIMIT = 50
+# Đọc được từ biến môi trường để test giả lập câu chậm (vd. ADS_STATEMENT_TIMEOUT_MS=5000).
+STATEMENT_TIMEOUT_MS = int(os.environ.get("ADS_STATEMENT_TIMEOUT_MS", "50000"))
+MAX_LIMIT = 50            # số dòng một trang của ads_stats và danh sách nhà quảng cáo
 MAX_TIME_ROWS = 100       # chuỗi theo ngày/tuần: đủ cho 3 tháng
 MAX_ROWS = 300            # tổng số dòng một lần trả (khi nhóm theo 2 chiều)
+MAX_LOOKUP_CREATIVES = 20  # danh sách creative kèm link dài: trang nhỏ hơn để mô hình in được hết
+MAX_OFFSET = 1000         # lật trang tối đa tới dòng 1000; sâu hơn thì nên lọc hẹp lại
+PAGE_WINDOW = 500         # ads_stats một chiều lấy cả khối 500 hạng rồi cache, lật trang không phải chạy lại
+CACHE_SIZE = 64           # số kết quả ads_stats giữ trong bộ nhớ (theo lần dựng ad_facts)
+SLOW_MEMO_SECONDS = 1800  # câu vừa quá thời gian: gọi lại trong 30 phút thì báo ngay, không chạy lại
 MAX_NAME_MATCHES = 20     # advertiser_name khớp quá số này thì yêu cầu hỏi cụ thể hơn
+# Kiểu chia theo vùng bật sẵn khi không lọc vùng (xem build_stats_query); chọn theo số đo của
+# scripts/bench_split.py (27/11/2026, data/week04/bench_split.json): chỉ concat nhanh hơn rõ
+# (nhà quảng cáo × chủ đề × vùng 74,3 → 13,0 s; × vùng 21,6 → 9,2 s). union lúc nhanh lúc chậm hơn nhiều
+# (nhóm lượt hiển thị 9,9 → 48,1 s), sum chậm hơn 1–3 s: không bật, câu quá giờ đi qua split_plan.
+AUTO_SPLIT = {"concat"}
 FORMATS = ("TEXT", "IMAGE", "VIDEO")
 VERIFICATION = ("VERIFIED", "UNVERIFIED")
 
@@ -76,9 +90,24 @@ Câu hỏi mơ hồ hoặc thiếu ý:
   không dùng tên nước hay từ khóa chung thay cho bộ lọc (trụ sở Việt Nam là advertiser_location=[VN]).
   Nếu buộc phải trả lời theo cách khác câu hỏi thì nói rõ đã làm gì.
 
+Danh sách dài (phân trang):
+- Mỗi lần gọi trả một trang: ads_stats tối đa 50 dòng, ads_lookup tối đa 50 nhà quảng cáo hoặc 20 creative.
+  Kết quả có page; khi page.has_more là true thì nói rõ đang hiện dòng X–Y trên tổng page.total (nếu có)
+  và mời người dùng gõ "xem tiếp". Người dùng nói "xem tiếp" thì gọi lại y hệt với offset=page.next_offset.
+- Người dùng xin nhiều hơn một trang (vd. top 500): trả trang đầu kèm lời mời trên, không tự gọi liền nhiều
+  trang, không nói là "không làm được".
+
+Câu quá nặng:
+- Câu không lọc vùng được server tự chia theo vùng rồi ghép, vẫn chính xác. Nếu tool vẫn báo quá giờ, lỗi có
+  "Kế hoạch" (suggested_calls, merge_rule, if_still_too_slow): KHÔNG gọi lại cùng tham số; gọi mỗi lời gọi
+  trong suggested_calls một lần, ghép theo merge_rule. Lời gọi nào vẫn lỗi thì dừng, trả lời phần đã có,
+  nói rõ phần còn thiếu và hỏi người dùng thu hẹp như if_still_too_slow.
+
 Đọc số đúng nghĩa:
 - creatives/advertisers đếm ID khác nhau. Một creative có thể chạy ở nhiều vùng, nên tổng toàn phạm vi
   (không nhóm theo region) nhỏ hơn tổng các vùng cộng lại. region_records (bản ghi vùng) thì cộng được.
+- Không tự cộng creatives/advertisers giữa các nhóm, các vùng hay các phần của một câu đã chia nhỏ (một ID
+  có thể thuộc nhiều nhóm); cần tổng thì dùng total của tool hoặc gọi tool không nhóm.
 - Dùng share_percent và total tool trả. Phép tính tự làm (cộng, chia, so sánh lần) phải ghi rõ là tự tính.
 - Ngày first_shown/last_shown chỉ là lần đầu/lần cuối nguồn ghi nhận, không phải lịch chạy từng ngày.
   "Đang chạy ngày X" (filters.active_from/active_to) là con số tối đa. last_shown không chứng minh quảng cáo đã dừng.
@@ -239,8 +268,21 @@ def _regions(values):
 
 def _limit(limit, maximum=MAX_LIMIT):
     if not isinstance(limit, int) or not 1 <= limit <= maximum:
-        raise ToolError(f"limit phải từ 1 đến {maximum}.")
+        raise ToolError(f"limit phải từ 1 đến {maximum} (số dòng một trang; xem tiếp bằng offset).")
     return limit
+
+
+def _offset(offset):
+    if not isinstance(offset, int) or not 0 <= offset <= MAX_OFFSET:
+        raise ToolError(f"offset phải từ 0 đến {MAX_OFFSET}. Muốn xem sâu hơn thì lọc hẹp lại "
+                        "(theo vùng, định dạng, chủ đề, khoảng ngày...).")
+    return offset
+
+
+def _page(offset, limit, returned, total, has_more):
+    """Khối phân trang trả kèm kết quả; total=None khi không đếm tổng (danh sách creative)."""
+    return {"offset": offset, "limit": limit, "returned": returned, "total": total,
+            "has_more": has_more, "next_offset": offset + limit if has_more else None}
 
 
 def _day(value, name):
@@ -367,8 +409,13 @@ def build_where(f: Filters, advertiser_ids=None):
 
 # --- Dựng câu thống kê -------------------------------------------------------------------
 
-def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10):
-    """Trả (sql, params, meta). Hàm thuần: không đụng database, test được đầy đủ."""
+def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, offset=0, split=None):
+    """Trả (sql, params, meta). Hàm thuần: không đụng database, test được đầy đủ.
+
+    offset: bỏ qua bao nhiêu nhóm (một chiều) hoặc bao nhiêu nhóm của chiều 1 (hai chiều).
+    split: None = tự chia theo vùng với các kiểu trong AUTO_SPLIT; True/False = ép chia/không chia (để đo).
+    """
+    offset = _offset(offset)
     _choice(measure, tuple(MEASURES), "measure")
     _choice(sort, SORTS, "sort")
     group_by = list(group_by or [])
@@ -410,22 +457,57 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10):
             if creative_level:  # nhà quảng cáo: chỉ cần một dòng mỗi creative, bớt khoảng 18% số dòng phải đọc
                 clauses.append("is_primary")
 
+    # Chia theo vùng (chỉ khi không lọc vùng): mỗi nhánh đọc một partition, nhóm/loại trùng trên tập nhỏ
+    # rồi mới gộp, kết quả vẫn đúng tuyệt đối:
+    # - concat: region là một chiều nhóm → mỗi nhóm thuộc đúng một vùng, nối các nhánh (UNION ALL);
+    # - union: đếm ID khác nhau trên cả phạm vi → DISTINCT từng vùng, UNION để loại trùng giữa các vùng;
+    # - sum: số cộng được (bản ghi vùng, creative qua dòng is_primary) → cộng kết quả các vùng.
+    mode = None
+    if where.regions is None and split is not False:
+        if "region" in group_by:
+            mode = "concat"
+        elif strategy == "distinct":
+            mode = "union"
+        elif measure != "avg_duration_days":
+            mode = "sum"
+        if split is None and mode not in AUTO_SPLIT:
+            mode = None
+    branches = REGIONS if mode else (None,)
+    params = params * len(branches)  # mỗi nhánh lặp lại tham số bộ lọc, đúng thứ tự xuất hiện
+
+    def where_for(region):
+        parts = clauses + ([f"region_code = '{region}'"] if region else [])  # region lấy từ REGIONS
+        return (" WHERE " + " AND ".join(parts)) if parts else ""
+
+    distinct_join = " UNION ALL " if mode == "concat" else " UNION "
     keys = [f"g{i + 1}" for i in range(len(dims))]
-    where_sql = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    meta = {"dims": group_by, "notes": notes, "overlap": False, "share": False, "split": mode,
+            "offset": offset, "limit": limit, "slice": None}
     if not dims:
         if strategy == "distinct":
-            sql = f"SELECT COUNT(*) AS value FROM (SELECT DISTINCT {m.sql} FROM ad_facts{where_sql}) x"
+            inner = distinct_join.join(f"SELECT DISTINCT {m.sql} FROM ad_facts{where_for(r)}" for r in branches)
+            sql = f"SELECT COUNT(*) AS value FROM ({inner}) x"
+        elif mode == "sum":
+            inner = " UNION ALL ".join(f"SELECT {value_sql} AS value FROM ad_facts{where_for(r)}" for r in branches)
+            sql = f"SELECT SUM(value)::bigint AS value FROM ({inner}) x"
         else:
-            sql = f"SELECT {value_sql} AS value FROM ad_facts{where_sql}"
-        return sql, params, {"dims": [], "notes": notes, "overlap": False, "share": False}
+            sql = f"SELECT {value_sql} AS value FROM ad_facts{where_for(None)}"
+        return sql, params, meta
 
     select_keys = ", ".join(f"{d.sql} AS {k}" for d, k in zip(dims, keys))
     key_list = ", ".join(keys)
     if strategy == "distinct":
-        grouped = (f"SELECT {key_list}, COUNT(*) AS value FROM (SELECT DISTINCT {select_keys}, "
-                   f"{m.sql} AS id FROM ad_facts{where_sql}) x GROUP BY {key_list}")
+        inner = distinct_join.join(f"SELECT DISTINCT {select_keys}, {m.sql} AS id FROM ad_facts{where_for(r)}"
+                                   for r in branches)
+        grouped = f"SELECT {key_list}, COUNT(*) AS value FROM ({inner}) x GROUP BY {key_list}"
     else:
-        grouped = f"SELECT {select_keys}, {value_sql} AS value FROM ad_facts{where_sql} GROUP BY {key_list}"
+        parts = [f"SELECT {select_keys}, {value_sql} AS value FROM ad_facts{where_for(r)} GROUP BY {key_list}"
+                 for r in branches]
+        if mode == "sum":
+            grouped = (f"SELECT {key_list}, SUM(value)::bigint AS value FROM ({' UNION ALL '.join(parts)}) x "
+                       f"GROUP BY {key_list}")
+        else:
+            grouped = " UNION ALL ".join(parts)
 
     direction = "ASC" if sort == "asc" else "DESC"
 
@@ -434,23 +516,28 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10):
         return f"{key}" if dim.time_col or dim.order else f"{value_col} {direction}, {key}"
 
     if len(dims) == 1:
+        # Lấy cả khối PAGE_WINDOW hạng chứa trang cần xem: các trang trong cùng khối dùng chung một câu SQL
+        # (cache), nơi gọi cắt đúng trang theo meta["slice"].
+        low = offset // PAGE_WINDOW * PAGE_WINDOW
+        high = -(-(offset + limit) // PAGE_WINDOW) * PAGE_WINDOW
         ranked = (f"SELECT g1, value, SUM(value) OVER () AS group_sum, COUNT(*) OVER () AS n_groups, "
                   f"ROW_NUMBER() OVER (ORDER BY {order_for(dims[0], 'g1', 'value')}) AS rn FROM g")
         sql = (f"WITH g AS ({grouped}), r AS ({ranked}) "
-               f"SELECT g1, value, group_sum, n_groups FROM r WHERE rn <= %s ORDER BY rn")
-        params.append(limit)
+               f"SELECT g1, value, group_sum, n_groups FROM r WHERE rn > %s AND rn <= %s ORDER BY rn")
+        params.extend([low, high])
+        meta["slice"] = (offset - low, offset - low + limit)
     else:
-        # Hai chiều: lấy `limit` nhóm đầu của chiều 1 (theo tổng của nhóm), trong mỗi nhóm lấy `limit`
-        # dòng đầu của chiều 2. share_percent tính trong từng nhóm của chiều 1.
+        # Hai chiều: trang gồm các nhóm hạng offset+1 … offset+limit của chiều 1 (theo tổng của nhóm), trong
+        # mỗi nhóm lấy `limit` dòng đầu của chiều 2. share_percent tính trong từng nhóm của chiều 1.
         totals = "SELECT g1, g2, value, SUM(value) OVER (PARTITION BY g1) AS group_sum FROM g"
         ranked = (f"SELECT t.*, DENSE_RANK() OVER (ORDER BY {order_for(dims[0], 'g1', 'group_sum')}) AS rank1, "
                   f"ROW_NUMBER() OVER (PARTITION BY g1 ORDER BY {order_for(dims[1], 'g2', 'value')}) AS rn2 "
                   "FROM t")
         sql = (f"WITH g AS ({grouped}), t AS ({totals}), r AS ({ranked}), "
                "n AS (SELECT MAX(rank1) AS n_groups FROM r) "
-               "SELECT g1, g2, value, group_sum, n.n_groups FROM r, n WHERE rank1 <= %s AND rn2 <= %s "
-               "ORDER BY rank1, rn2 LIMIT %s")
-        params.extend([limit, limit, MAX_ROWS])
+               "SELECT g1, g2, value, group_sum, n.n_groups FROM r, n "
+               "WHERE rank1 > %s AND rank1 <= %s AND rn2 <= %s ORDER BY rank1, rn2 LIMIT %s")
+        params.extend([offset, offset + limit, limit, MAX_ROWS])
 
     # Một ID thuộc nhiều nhóm khi đếm khác nhau theo chiều riêng của từng vùng (gồm region) hoặc,
     # với nhà quảng cáo, theo bất kỳ chiều nào ngoài thuộc tính của chính nhà quảng cáo.
@@ -461,17 +548,64 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10):
     if overlap:
         notes.append("Một ID có thể thuộc nhiều nhóm (vd. chạy ở nhiều vùng), nên tổng các nhóm lớn hơn số ID "
                      "khác nhau; share_percent tính trên tổng các nhóm.")
-    return sql, params, {"dims": group_by, "notes": notes, "overlap": overlap,
-                         "share": measure != "avg_duration_days"}
+    meta.update(overlap=overlap, share=measure != "avg_duration_days")
+    return sql, params, meta
 
 
-def build_advertiser_list_query(where: Where, limit=10):
+def split_plan(measure, group_by, f: Filters):
+    """Kế hoạch chia nhỏ khi một câu ads_stats vẫn quá giờ: các lời gọi nhỏ hơn và cách ghép kết quả.
+
+    - Nhiều vùng (hoặc không lọc vùng): mỗi vùng một lời gọi; chiều region (nếu có) thành chính vùng đó.
+    - Một vùng, hai chiều: mỗi chiều một lời gọi (hai bảng một chiều thay cho bảng chéo).
+    - Một vùng, một chiều: không chia được nữa, phải hỏi người dùng thu hẹp.
+    Hàm thuần.
+    """
+    group_by = list(group_by or [])
+    base = f.model_dump(exclude_none=True, mode="json")
+    regions = _regions(f.region) or list(REGIONS)
+    calls = []
+    if len(regions) > 1:
+        dims = [d for d in group_by if d != "region"]
+        calls = [{"measure": measure, "group_by": dims, "filters": {**base, "region": [r]}} for r in regions]
+        if "region" in group_by:
+            merge = "Mỗi phần là đúng một vùng: ghép thành cột/bảng theo vùng, số giữ nguyên."
+        elif MEASURES[measure].distinct:
+            merge = (f"KHÔNG cộng {measure} giữa các vùng (một ID có thể chạy ở nhiều vùng). Trình bày số từng "
+                     "vùng và nói rõ không có tổng toàn phạm vi.")
+        elif measure == "avg_duration_days":
+            merge = "Không cộng, không lấy trung bình của các vùng; trình bày số từng vùng."
+        else:
+            merge = f"{measure} cộng được giữa các vùng (bản ghi vùng không trùng nhau)."
+    elif len(group_by) == 2:
+        calls = [{"measure": measure, "group_by": [d], "filters": base} for d in group_by]
+        merge = ("Hai bảng một chiều riêng, không dựng lại bảng chéo và không cộng chéo giữa hai bảng. Nói rõ "
+                 "bảng chéo quá nặng.")
+    else:
+        merge = None
+    ask = ("Hỏi người dùng thu hẹp, gợi ý 2–3 cách bằng lời thường: một định dạng (văn bản/hình ảnh/video), "
+           "một chủ đề, một nước đăng ký, hoặc một khoảng ngày ngắn.")
+    return {"suggested_calls": calls, "merge_rule": merge, "if_still_too_slow": ask}
+
+
+def too_slow_message(exc, plan):
+    """Lời báo lỗi khi quá giờ: nêu rõ không gọi lại, kèm kế hoạch chia nhỏ (JSON) để mô hình làm theo."""
+    if plan["suggested_calls"]:
+        steps = ("KHÔNG gọi lại cùng tham số. Gọi mỗi lời gọi trong suggested_calls đúng một lần rồi ghép theo "
+                 "merge_rule. Lời gọi nào vẫn quá giờ thì dừng: trả lời phần đã có, nói rõ phần còn thiếu, rồi "
+                 "làm theo if_still_too_slow.")
+    else:
+        steps = "KHÔNG gọi lại cùng tham số. Không chia nhỏ hơn được nữa: làm theo if_still_too_slow."
+    return f"{exc} {steps} Kế hoạch: {json.dumps(plan, ensure_ascii=False)}"
+
+
+def build_advertiser_list_query(where: Where, limit=10, offset=0):
     """Liệt kê nhà quảng cáo có creative thỏa bộ lọc (ads_lookup what=advertisers không có name).
 
     Trả (sql, params). Mỗi dòng: thông tin nhà quảng cáo, số creative thỏa bộ lọc ở từng vùng và tổng
-    (creative khác nhau), n_matches (tổng số nhà quảng cáo khớp, trước khi cắt limit). Hàm thuần.
+    (creative khác nhau), n_matches (tổng số nhà quảng cáo khớp, trước khi cắt trang). Hàm thuần.
     """
     limit = _limit(limit)
+    offset = _offset(offset)
     # Cùng cách đếm với ads_stats: chỉ lọc thuộc tính creative trên cả phạm vi thì dòng is_primary là đủ.
     if where.regions is None and not where.per_region:
         total = "COUNT(*) FILTER (WHERE is_primary)"
@@ -483,12 +617,12 @@ def build_advertiser_list_query(where: Where, limit=10):
     sql = (f"WITH g AS (SELECT advertiser_id, {per_region}, {total} AS creatives_total "
            f"FROM ad_facts{where_sql} GROUP BY advertiser_id), "
            "r AS (SELECT g.*, COUNT(*) OVER () AS n_matches FROM g "
-           "ORDER BY creatives_total DESC, advertiser_id LIMIT %s) "
+           "ORDER BY creatives_total DESC, advertiser_id LIMIT %s OFFSET %s) "
            "SELECT r.advertiser_id, a.advertiser_name, a.advertiser_legal_name, a.advertiser_location, "
            "a.verification_status, r.creatives_de, r.creatives_fr, r.creatives_es, r.creatives_total, "
            "r.n_matches FROM r JOIN advertisers a ON a.advertiser_id = r.advertiser_id "
            "ORDER BY r.creatives_total DESC, r.advertiser_id")
-    return sql, [*where.params, limit]
+    return sql, [*where.params, limit, offset]
 
 
 # --- Hạ tầng database --------------------------------------------------------------------
@@ -502,26 +636,66 @@ def _json(value):
     return value
 
 
-def run(sql, params=()):
-    """Chạy một câu SELECT, trả danh sách dict. Lỗi kết nối/timeout được đổi thành thông báo dễ hiểu."""
+class QueryTooSlow(ToolError):
+    """Câu SQL bị ngắt vì quá STATEMENT_TIMEOUT_MS, hoặc vừa bị ngắt trong SLOW_MEMO_SECONDS gần đây."""
+
+
+_lock = threading.Lock()   # server HTTP có thể chạy nhiều tool cùng lúc
+_cache = OrderedDict()     # (sql, params, refreshed_at) -> rows; LRU, CACHE_SIZE mục
+_slow = {}                 # (sql, params) -> time.time() lần bị ngắt
+
+
+def _key(sql, params):
+    return sql, repr(list(params))
+
+
+def run(sql, params=(), cache=False):
+    """Chạy một câu SELECT, trả danh sách dict. Lỗi kết nối/timeout được đổi thành thông báo dễ hiểu.
+
+    cache=True: dùng lại kết quả của đúng câu này nếu ad_facts chưa dựng lại (theo ad_facts_refresh).
+    Câu vừa bị ngắt vì quá giờ thì gọi lại trong SLOW_MEMO_SECONDS bị từ chối ngay, không chạy lại.
+    """
+    key = _key(sql, params)
+    with _lock:
+        failed_at = _slow.get(key)
+    if failed_at is not None and time.time() - failed_at < SLOW_MEMO_SECONDS:
+        raise QueryTooSlow(f"Câu truy vấn y hệt vừa bị ngắt vì quá {STATEMENT_TIMEOUT_MS // 1000} giây "
+                           f"({round(time.time() - failed_at)} giây trước) nên không chạy lại.")
     conninfo = pg_conninfo()
     conninfo["options"] = (f"-c default_transaction_read_only=on "
                            f"-c statement_timeout={STATEMENT_TIMEOUT_MS} -c lock_timeout=5000")
+    version = None
     try:
         with psycopg.connect(**conninfo, row_factory=dict_row) as conn:
+            if cache:
+                version = conn.execute("SELECT MAX(refreshed_at) AS v FROM ad_facts_refresh").fetchone()["v"]
+                with _lock:
+                    hit = _cache.get((*key, version))
+                    if hit is not None:
+                        _cache.move_to_end((*key, version))
+                if hit is not None:
+                    return [dict(row) for row in hit]
             conn.execute("SET work_mem = '128MB'")
             conn.execute("SET max_parallel_workers_per_gather = 8")
             rows = conn.execute(sql, params).fetchall()
     except psycopg.errors.QueryCanceled:
-        raise ToolError(f"Truy vấn quá {STATEMENT_TIMEOUT_MS // 1000} giây nên bị ngắt. Thử thu hẹp "
-                        "(lọc theo vùng, theo khoảng ngày) hoặc kiểm tra database có đang nạp dữ liệu.") from None
+        with _lock:
+            _slow[key] = time.time()
+        raise QueryTooSlow(f"Truy vấn quá {STATEMENT_TIMEOUT_MS // 1000} giây nên bị ngắt.") from None
     except psycopg.errors.LockNotAvailable:
         raise ToolError("Bảng đang bị khóa, có thể crawler đang nạp dữ liệu. Thử lại sau.") from None
     except psycopg.errors.UndefinedTable:
         raise ToolError("Chưa có bảng ad_facts. Chạy: python scripts/crawl.py --refresh-facts") from None
     except psycopg.OperationalError as exc:
         raise ToolError(f"Không kết nối được PostgreSQL local: {exc}") from None
-    return [{k: _json(v) for k, v in row.items()} for row in rows]
+    rows = [{k: _json(v) for k, v in row.items()} for row in rows]
+    if cache and version is not None:
+        with _lock:
+            _cache[(*key, version)] = rows
+            while len(_cache) > CACHE_SIZE:
+                _cache.popitem(last=False)
+        return [dict(row) for row in rows]
+    return rows
 
 
 def _ensure_facts():
@@ -587,12 +761,13 @@ Dimensions = Literal[tuple(DIMENSIONS)]
 
 @mcp.tool()
 def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None = None,
-              filters: Filters | None = None, sort: Literal["desc", "asc"] = "desc", limit: int = 10) -> dict:
+              filters: Filters | None = None, sort: Literal["desc", "asc"] = "desc", limit: int = 10,
+              offset: int = 0) -> dict:
     """Thống kê quảng cáo: đếm, phân bố, xếp hạng, tỷ lệ, chuỗi theo ngày/tuần/tháng, so sánh các vùng.
 
     Ghép 3 phần: measure (đếm gì) + group_by (nhóm theo gì, 0–2 chiều) + filters (lọc gì).
     Kết quả: rows (mỗi dòng có share_percent), total (tổng các nhóm), note (cách đọc số — phải nhắc lại),
-    n_groups (tổng số nhóm trước khi cắt limit), matched_advertisers (khi lọc theo tên).
+    n_groups (tổng số nhóm, không chỉ số dòng trả về), page (phân trang), matched_advertisers (khi lọc theo tên).
 
     measure: creatives (creative khác nhau), advertisers (nhà quảng cáo khác nhau), region_records
       (bản ghi vùng, cộng được giữa các vùng), records_with_bounds, avg_duration_days.
@@ -601,7 +776,13 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
       first_shown_day/week/month/year, last_shown_day/week. Với 2 chiều, share_percent tính trong từng nhóm
       của chiều đầu. Chiều ngày/tuần không có bộ lọc ngày thì tự lọc 01–31/10/2026.
     sort/limit: xếp theo số giảm dần (desc) hoặc tăng dần (asc); chiều thời gian xếp theo thời gian.
-      limit 1–50 (chiều thời gian tới 100), áp cho cả chiều 1 và chiều 2.
+      limit 1–50 (chiều thời gian tới 100) là số dòng một trang, áp cho cả chiều 1 và chiều 2.
+    offset: phân trang, bỏ qua bao nhiêu nhóm (hai chiều: nhóm của chiều 1), 0–1000. Kết quả có
+      page={offset, limit, returned, total, has_more, next_offset}; trang sau gọi lại y hệt với
+      offset=next_offset. Người dùng xin nhiều hơn 50 dòng (vd. top 500): trả trang đầu, nói rõ đang hiện
+      1–50 trên tổng page.total, mời gõ "xem tiếp"; không tự gọi liền nhiều trang.
+    Câu nặng (không lọc vùng) được server tự chia theo vùng rồi ghép, kết quả vẫn chính xác. Nếu vẫn quá
+      giờ, lỗi trả về kèm kế hoạch chia nhỏ (suggested_calls, merge_rule): làm theo, không gọi lại y hệt.
 
     Ví dụ:
     - Tổng số nhà quảng cáo toàn phạm vi: measure=advertisers (không group_by). Theo vùng: group_by=[region].
@@ -630,16 +811,26 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
             where.clauses.append(f"{dim.time_col} BETWEEN %s AND %s")
             where.params.extend([PERIOD_START, PERIOD_END])
             where.notes.append(f"Không có bộ lọc ngày nên chỉ lấy {dim.time_col} trong 01–31/10/2026.")
-    sql, params, meta = build_stats_query(measure, group_by, where, sort, limit)
-    rows = run(sql, params)
-    if not rows or (not group_by and rows[0]["value"] is None):
+    sql, params, meta = build_stats_query(measure, group_by, where, sort, limit, offset)
+    try:
+        rows = run(sql, params, cache=True)
+    except QueryTooSlow as exc:
+        raise ToolError(too_slow_message(exc, split_plan(measure, group_by, f))) from None
+    if offset == 0 and (not rows or (not group_by and rows[0]["value"] is None)):
         _ensure_facts()
 
-    result_rows, total, n_groups = [], None, 0
+    result_rows, total, n_groups = [], None, None
     if not group_by:
         total = rows[0]["value"] if rows else 0
         result_rows = [{measure: total}]
     else:
+        # Số liệu chung của cả kết quả lấy trước khi cắt trang (khối PAGE_WINDOW có thể rộng hơn trang).
+        if rows:
+            n_groups = rows[0]["n_groups"]
+            if len(group_by) == 1 and meta["share"]:
+                total = rows[0]["group_sum"]
+        if meta["slice"]:
+            rows = rows[meta["slice"][0]:meta["slice"][1]]
         names = _names({r[f"g{group_by.index('advertiser') + 1}"] for r in rows}) if "advertiser" in group_by else {}
         for r in rows:
             out = {}
@@ -652,9 +843,6 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
             if meta["share"] and r["group_sum"]:
                 out["share_percent"] = round(100 * r["value"] / r["group_sum"], 2)
             result_rows.append(out)
-            n_groups = r["n_groups"]
-        if len(group_by) == 1 and rows and meta["share"]:
-            total = rows[0]["group_sum"]
         ordered = DIMENSIONS[group_by[0]].order
         if ordered and len(group_by) == 1:
             result_rows.sort(key=lambda row: ordered.index(row[group_by[0]]) if row[group_by[0]] in ordered else 99)
@@ -665,10 +853,17 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
         "filters": f.model_dump(exclude_none=True, mode="json"),
         "note": " ".join([SCOPE_NOTE, *meta["notes"]]),
         "total": total,
-        "n_groups": n_groups if group_by else None,
+        "n_groups": n_groups,
         "rows": result_rows,
         "elapsed_ms": round(1000 * (time.monotonic() - started)),
     }
+    if group_by:
+        # Trang tính theo nhóm của chiều 1 (một chiều: mỗi nhóm một dòng).
+        returned = len({r[group_by[0]] for r in result_rows}) if len(group_by) == 2 else len(result_rows)
+        known = n_groups or 0
+        result["page"] = _page(offset, meta["limit"], returned, n_groups, offset + meta["limit"] < known)
+        if offset and not result_rows:
+            result["note"] += f" offset={offset} vượt quá số nhóm, không còn dòng nào."
     if matched is not None:
         result["matched_advertisers"] = matched
         if not matched:
@@ -680,7 +875,7 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
 def ads_lookup(what: Literal["advertisers", "creatives"], name: str | None = None,
                filters: Filters | None = None,
                sort: Literal["newest", "oldest", "last_seen", "longest", "most_impressions"] = "newest",
-               limit: int = 10) -> dict:
+               limit: int = 10, offset: int = 0) -> dict:
     """Tra cứu chi tiết (không phải thống kê).
 
     what="advertisers": thông tin nhà quảng cáo. Mỗi dòng: advertiser_id, tên, tên pháp lý, nước đăng ký,
@@ -693,7 +888,10 @@ def ads_lookup(what: Literal["advertisers", "creatives"], name: str | None = Non
       quảng cáo đặt ở filters.advertiser_name). Mỗi dòng là một creative tại một vùng: ngày ghi nhận đầu/cuối,
       khoảng lượt hiển thị, tập vùng. sort: newest, oldest, last_seen, longest (khoảng ghi nhận dài nhất),
       most_impressions (cận dưới lượt hiển thị lớn nhất).
-    limit: 1–50 (mặc định 10).
+    limit: số dòng một trang, 1–50 với advertisers, 1–20 với creatives (mặc định 10).
+    offset: phân trang, 0–1000. Kết quả có page={offset, limit, returned, total, has_more, next_offset};
+      trang sau gọi lại y hệt với offset=next_offset. Người dùng xin nhiều hơn một trang (vd. 200 quảng
+      cáo): trả trang đầu, nói rõ đang hiện bao nhiêu dòng đầu, mời gõ "xem tiếp"; không tự gọi liền nhiều trang.
 
     Ví dụ: "Zalando đăng ký ở đâu, đã xác minh chưa?" → what=advertisers, name="zalando".
     "Cho xem vài nhà quảng cáo trụ sở Việt Nam" → what=advertisers, filters={advertiser_location:[VN]}.
@@ -702,10 +900,18 @@ def ads_lookup(what: Literal["advertisers", "creatives"], name: str | None = Non
     """
     _choice(what, ("advertisers", "creatives"), "what")
     _choice(sort, tuple(LOOKUP_SORTS), "sort")
-    limit = _limit(limit)
+    limit = _limit(limit, MAX_LOOKUP_CREATIVES if what == "creatives" else MAX_LIMIT)
+    offset = _offset(offset)
     f = _filters(filters)
     started = time.monotonic()
+    try:
+        return _lookup(what, name, f, sort, limit, offset, started)
+    except QueryTooSlow as exc:
+        raise ToolError(f"{exc} KHÔNG gọi lại cùng tham số. Thêm bộ lọc (vùng, định dạng, chủ đề, khoảng ngày) "
+                        "hoặc dùng sort=newest; nếu không rõ nên lọc gì thì hỏi người dùng, gợi ý 2–3 cách.") from None
 
+
+def _lookup(what, name, f, sort, limit, offset, started):
     extra = None
     if what == "advertisers" and not (name or f.advertiser_name or f.advertiser_id):
         where = build_where(f)
@@ -715,8 +921,11 @@ def ads_lookup(what: Literal["advertisers", "creatives"], name: str | None = Non
                 "hoặc ít nhất một bộ lọc để liệt kê (vd. filters={advertiser_location:[VN]} cho nhà quảng cáo "
                 "trụ sở Việt Nam). Không đặt name là tên nước hay từ khóa chung để thay cho bộ lọc. Nếu câu "
                 "hỏi chưa rõ muốn xem nhà quảng cáo nào, hỏi lại người dùng.")
-        rows = run(*build_advertiser_list_query(where, limit))
-        extra = {"n_matches": rows[0]["n_matches"] if rows else 0}
+        rows = run(*build_advertiser_list_query(where, limit, offset))
+        # Trang rỗng do offset quá lớn thì không biết tổng (n_matches đi kèm từng dòng).
+        n_matches = rows[0]["n_matches"] if rows else (0 if offset == 0 else None)
+        extra = {"n_matches": n_matches,
+                 "page": _page(offset, limit, len(rows), n_matches, offset + limit < (n_matches or 0))}
         for row in rows:
             row.pop("n_matches")
         note = " ".join([SCOPE_NOTE, *where.notes,
@@ -746,8 +955,11 @@ def ads_lookup(what: Literal["advertisers", "creatives"], name: str | None = Non
             "COUNT(*) FILTER (WHERE x.region_code = 'ES') AS creatives_es, "
             "COUNT(*) FILTER (WHERE x.is_primary) AS creatives_total "
             "FROM m LEFT JOIN ad_facts x ON x.advertiser_id = m.advertiser_id "
-            "GROUP BY 1, 2, 3, 4, 5 ORDER BY creatives_total DESC, m.advertiser_name LIMIT %s",
-            [*params, limit])
+            "GROUP BY 1, 2, 3, 4, 5 ORDER BY creatives_total DESC, m.advertiser_name, m.advertiser_id "
+            "LIMIT %s OFFSET %s",
+            [*params, limit + 1, offset])
+        extra = {"page": _page(offset, limit, min(len(rows), limit), None, len(rows) > limit)}
+        rows = rows[:limit]
         note = (SCOPE_NOTE + " Số creative đếm creative khác nhau; một creative có thể chạy ở nhiều vùng nên "
                 "creatives_total nhỏ hơn hoặc bằng tổng ba vùng.")
         if not rows:
@@ -757,16 +969,20 @@ def ads_lookup(what: Literal["advertisers", "creatives"], name: str | None = Non
         where = build_where(f, [r["advertiser_id"] for r in matched] if matched is not None else None)
         where_sql = (" WHERE " + " AND ".join(where.clauses)) if where.clauses else ""
         order = LOOKUP_SORTS[sort]
+        # Khóa phụ (creative_id, region_code) để thứ tự cố định giữa các trang.
         rows = run(
             "SELECT x.creative_id, x.region_code, x.advertiser_id, a.advertiser_name, x.ad_format, x.topic, "
             "x.ad_funded_by, x.is_grant, x.first_shown, x.last_shown, x.lower_bound AS impressions_lower_bound, "
             "x.upper_bound AS impressions_upper_bound, x.region_set, c.creative_page_url "
-            "FROM (SELECT * FROM ad_facts" + where_sql + " ORDER BY " + order + ", creative_id LIMIT %s) x "
+            "FROM (SELECT * FROM ad_facts" + where_sql + " ORDER BY " + order +
+            ", creative_id, region_code LIMIT %s OFFSET %s) x "
             "JOIN advertisers a ON a.advertiser_id = x.advertiser_id "
             "JOIN creatives c ON c.creative_id = x.creative_id "
             "ORDER BY " + order.replace("first_shown", "x.first_shown").replace("last_shown", "x.last_shown")
-            .replace("lower_bound", "x.lower_bound") + ", x.creative_id",
-            [*where.params, limit])
+            .replace("lower_bound", "x.lower_bound") + ", x.creative_id, x.region_code",
+            [*where.params, limit + 1, offset])
+        extra = {"page": _page(offset, limit, min(len(rows), limit), None, len(rows) > limit)}
+        rows = rows[:limit]
         note = " ".join([SCOPE_NOTE, *where.notes,
                          "Khoảng lượt hiển thị là của cả kỳ thống kê nguồn, không riêng tháng 10."])
         if matched is not None and not matched:

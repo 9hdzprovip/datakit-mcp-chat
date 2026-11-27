@@ -14,8 +14,8 @@ def where(**filters):
     return s.build_where(s._filters(filters))
 
 
-def query(measure="creatives", group_by=None, sort="desc", limit=10, **filters):
-    return s.build_stats_query(measure, group_by, where(**filters), sort, limit)
+def query(measure="creatives", group_by=None, sort="desc", limit=10, offset=0, **filters):
+    return s.build_stats_query(measure, group_by, where(**filters), sort, limit, offset)
 
 
 class ValidationTest(unittest.TestCase):
@@ -171,7 +171,7 @@ class AdvertiserListQueryTest(unittest.TestCase):
         sql, params = s.build_advertiser_list_query(where(advertiser_location=["VN"]), 5)
         self.assertIn("COUNT(*) FILTER (WHERE is_primary) AS creatives_total", sql)
         self.assertIn("advertiser_location = ANY(%s)", sql)
-        self.assertEqual(params, [["VN"], 5])
+        self.assertEqual(params, [["VN"], 5, 0])
         self.assertEqual(sql.count("%s"), len(params))
 
     def test_region_or_date_filter_counts_distinct(self):
@@ -190,7 +190,7 @@ class ToolTest(unittest.TestCase):
     def fake(self, responses):
         calls = []
 
-        def fake_run(sql, params=()):
+        def fake_run(sql, params=(), cache=False):
             calls.append((sql, list(params)))
             return responses.pop(0) if responses else []
         return calls, patch.object(s, "run", fake_run)
@@ -331,6 +331,237 @@ class TransportTest(unittest.TestCase):
     def test_instructions_name_every_tool(self):
         for tool in ("data_info", "ads_stats", "ads_lookup"):
             self.assertIn(tool, s.INSTRUCTIONS)
+
+    def test_instructions_cover_paging_and_heavy_queries(self):
+        for phrase in ("has_more", "next_offset", "xem tiếp", "suggested_calls", "KHÔNG gọi lại"):
+            self.assertIn(phrase, s.INSTRUCTIONS)
+
+
+def placeholders_match(test, sql, params, msg=None):
+    test.assertEqual(len(re.findall(r"%s", sql)), len(params), msg)
+
+
+class PagingTest(unittest.TestCase):
+    def test_offset_bounds(self):
+        self.assertEqual(s._offset(0), 0)
+        for bad in (-1, s.MAX_OFFSET + 1, "10", 1.5):
+            with self.assertRaises(ToolError):
+                s._offset(bad)
+
+    def test_page_block(self):
+        self.assertEqual(s._page(50, 50, 50, 120, True),
+                         {"offset": 50, "limit": 50, "returned": 50, "total": 120, "has_more": True,
+                          "next_offset": 100})
+        self.assertIsNone(s._page(100, 50, 20, 120, False)["next_offset"])
+
+    def test_one_dim_reads_whole_window_and_slices(self):
+        sql, params, meta = query(group_by=["topic"], region=["DE"], limit=50, offset=480)
+        self.assertIn("rn > %s AND rn <= %s", sql)
+        self.assertEqual(params[-2:], [0, 1000])  # trang 481–530 nằm trong hai khối 500 đầu
+        self.assertEqual(meta["slice"], (480, 530))
+        _, params, meta = query(group_by=["topic"], region=["DE"], limit=50, offset=550)
+        self.assertEqual(params[-2:], [500, 1000])
+        self.assertEqual(meta["slice"], (50, 100))
+
+    def test_pages_in_same_window_share_sql(self):
+        first = query(group_by=["advertiser"], region=["DE"], limit=50)
+        second = query(group_by=["advertiser"], region=["DE"], limit=50, offset=50)
+        self.assertEqual(first[:2], second[:2])
+
+    def test_two_dims_page_first_dimension(self):
+        sql, params, meta = query("region_records", ["region", "has_bounds"], limit=5, offset=5)
+        self.assertIn("rank1 > %s AND rank1 <= %s", sql)
+        self.assertEqual(params[-4:], [5, 10, 5, s.MAX_ROWS])
+        self.assertIsNone(meta["slice"])
+
+    def test_offset_checked_before_database(self):
+        with self.assertRaises(ToolError):
+            query(group_by=["topic"], offset=-5)
+
+
+class SplitTest(unittest.TestCase):
+    def test_region_dimension_concatenates_regions(self):
+        sql, params, meta = query("advertisers", ["topic", "region"], ad_format=["VIDEO"])
+        self.assertEqual(meta["split"], "concat")
+        for region in s.REGIONS:
+            self.assertIn(f"region_code = '{region}'", sql)
+        self.assertEqual(params[:3], [["VIDEO"], ["VIDEO"], ["VIDEO"]])
+        placeholders_match(self, sql, params)
+
+    def test_scope_wide_distinct_unions_regions_only_when_forced(self):
+        self.assertNotIn("union", s.AUTO_SPLIT)  # đo bằng bench_split.py: không nhanh hơn câu gộp
+        self.assertIsNone(query("advertisers", ["duration_bucket", "impression_group"])[2]["split"])
+        sql, params, meta = s.build_stats_query("advertisers", ["duration_bucket", "impression_group"], where(),
+                                                split=True)
+        self.assertEqual(meta["split"], "union")
+        self.assertEqual(sql.count(" UNION "), 2)
+        self.assertNotIn("UNION ALL", sql)
+        placeholders_match(self, sql, params)
+        sql, params, meta = s.build_stats_query("advertisers", [], where(), split=True)
+        self.assertEqual(meta["split"], "union")
+        self.assertTrue(sql.startswith("SELECT COUNT(*) AS value FROM (SELECT DISTINCT advertiser_id"))
+
+    def test_region_filter_or_forced_off_does_not_split(self):
+        self.assertIsNone(query("advertisers", ["topic"], region=["DE"])[2]["split"])
+        self.assertIsNone(query("advertisers", ["topic"], region=["DE", "FR"])[2]["split"])
+        sql, _, meta = s.build_stats_query("advertisers", ["topic"], where(), split=False)
+        self.assertIsNone(meta["split"])
+        self.assertNotIn("UNION", sql)
+
+    def test_sum_mode_only_when_enabled(self):
+        self.assertNotIn("sum", s.AUTO_SPLIT)  # chưa bật tự động: đo không nhanh hơn
+        sql, params, meta = s.build_stats_query("region_records", ["has_bounds"], where(is_grant=True),
+                                                split=True)
+        self.assertEqual(meta["split"], "sum")
+        self.assertIn("SUM(value)::bigint", sql)
+        placeholders_match(self, sql, params)
+        _, _, meta = s.build_stats_query("avg_duration_days", ["topic"], where(), split=True)
+        self.assertIsNone(meta["split"])  # trung bình không cộng được
+
+    def test_placeholders_match_for_every_split_mode(self):
+        for measure, group_by in (("creatives", ["region"]), ("creatives", ["impression_group"]),
+                                  ("creatives", ["topic"]), ("advertisers", []), ("region_records", []),
+                                  ("avg_duration_days", ["region"])):
+            sql, params, _ = s.build_stats_query(measure, group_by, where(ad_format=["IMAGE"], min_impressions=10),
+                                                 split=True)
+            placeholders_match(self, sql, params, (measure, group_by))
+
+
+class SplitPlanTest(unittest.TestCase):
+    def plan(self, measure, group_by, **filters):
+        return s.split_plan(measure, group_by, s._filters(filters))
+
+    def test_scope_wide_splits_by_region_and_drops_region_dimension(self):
+        plan = self.plan("advertisers", ["topic", "region"], ad_format=["VIDEO"])
+        self.assertEqual([call["filters"]["region"] for call in plan["suggested_calls"]], [["DE"], ["FR"], ["ES"]])
+        self.assertEqual(plan["suggested_calls"][0]["group_by"], ["topic"])
+        self.assertEqual(plan["suggested_calls"][0]["filters"]["ad_format"], ["VIDEO"])
+        self.assertIn("đúng một vùng", plan["merge_rule"])
+
+    def test_distinct_counts_must_not_be_added(self):
+        plan = self.plan("advertisers", ["duration_bucket", "impression_group"])
+        self.assertEqual(len(plan["suggested_calls"]), 3)
+        self.assertIn("KHÔNG cộng", plan["merge_rule"])
+        self.assertIn("cộng được", self.plan("region_records", ["topic"])["merge_rule"])
+
+    def test_two_regions_split_into_those_regions(self):
+        plan = self.plan("creatives", ["topic"], region=["DE", "ES"])
+        self.assertEqual([call["filters"]["region"] for call in plan["suggested_calls"]], [["DE"], ["ES"]])
+
+    def test_one_region_two_dims_splits_dimensions_then_asks_user(self):
+        plan = self.plan("advertisers", ["duration_bucket", "impression_group"], region=["DE"])
+        self.assertEqual([call["group_by"] for call in plan["suggested_calls"]],
+                         [["duration_bucket"], ["impression_group"]])
+        plan = self.plan("advertisers", ["topic"], region=["DE"])
+        self.assertEqual(plan["suggested_calls"], [])
+        self.assertIn("Hỏi người dùng", plan["if_still_too_slow"])
+
+    def test_message_forbids_same_call_and_embeds_plan(self):
+        plan = self.plan("advertisers", ["topic"])
+        message = s.too_slow_message(s.QueryTooSlow("Truy vấn quá 50 giây nên bị ngắt."), plan)
+        self.assertIn("KHÔNG gọi lại cùng tham số", message)
+        self.assertIn('"suggested_calls"', message)
+
+
+class PagedToolTest(ToolTest):
+    def test_stats_page_slices_window_and_reports_total(self):
+        window = [{"g1": f"AR{i}", "value": 1000 - i, "group_sum": 99999, "n_groups": 120} for i in range(1, 121)]
+        calls, fake = self.fake([window, []])
+        with fake:
+            result = s.ads_stats(group_by=["advertiser"], filters={"region": ["DE"]}, limit=50, offset=50)
+        self.assertEqual(result["rows"][0]["advertiser"], "AR51")
+        self.assertEqual(len(result["rows"]), 50)
+        self.assertEqual(result["page"], {"offset": 50, "limit": 50, "returned": 50, "total": 120,
+                                          "has_more": True, "next_offset": 100})
+        self.assertEqual(result["n_groups"], 120)
+        self.assertEqual(result["total"], 99999)
+
+    def test_stats_last_page_has_no_more(self):
+        window = [{"g1": f"T{i}", "value": 10, "group_sum": 300, "n_groups": 30} for i in range(1, 31)]
+        _, fake = self.fake([window])
+        with fake:
+            result = s.ads_stats(group_by=["topic"], filters={"region": ["FR"]}, limit=20, offset=20)
+        self.assertEqual(len(result["rows"]), 10)
+        self.assertFalse(result["page"]["has_more"])
+
+    def test_too_slow_returns_split_plan(self):
+        def slow(sql, params=(), cache=False):
+            raise s.QueryTooSlow("Truy vấn quá 50 giây nên bị ngắt.")
+        with patch.object(s, "run", slow), self.assertRaises(ToolError) as ctx:
+            s.ads_stats("advertisers", ["topic", "region"])
+        self.assertNotIsInstance(ctx.exception, s.QueryTooSlow)
+        self.assertIn("suggested_calls", str(ctx.exception))
+
+    def test_lookup_creatives_page_of_twenty(self):
+        calls, fake = self.fake([[{"creative_id": f"CR{i}"} for i in range(21)]])
+        with fake:
+            result = s.ads_lookup("creatives", filters={"region": ["FR"]}, limit=20, offset=40)
+        self.assertEqual(len(result["rows"]), 20)
+        self.assertEqual(calls[0][1][-2:], [21, 40])
+        self.assertTrue(result["page"]["has_more"])
+        self.assertIsNone(result["page"]["total"])
+        with self.assertRaises(ToolError):
+            s.ads_lookup("creatives", limit=21)
+
+    def test_lookup_advertiser_list_page(self):
+        rows = [{"advertiser_id": "AR1", "creatives_total": 20, "n_matches": 812}]
+        calls, fake = self.fake([rows])
+        with fake:
+            result = s.ads_lookup("advertisers", filters={"advertiser_location": ["VN"]}, limit=10, offset=800)
+        self.assertEqual(calls[0][1][-2:], [10, 800])
+        self.assertEqual(result["page"]["total"], 812)
+        self.assertTrue(result["page"]["has_more"])
+
+
+class FakeConnection:
+    """Kết nối giả cho run(): ghi lại câu SQL, trả số phiên bản ad_facts và một dòng kết quả."""
+
+    def __init__(self, log, fail=None):
+        self.log, self.fail = log, fail
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.log.append(sql)
+        if self.fail and sql.startswith("SELECT 1"):
+            raise self.fail
+        cursor = unittest.mock.MagicMock()
+        cursor.fetchone.return_value = {"v": "2026-11-15"}
+        cursor.fetchall.return_value = [{"value": 7}]
+        return cursor
+
+
+class RunTest(unittest.TestCase):
+    def setUp(self):
+        s._cache.clear()
+        s._slow.clear()
+
+    def connect(self, log, fail=None):
+        return patch.multiple(s, pg_conninfo=lambda: {},
+                              psycopg=unittest.mock.MagicMock(
+                                  connect=lambda **kw: FakeConnection(log, fail), errors=s.psycopg.errors,
+                                  OperationalError=s.psycopg.OperationalError))
+
+    def test_cache_reuses_rows_until_facts_rebuilt(self):
+        log = []
+        with self.connect(log):
+            self.assertEqual(s.run("SELECT 1 AS value", [], cache=True), [{"value": 7}])
+            self.assertEqual(s.run("SELECT 1 AS value", [], cache=True), [{"value": 7}])
+        self.assertEqual(sum(1 for sql in log if sql.startswith("SELECT 1")), 1)
+
+    def test_timed_out_query_is_refused_without_running_again(self):
+        log = []
+        with self.connect(log, fail=s.psycopg.errors.QueryCanceled()):
+            with self.assertRaises(s.QueryTooSlow):
+                s.run("SELECT 1 AS value", [])
+            with self.assertRaises(s.QueryTooSlow) as ctx:
+                s.run("SELECT 1 AS value", [])
+        self.assertEqual(sum(1 for sql in log if sql.startswith("SELECT 1")), 1)
+        self.assertIn("không chạy lại", str(ctx.exception))
 
 
 if __name__ == "__main__":
