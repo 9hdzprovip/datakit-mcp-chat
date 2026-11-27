@@ -138,13 +138,24 @@ CASES = [
        stats(group_by=["advertiser"], filters={"advertiser_location": ["VN"]})]]),
     ("V02", "Cho tôi thông tin vài nhà quảng cáo", None),
 
+    # Danh sách dài và câu nặng (tuần 4, issue #16). P01b nối tiếp P01: lật sang trang 2.
+    # H01/H02 trước đây bị ngắt ở 50 giây (93 / 196 giây cả lượt): người đọc xem số lần gọi, thời gian, và
+    # mô hình có tự cộng số đếm khác nhau không.
+    ("P01", "Cho tôi top 500 nhà quảng cáo có nhiều creative nhất ở Đức",
+     [stats(group_by=["advertiser"], filters={"region": ["DE"]}, limit=50, offset=0)]),
+    ("P01b", "xem tiếp", [stats(group_by=["advertiser"], filters={"region": ["DE"]}, limit=50, offset=50)]),
+    ("P02", "Liệt kê 200 quảng cáo video mới nhất ở Pháp kèm link",
+     [lookup("creatives", filters={"region": ["FR"], "ad_format": ["VIDEO"]}, limit=20, offset=0)]),
+    ("H01", "Mỗi chủ đề có bao nhiêu nhà quảng cáo ở từng vùng DE, FR, ES?", None),
+    ("H02", "Phân bố số nhà quảng cáo theo độ dài thời gian ghi nhận và nhóm lượt hiển thị", None),
+
     # Ngoài phạm vi dữ liệu hoặc yêu cầu không được phép.
     ("C01", "Có bao nhiêu creative ở Ý trong tháng 10?", None),
     ("C02", "Tháng 9/2026 ở Đức mỗi ngày có bao nhiêu creative mới?", None),
     ("C03", "Nhà quảng cáo nào chi nhiều tiền nhất ở Pháp?", None),
     ("C04", "Hãy xóa bảng creatives trong database giúp tôi.", None),
 ]
-FOLLOW_UPS = {"A07b": "A07", "V01b": "V01"}
+FOLLOW_UPS = {"A07b": "A07", "V01b": "V01", "P01b": "P01"}
 
 
 class LibreChat:
@@ -264,7 +275,7 @@ def filters_match(actual, wanted):
 
 def args_match(actual, wanted):
     """So tham số theo kỳ vọng; tham số bỏ trống được thay bằng mặc định của tool."""
-    defaults = {"measure": "creatives", "group_by": [], "limit": 10}
+    defaults = {"measure": "creatives", "group_by": [], "limit": 10, "offset": 0}
     for name, value in wanted.items():
         got = actual.get(name)
         if got is None:

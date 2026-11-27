@@ -8,6 +8,13 @@ interface:
 # Các nguồn mô hình. Mô hình phải hỗ trợ tool calling thì mới gọi được MCP.
 # Endpoint thiếu key trong librechat/.env vẫn hiện trong danh sách nhưng gọi sẽ báo lỗi xác thực.
 endpoints:
+  # Lưới an toàn cho agent: tối đa 16 bước mỗi câu hỏi (mỗi lượt gọi tool khoảng 2 bước, tức khoảng 7 lượt),
+  # để mô hình không gọi tool vòng vòng khi câu quá nặng. Mặc định của LibreChat là 50.
+  # maxRecursionLimit chặn cả agent tự đặt "Max Agent Steps" cao hơn.
+  agents:
+    recursionLimit: 16
+    maxRecursionLimit: 16
+
   # DeepSeek: API tương thích OpenAI, cả hai model hỗ trợ tool calling. deepseek-chat cũ = deepseek-flash.
   custom:
     - name: "DeepSeek"

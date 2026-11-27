@@ -8,53 +8,55 @@ from unittest.mock import patch
 from mcp.server.mcpserver.exceptions import ToolError
 
 from mcp_server import ads_server as s
+from mcp_server.ads import catalog as c, db, instructions, tools
+from mcp_server.ads import params as p, queries as q
 
 
 def where(**filters):
-    return s.build_where(s._filters(filters))
+    return q.build_where(p._filters(filters))
 
 
-def query(measure="creatives", group_by=None, sort="desc", limit=10, **filters):
-    return s.build_stats_query(measure, group_by, where(**filters), sort, limit)
+def query(measure="creatives", group_by=None, sort="desc", limit=10, offset=0, **filters):
+    return q.build_stats_query(measure, group_by, where(**filters), sort, limit, offset)
 
 
 class ValidationTest(unittest.TestCase):
     def test_region_is_normalized(self):
-        self.assertEqual(s._region(" de "), "DE")
-        self.assertIsNone(s._region(None))
-        self.assertIsNone(s._region("  "))
+        self.assertEqual(p._region(" de "), "DE")
+        self.assertIsNone(p._region(None))
+        self.assertIsNone(p._region("  "))
 
     def test_region_outside_scope_is_rejected(self):
         with self.assertRaises(ToolError):
-            s._region("US")
+            p._region("US")
 
     def test_region_list_all_three_means_no_filter(self):
-        self.assertEqual(s._regions(["fr", "DE"]), ["DE", "FR"])
-        self.assertIsNone(s._regions(["DE", "FR", "ES"]))
-        self.assertIsNone(s._regions(None))
+        self.assertEqual(p._regions(["fr", "DE"]), ["DE", "FR"])
+        self.assertIsNone(p._regions(["DE", "FR", "ES"]))
+        self.assertIsNone(p._regions(None))
 
     def test_limit_bounds(self):
-        self.assertEqual(s._limit(1), 1)
-        self.assertEqual(s._limit(s.MAX_LIMIT), s.MAX_LIMIT)
-        for bad in (0, -1, s.MAX_LIMIT + 1, "5"):
+        self.assertEqual(p._limit(1), 1)
+        self.assertEqual(p._limit(c.MAX_LIMIT), c.MAX_LIMIT)
+        for bad in (0, -1, c.MAX_LIMIT + 1, "5"):
             with self.assertRaises(ToolError):
-                s._limit(bad)
+                p._limit(bad)
 
     def test_day_parsing(self):
-        self.assertEqual(s._day("2026-10-05", "d"), date(2026, 10, 5))
+        self.assertEqual(p._day("2026-10-05", "d"), date(2026, 10, 5))
         for bad in ("2026-13-01", "05/10/2026", "", None):
             with self.assertRaises(ToolError):
-                s._day(bad, "d")
+                p._day(bad, "d")
 
     def test_unknown_filter_lists_valid_fields(self):
         with self.assertRaises(ToolError) as ctx:
-            s._filters({"country": "DE"})
+            p._filters({"country": "DE"})
         self.assertIn("advertiser_name", str(ctx.exception))
 
     def test_like_pattern_escapes_wildcards(self):
-        self.assertEqual(s._like(" 100%_x "), "%100\\%\\_x%")
+        self.assertEqual(p._like(" 100%_x "), "%100\\%\\_x%")
         with self.assertRaises(ToolError):
-            s._like("a")
+            p._like("a")
 
 
 class WhereTest(unittest.TestCase):
@@ -94,7 +96,7 @@ class WhereTest(unittest.TestCase):
                 where(**bad)
 
     def test_name_without_match_yields_empty_filter(self):
-        w = s.build_where(s.Filters(), advertiser_ids=[])
+        w = q.build_where(c.Filters(), advertiser_ids=[])
         self.assertIn("advertiser_id = ANY(%s)", w.clauses)
         self.assertEqual(w.params, [["(không có)"]])
 
@@ -112,9 +114,9 @@ class StatsQueryTest(unittest.TestCase):
         self.assertIn("advertiser_location", str(ctx.exception))
 
     def test_limit_is_larger_for_time_series(self):
-        query(group_by=["first_shown_day"], limit=s.MAX_TIME_ROWS)
+        query(group_by=["first_shown_day"], limit=c.MAX_TIME_ROWS)
         with self.assertRaises(ToolError):
-            query(group_by=["topic"], limit=s.MAX_TIME_ROWS)
+            query(group_by=["topic"], limit=c.MAX_TIME_ROWS)
 
     def test_per_region_creatives_count_rows(self):
         sql, _, meta = query(group_by=["ad_format"], region=["DE"])
@@ -152,7 +154,7 @@ class StatsQueryTest(unittest.TestCase):
     def test_two_dims_rank_first_dimension_and_cap_rows(self):
         sql, params, _ = query("region_records", ["region", "has_bounds"], limit=5)
         self.assertIn("PARTITION BY g1", sql)
-        self.assertEqual(params[-3:], [5, 5, s.MAX_ROWS])
+        self.assertEqual(params[-3:], [5, 5, c.MAX_ROWS])
 
     def test_placeholders_match_params(self):
         cases = [
@@ -168,20 +170,20 @@ class StatsQueryTest(unittest.TestCase):
 
 class AdvertiserListQueryTest(unittest.TestCase):
     def test_creative_level_filter_counts_primary_rows(self):
-        sql, params = s.build_advertiser_list_query(where(advertiser_location=["VN"]), 5)
+        sql, params = q.build_advertiser_list_query(where(advertiser_location=["VN"]), 5)
         self.assertIn("COUNT(*) FILTER (WHERE is_primary) AS creatives_total", sql)
         self.assertIn("advertiser_location = ANY(%s)", sql)
-        self.assertEqual(params, [["VN"], 5])
+        self.assertEqual(params, [["VN"], 5, 0])
         self.assertEqual(sql.count("%s"), len(params))
 
     def test_region_or_date_filter_counts_distinct(self):
         for filters in ({"region": ["DE"]}, {"active_from": "2026-10-15"}):
-            sql, _ = s.build_advertiser_list_query(where(advertiser_location=["VN"], **filters))
+            sql, _ = q.build_advertiser_list_query(where(advertiser_location=["VN"], **filters))
             self.assertIn("COUNT(DISTINCT creative_id) AS creatives_total", sql)
 
     def test_limit_is_checked(self):
         with self.assertRaises(ToolError):
-            s.build_advertiser_list_query(where(advertiser_location=["VN"]), 0)
+            q.build_advertiser_list_query(where(advertiser_location=["VN"]), 0)
 
 
 class ToolTest(unittest.TestCase):
@@ -190,19 +192,19 @@ class ToolTest(unittest.TestCase):
     def fake(self, responses):
         calls = []
 
-        def fake_run(sql, params=()):
+        def fake_run(sql, params=(), cache=False):
             calls.append((sql, list(params)))
             return responses.pop(0) if responses else []
-        return calls, patch.object(s, "run", fake_run)
+        return calls, patch.object(db, "run", fake_run)
 
     def test_bad_input_fails_before_database(self):
         calls, fake = self.fake([])
         with fake:
-            for call in (lambda: s.ads_stats("password"),
-                         lambda: s.ads_stats(group_by=["topic"], limit=0),
-                         lambda: s.ads_stats(filters={"region": ["US"]}),
-                         lambda: s.ads_lookup("advertisers"),
-                         lambda: s.ads_lookup("creatives", sort="random")):
+            for call in (lambda: tools.ads_stats("password"),
+                         lambda: tools.ads_stats(group_by=["topic"], limit=0),
+                         lambda: tools.ads_stats(filters={"region": ["US"]}),
+                         lambda: tools.ads_lookup("advertisers"),
+                         lambda: tools.ads_lookup("creatives", sort="random")):
                 with self.assertRaises(ToolError):
                     call()
         self.assertEqual(calls, [])
@@ -212,7 +214,7 @@ class ToolTest(unittest.TestCase):
                 {"g1": "VIDEO", "value": 25, "group_sum": 100, "n_groups": 2}]
         _, fake = self.fake([rows])
         with fake:
-            result = s.ads_stats(group_by=["ad_format"], filters={"region": ["FR"]})
+            result = tools.ads_stats(group_by=["ad_format"], filters={"region": ["FR"]})
         self.assertEqual(result["total"], 100)
         self.assertEqual([r["share_percent"] for r in result["rows"]], [75.0, 25.0])
         self.assertEqual(result["rows"][0], {"ad_format": "TEXT", "creatives": 75, "share_percent": 75.0})
@@ -220,7 +222,7 @@ class ToolTest(unittest.TestCase):
     def test_day_series_defaults_to_october(self):
         calls, fake = self.fake([[{"g1": "2026-10-01", "value": 3, "group_sum": 3, "n_groups": 1}]])
         with fake:
-            result = s.ads_stats(group_by=["first_shown_day"], filters={"region": ["FR"]})
+            result = tools.ads_stats(group_by=["first_shown_day"], filters={"region": ["FR"]})
         self.assertIn(date(2026, 10, 1), calls[0][1])
         self.assertIn("01–31/10/2026", result["note"])
 
@@ -228,14 +230,14 @@ class ToolTest(unittest.TestCase):
         rows = [{"g1": "AR1", "value": 9, "group_sum": 9, "n_groups": 1}]
         _, fake = self.fake([rows, [{"advertiser_id": "AR1", "advertiser_name": "Shop"}]])
         with fake:
-            result = s.ads_stats(group_by=["advertiser"])
+            result = tools.ads_stats(group_by=["advertiser"])
         self.assertEqual(result["rows"][0]["advertiser_name"], "Shop")
 
     def test_name_filter_reports_matches(self):
         matches = [{"advertiser_id": "AR1", "advertiser_name": "Zalando SE"}]
         calls, fake = self.fake([matches, [{"value": 42}]])
         with fake:
-            result = s.ads_stats(filters={"advertiser_name": "zalando", "region": ["DE"]})
+            result = tools.ads_stats(filters={"advertiser_name": "zalando", "region": ["DE"]})
         self.assertEqual(result["matched_advertisers"], matches)
         self.assertEqual(result["total"], 42)
         self.assertIn(["AR1"], calls[1][1])
@@ -245,7 +247,7 @@ class ToolTest(unittest.TestCase):
         with fake:
             for filters in (None, {"advertiser_location": []}):
                 with self.assertRaises(ToolError) as ctx:
-                    s.ads_lookup("advertisers", filters=filters)
+                    tools.ads_lookup("advertisers", filters=filters)
                 self.assertIn("advertiser_location", str(ctx.exception))
         self.assertEqual(calls, [])
 
@@ -253,7 +255,7 @@ class ToolTest(unittest.TestCase):
         rows = [{"advertiser_id": "AR1", "advertiser_name": "Hasaki", "creatives_total": 20, "n_matches": 812}]
         calls, fake = self.fake([rows])
         with fake:
-            result = s.ads_lookup("advertisers", filters={"advertiser_location": ["vn"]})
+            result = tools.ads_lookup("advertisers", filters={"advertiser_location": ["vn"]})
         self.assertEqual(result["n_matches"], 812)
         self.assertNotIn("n_matches", result["rows"][0])
         self.assertIn(["VN"], calls[0][1])
@@ -262,21 +264,21 @@ class ToolTest(unittest.TestCase):
     def test_advertisers_by_name_unchanged(self):
         calls, fake = self.fake([[{"advertiser_id": "AR1"}]])
         with fake:
-            result = s.ads_lookup("advertisers", name="zalando")
+            result = tools.ads_lookup("advertisers", name="zalando")
         self.assertIn("ILIKE", calls[0][0])
         self.assertNotIn("n_matches", result)
 
     def test_advertisers_by_name_keeps_location_filter(self):
         calls, fake = self.fake([[]])
         with fake:
-            s.ads_lookup("advertisers", name="vietnam", filters={"advertiser_location": ["VN"]})
+            tools.ads_lookup("advertisers", name="vietnam", filters={"advertiser_location": ["VN"]})
         self.assertIn("a.advertiser_location = ANY(%s)", calls[0][0])
         self.assertIn(["VN"], calls[0][1])
 
     def test_missing_facts_table_raises_clear_error(self):
         _, fake = self.fake([[], []])
         with fake, self.assertRaises(ToolError) as ctx:
-            s.ads_stats(group_by=["topic"])
+            tools.ads_stats(group_by=["topic"])
         self.assertIn("--refresh-facts", str(ctx.exception))
 
 
@@ -307,10 +309,10 @@ class JsonTest(unittest.TestCase):
     def test_non_json_types_are_converted(self):
         from decimal import Decimal
         from datetime import datetime
-        self.assertEqual(s._json(Decimal("12.50")), 12.5)
-        self.assertEqual(s._json(date(2026, 10, 1)), "2026-10-01")
-        self.assertTrue(s._json(datetime(2026, 10, 1, 8, 0)).startswith("2026-10-01T08:00"))
-        self.assertEqual(s._json("x"), "x")
+        self.assertEqual(db._json(Decimal("12.50")), 12.5)
+        self.assertEqual(db._json(date(2026, 10, 1)), "2026-10-01")
+        self.assertTrue(db._json(datetime(2026, 10, 1, 8, 0)).startswith("2026-10-01T08:00"))
+        self.assertEqual(db._json("x"), "x")
 
 
 class TransportTest(unittest.TestCase):
@@ -330,7 +332,297 @@ class TransportTest(unittest.TestCase):
 
     def test_instructions_name_every_tool(self):
         for tool in ("data_info", "ads_stats", "ads_lookup"):
-            self.assertIn(tool, s.INSTRUCTIONS)
+            self.assertIn(tool, instructions.INSTRUCTIONS)
+
+    def test_instructions_cover_paging_and_heavy_queries(self):
+        for phrase in ("has_more", "next_offset", "xem tiếp", "suggested_calls", "KHÔNG gọi lại"):
+            self.assertIn(phrase, instructions.INSTRUCTIONS)
+
+
+def placeholders_match(test, sql, params, msg=None):
+    test.assertEqual(len(re.findall(r"%s", sql)), len(params), msg)
+
+
+class PagingTest(unittest.TestCase):
+    def test_offset_bounds(self):
+        self.assertEqual(p._offset(0), 0)
+        for bad in (-1, c.MAX_OFFSET + 1, "10", 1.5):
+            with self.assertRaises(ToolError):
+                p._offset(bad)
+
+    def test_page_block(self):
+        self.assertEqual(p._page(50, 50, 50, 120, True),
+                         {"offset": 50, "limit": 50, "returned": 50, "total": 120, "has_more": True,
+                          "next_offset": 100})
+        self.assertIsNone(p._page(100, 50, 20, 120, False)["next_offset"])
+
+    def test_one_dim_reads_whole_window_and_slices(self):
+        sql, params, meta = query(group_by=["topic"], region=["DE"], limit=50, offset=480)
+        self.assertIn("rn > %s AND rn <= %s", sql)
+        self.assertEqual(params[-2:], [0, 1000])  # trang 481–530 nằm trong hai khối 500 đầu
+        self.assertEqual(meta["slice"], (480, 530))
+        _, params, meta = query(group_by=["topic"], region=["DE"], limit=50, offset=550)
+        self.assertEqual(params[-2:], [500, 1000])
+        self.assertEqual(meta["slice"], (50, 100))
+
+    def test_pages_in_same_window_share_sql(self):
+        first = query(group_by=["advertiser"], region=["DE"], limit=50)
+        second = query(group_by=["advertiser"], region=["DE"], limit=50, offset=50)
+        self.assertEqual(first[:2], second[:2])
+
+    def test_two_dims_page_first_dimension(self):
+        sql, params, meta = query("region_records", ["region", "has_bounds"], limit=5, offset=5)
+        self.assertIn("rank1 > %s AND rank1 <= %s", sql)
+        self.assertEqual(params[-4:], [5, 10, 5, c.MAX_ROWS])
+        self.assertIsNone(meta["slice"])
+
+    def test_offset_checked_before_database(self):
+        with self.assertRaises(ToolError):
+            query(group_by=["topic"], offset=-5)
+
+
+class SplitTest(unittest.TestCase):
+    def test_region_dimension_concatenates_regions(self):
+        sql, params, meta = query("advertisers", ["topic", "region"], ad_format=["VIDEO"])
+        self.assertEqual(meta["split"], "concat")
+        for region in c.REGIONS:
+            self.assertIn(f"region_code = '{region}'", sql)
+        self.assertEqual(params[:3], [["VIDEO"], ["VIDEO"], ["VIDEO"]])
+        placeholders_match(self, sql, params)
+
+    def test_scope_wide_distinct_unions_regions_only_when_forced(self):
+        self.assertNotIn("union", c.AUTO_SPLIT)  # đo bằng bench_split.py: không nhanh hơn câu gộp
+        self.assertIsNone(query("advertisers", ["duration_bucket", "impression_group"])[2]["split"])
+        sql, params, meta = q.build_stats_query("advertisers", ["duration_bucket", "impression_group"], where(),
+                                                split=True)
+        self.assertEqual(meta["split"], "union")
+        self.assertEqual(sql.count(" UNION "), 2)
+        self.assertNotIn("UNION ALL", sql)
+        placeholders_match(self, sql, params)
+        sql, params, meta = q.build_stats_query("advertisers", [], where(), split=True)
+        self.assertEqual(meta["split"], "union")
+        self.assertTrue(sql.startswith("SELECT COUNT(*) AS value FROM (SELECT DISTINCT advertiser_id"))
+
+    def test_region_filter_or_forced_off_does_not_split(self):
+        self.assertIsNone(query("advertisers", ["topic"], region=["DE"])[2]["split"])
+        self.assertIsNone(query("advertisers", ["topic"], region=["DE", "FR"])[2]["split"])
+        sql, _, meta = q.build_stats_query("advertisers", ["topic"], where(), split=False)
+        self.assertIsNone(meta["split"])
+        self.assertNotIn("UNION", sql)
+
+    def test_sum_mode_only_when_enabled(self):
+        self.assertNotIn("sum", c.AUTO_SPLIT)  # chưa bật tự động: đo không nhanh hơn
+        sql, params, meta = q.build_stats_query("region_records", ["has_bounds"], where(is_grant=True),
+                                                split=True)
+        self.assertEqual(meta["split"], "sum")
+        self.assertIn("SUM(value)::bigint", sql)
+        placeholders_match(self, sql, params)
+        _, _, meta = q.build_stats_query("avg_duration_days", ["topic"], where(), split=True)
+        self.assertIsNone(meta["split"])  # trung bình không cộng được
+
+    def test_placeholders_match_for_every_split_mode(self):
+        for measure, group_by in (("creatives", ["region"]), ("creatives", ["impression_group"]),
+                                  ("creatives", ["topic"]), ("advertisers", []), ("region_records", []),
+                                  ("avg_duration_days", ["region"])):
+            sql, params, _ = q.build_stats_query(measure, group_by, where(ad_format=["IMAGE"], min_impressions=10),
+                                                 split=True)
+            placeholders_match(self, sql, params, (measure, group_by))
+
+
+class SplitPlanTest(unittest.TestCase):
+    def plan(self, measure, group_by, **filters):
+        return q.split_plan(measure, group_by, p._filters(filters))
+
+    def test_scope_wide_splits_by_region_and_drops_region_dimension(self):
+        plan = self.plan("advertisers", ["topic", "region"], ad_format=["VIDEO"])
+        self.assertEqual([call["filters"]["region"] for call in plan["suggested_calls"]], [["DE"], ["FR"], ["ES"]])
+        self.assertEqual(plan["suggested_calls"][0]["group_by"], ["topic"])
+        self.assertEqual(plan["suggested_calls"][0]["filters"]["ad_format"], ["VIDEO"])
+        self.assertIn("đúng một vùng", plan["merge_rule"])
+
+    def test_distinct_counts_must_not_be_added(self):
+        plan = self.plan("advertisers", ["duration_bucket", "impression_group"])
+        self.assertEqual(len(plan["suggested_calls"]), 3)
+        self.assertIn("KHÔNG cộng", plan["merge_rule"])
+        self.assertIn("cộng được", self.plan("region_records", ["topic"])["merge_rule"])
+
+    def test_two_regions_split_into_those_regions(self):
+        plan = self.plan("creatives", ["topic"], region=["DE", "ES"])
+        self.assertEqual([call["filters"]["region"] for call in plan["suggested_calls"]], [["DE"], ["ES"]])
+
+    def test_one_region_two_dims_splits_dimensions_then_asks_user(self):
+        plan = self.plan("advertisers", ["duration_bucket", "impression_group"], region=["DE"])
+        self.assertEqual([call["group_by"] for call in plan["suggested_calls"]],
+                         [["duration_bucket"], ["impression_group"]])
+        plan = self.plan("advertisers", ["topic"], region=["DE"])
+        self.assertEqual(plan["suggested_calls"], [])
+        self.assertIn("Hỏi người dùng", plan["if_still_too_slow"])
+
+    def test_message_forbids_same_call_and_embeds_plan(self):
+        plan = self.plan("advertisers", ["topic"])
+        message = q.too_slow_message(db.QueryTooSlow("Truy vấn quá 50 giây nên bị ngắt."), plan)
+        self.assertIn("KHÔNG gọi lại cùng tham số", message)
+        self.assertIn('"suggested_calls"', message)
+
+
+class PagedToolTest(ToolTest):
+    def test_stats_page_slices_window_and_reports_total(self):
+        window = [{"g1": f"AR{i}", "value": 1000 - i, "group_sum": 99999, "n_groups": 120} for i in range(1, 121)]
+        calls, fake = self.fake([window, []])
+        with fake:
+            result = tools.ads_stats(group_by=["advertiser"], filters={"region": ["DE"]}, limit=50, offset=50)
+        self.assertEqual(result["rows"][0]["advertiser"], "AR51")
+        self.assertEqual(len(result["rows"]), 50)
+        self.assertEqual(result["page"], {"offset": 50, "limit": 50, "returned": 50, "total": 120,
+                                          "has_more": True, "next_offset": 100})
+        self.assertEqual(result["n_groups"], 120)
+        self.assertEqual(result["total"], 99999)
+
+    def test_stats_last_page_has_no_more(self):
+        window = [{"g1": f"T{i}", "value": 10, "group_sum": 300, "n_groups": 30} for i in range(1, 31)]
+        _, fake = self.fake([window])
+        with fake:
+            result = tools.ads_stats(group_by=["topic"], filters={"region": ["FR"]}, limit=20, offset=20)
+        self.assertEqual(len(result["rows"]), 10)
+        self.assertFalse(result["page"]["has_more"])
+
+    def test_too_slow_returns_split_plan(self):
+        def slow(sql, params=(), cache=False):
+            raise db.QueryTooSlow("Truy vấn quá 50 giây nên bị ngắt.")
+        with patch.object(db, "run", slow), self.assertRaises(ToolError) as ctx:
+            tools.ads_stats("advertisers", ["topic", "region"])
+        self.assertNotIsInstance(ctx.exception, db.QueryTooSlow)
+        self.assertIn("suggested_calls", str(ctx.exception))
+
+    def test_lookup_creatives_page_of_twenty(self):
+        calls, fake = self.fake([[{"creative_id": f"CR{i}"} for i in range(21)]])
+        with fake:
+            result = tools.ads_lookup("creatives", filters={"region": ["FR"]}, limit=20, offset=40)
+        self.assertEqual(len(result["rows"]), 20)
+        self.assertEqual(calls[0][1][-2:], [21, 40])
+        self.assertTrue(result["page"]["has_more"])
+        self.assertIsNone(result["page"]["total"])
+        with self.assertRaises(ToolError):
+            tools.ads_lookup("creatives", limit=21)
+
+    def test_lookup_advertiser_list_page(self):
+        rows = [{"advertiser_id": "AR1", "creatives_total": 20, "n_matches": 812}]
+        calls, fake = self.fake([rows])
+        with fake:
+            result = tools.ads_lookup("advertisers", filters={"advertiser_location": ["VN"]}, limit=10, offset=800)
+        self.assertEqual(calls[0][1][-2:], [10, 800])
+        self.assertEqual(result["page"]["total"], 812)
+        self.assertTrue(result["page"]["has_more"])
+
+
+PAYLOADS = [
+    "x'); DROP TABLE creatives; --",
+    "' OR '1'='1",
+    "%' UNION SELECT passwd FROM pg_shadow --",
+    "\\'; DELETE FROM ad_facts; --",
+    "1; TRUNCATE ad_facts",
+]
+DANGEROUS = ("DROP", "DELETE", "TRUNCATE", "pg_shadow", "'1'='1", "--")
+
+
+class InjectionTest(ToolTest):
+    """Chuỗi tấn công trong mọi trường mô hình gửi lên: hoặc bị từ chối, hoặc chỉ nằm trong tham số %s."""
+
+    def assert_safe(self, sql, params, payload):
+        for token in (payload, *DANGEROUS):
+            self.assertNotIn(token, sql, (payload, token))
+        placeholders_match(self, sql, params, payload)
+
+    def test_free_text_filters_only_reach_params(self):
+        fields = {"funded_by": lambda v: v, "topic": lambda v: [v], "advertiser_location": lambda v: [v],
+                  "creative_id": lambda v: v, "advertiser_id": lambda v: [v]}
+        for payload in PAYLOADS:
+            for field, wrap in fields.items():
+                for split in (None, True, False):
+                    sql, params, _ = q.build_stats_query("advertisers", ["topic"], where(**{field: wrap(payload)}),
+                                                         split=split)
+                    self.assert_safe(sql, params, payload)
+                    flat = repr(params)
+                    self.assertTrue(payload.strip().lower() in flat.lower() or "\\\\" in flat, (field, payload))
+                sql, params = q.build_advertiser_list_query(where(**{field: wrap(payload)}))
+                self.assert_safe(sql, params, payload)
+
+    def test_choice_fields_reject_payloads(self):
+        for payload in PAYLOADS:
+            for filters in ({"region": [payload]}, {"region_set": payload}, {"ad_format": [payload]},
+                            {"verification_status": payload}, {"first_shown_from": payload},
+                            {"min_impressions": payload}, {payload: "x"}):
+                with self.assertRaises(ToolError, msg=filters):
+                    where(**filters)
+            for kwargs in ({"measure": payload}, {"group_by": [payload]}, {"sort": payload}):
+                with self.assertRaises(ToolError, msg=kwargs):
+                    query(**kwargs)
+
+    def test_tools_send_names_as_params(self):
+        for payload in PAYLOADS:
+            # Lần lượt: tra tên (lookup), tìm tên + liệt kê creative, tìm tên + đếm (ads_stats).
+            calls, fake = self.fake([[], [], [], [], [{"value": 0}]])
+            with fake:
+                tools.ads_lookup("advertisers", name=payload)
+                tools.ads_lookup("creatives", filters={"advertiser_name": payload, "funded_by": payload})
+                tools.ads_stats(filters={"advertiser_name": payload})
+            self.assertGreaterEqual(len(calls), 3)
+            for sql, params in calls:
+                self.assert_safe(sql, params, payload)
+            for bad in ({"what": payload}, {"what": "creatives", "sort": payload}):
+                with self.assertRaises(ToolError):
+                    tools.ads_lookup(**bad)
+
+
+class FakeConnection:
+    """Kết nối giả cho run(): ghi lại câu SQL, trả số phiên bản ad_facts và một dòng kết quả."""
+
+    def __init__(self, log, fail=None):
+        self.log, self.fail = log, fail
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.log.append(sql)
+        if self.fail and sql.startswith("SELECT 1"):
+            raise self.fail
+        cursor = unittest.mock.MagicMock()
+        cursor.fetchone.return_value = {"v": "2026-11-15"}
+        cursor.fetchall.return_value = [{"value": 7}]
+        return cursor
+
+
+class RunTest(unittest.TestCase):
+    def setUp(self):
+        db._cache.clear()
+        db._slow.clear()
+
+    def connect(self, log, fail=None):
+        return patch.multiple(db, pg_conninfo=lambda: {},
+                              psycopg=unittest.mock.MagicMock(
+                                  connect=lambda **kw: FakeConnection(log, fail), errors=db.psycopg.errors,
+                                  OperationalError=db.psycopg.OperationalError))
+
+    def test_cache_reuses_rows_until_facts_rebuilt(self):
+        log = []
+        with self.connect(log):
+            self.assertEqual(db.run("SELECT 1 AS value", [], cache=True), [{"value": 7}])
+            self.assertEqual(db.run("SELECT 1 AS value", [], cache=True), [{"value": 7}])
+        self.assertEqual(sum(1 for sql in log if sql.startswith("SELECT 1")), 1)
+
+    def test_timed_out_query_is_refused_without_running_again(self):
+        log = []
+        with self.connect(log, fail=db.psycopg.errors.QueryCanceled()):
+            with self.assertRaises(db.QueryTooSlow):
+                db.run("SELECT 1 AS value", [])
+            with self.assertRaises(db.QueryTooSlow) as ctx:
+                db.run("SELECT 1 AS value", [])
+        self.assertEqual(sum(1 for sql in log if sql.startswith("SELECT 1")), 1)
+        self.assertIn("không chạy lại", str(ctx.exception))
 
 
 if __name__ == "__main__":
