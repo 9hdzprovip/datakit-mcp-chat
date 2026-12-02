@@ -4,7 +4,7 @@
 - params: kiểm tra và chuẩn hóa tham số mô hình gửi lên.
 - queries: dựng câu SQL (hàm thuần, không đụng database): WHERE, thống kê, phân trang, chia theo vùng.
 - db: chạy SQL chỉ đọc có giới hạn thời gian, cache kết quả, nhớ câu vừa quá giờ.
-- tools: 3 tool data_info, ads_stats, ads_lookup.
+- tools: 4 tool data_info, ads_stats, ads_lookup, calculate.
 - instructions: hướng dẫn gửi kèm cho mô hình.
 
 Không dùng print() trong package này: khi chạy stdio, stdout là kênh giao thức.

@@ -145,6 +145,26 @@ class StatsQueryTest(unittest.TestCase):
         _, _, meta = query("advertisers", ["advertiser_location"])
         self.assertFalse(meta["overlap"])
 
+    def test_share_only_when_each_id_is_in_one_row(self):
+        # Mỗi ID đúng một dòng của mẫu số → có share_percent.
+        for kwargs in ({"group_by": ["topic"]},                                   # thuộc tính creative
+                       {"group_by": ["impression_group"], "region": ["DE"]},      # lọc 1 vùng
+                       {"group_by": ["region", "impression_group"]},              # vùng cố định trong nhóm
+                       {"measure": "advertisers", "group_by": ["advertiser_location"]},
+                       {"measure": "advertisers", "group_by": ["region", "advertiser_location"]},
+                       {"measure": "region_records", "group_by": ["impression_group"]}):
+            self.assertTrue(query(**kwargs)[2]["share"], kwargs)
+        # Một ID nằm được ở nhiều dòng → không có share_percent (vd. câu H02).
+        for kwargs in ({"group_by": ["impression_group"]},
+                       {"group_by": ["region"]},
+                       {"group_by": ["ad_format", "region"]},
+                       {"measure": "advertisers", "group_by": ["duration_bucket", "impression_group"]},
+                       {"measure": "advertisers", "group_by": ["impression_group"], "region": ["DE"]},
+                       {"measure": "advertisers", "group_by": ["region", "topic"]}):
+            _, _, meta = query(**kwargs)
+            self.assertFalse(meta["share"], kwargs)
+            self.assertIn("Không có share_percent", " ".join(meta["notes"]), kwargs)
+
     def test_no_group_by_returns_single_value(self):
         sql, params, meta = query("advertisers")
         self.assertTrue(sql.startswith("SELECT COUNT(*) AS value FROM (SELECT DISTINCT advertiser_id"))
@@ -219,6 +239,44 @@ class ToolTest(unittest.TestCase):
         self.assertEqual([r["share_percent"] for r in result["rows"]], [75.0, 25.0])
         self.assertEqual(result["rows"][0], {"ad_format": "TEXT", "creatives": 75, "share_percent": 75.0})
 
+    def test_no_share_percent_or_total_when_ids_overlap(self):
+        # Ví dụ "học sinh và CLB": A ở cả hai nhóm, tổng các dòng (4) lớn hơn số nhà quảng cáo (3).
+        # Thay share_percent (2/4) bằng percent_of_ids trên 3 nhà quảng cáo khác nhau (2/3).
+        rows = [{"g1": "0-999", "value": 2, "group_sum": 4, "n_groups": 2},
+                {"g1": "1000-9999", "value": 2, "group_sum": 4, "n_groups": 2}]
+        calls, fake = self.fake([rows, [{"value": 3}]])
+        with fake:
+            result = tools.ads_stats("advertisers", group_by=["impression_group"], filters={"region": ["DE"]})
+        self.assertIsNone(result["total"])
+        self.assertEqual(result["id_total"], 3)
+        self.assertEqual(result["rows"][0], {"impression_group": "0-999", "advertisers": 2, "percent_of_ids": 66.67})
+        self.assertIn("Không có share_percent", result["note"])
+        self.assertIn("percent_of_ids", result["note"])
+        # Câu thứ hai là câu đếm không nhóm, cùng bộ lọc.
+        self.assertTrue(calls[1][0].startswith("SELECT COUNT(*) AS value FROM (SELECT DISTINCT advertiser_id"))
+        self.assertEqual(calls[1][1], calls[0][1][:len(calls[1][1])])
+
+    def test_percent_of_ids_skipped_when_total_is_too_slow(self):
+        rows = [{"g1": "Finance", "value": 2, "group_sum": 4, "n_groups": 1}]
+        calls = []
+
+        def fake_run(sql, params=(), cache=False):
+            calls.append(sql)
+            if len(calls) == 2:
+                raise db.QueryTooSlow("quá giờ")
+            return rows
+        with patch.object(db, "run", fake_run):
+            result = tools.ads_stats("advertisers", group_by=["topic"])
+        self.assertNotIn("id_total", result)
+        self.assertEqual(result["rows"][0], {"topic": "Finance", "advertisers": 2})
+
+    def test_no_extra_query_when_share_is_meaningful(self):
+        rows = [{"g1": "TEXT", "value": 3, "group_sum": 3, "n_groups": 1}]
+        calls, fake = self.fake([rows])
+        with fake:
+            tools.ads_stats(group_by=["ad_format"])
+        self.assertEqual(len(calls), 1)
+
     def test_day_series_defaults_to_october(self):
         calls, fake = self.fake([[{"g1": "2026-10-01", "value": 3, "group_sum": 3, "n_groups": 1}]])
         with fake:
@@ -282,6 +340,35 @@ class ToolTest(unittest.TestCase):
         self.assertIn("--refresh-facts", str(ctx.exception))
 
 
+class CalculateTest(unittest.TestCase):
+    def test_arithmetic(self):
+        result = tools.calculate({"chi_text": "1166484 - 493492", "ty_le": "43375 / 690874 * 100",
+                                  "ngoac": "-(2 + 3) * 4", "thap_phan": "95.07 - 93.99"})
+        self.assertEqual(result, {"results": {"chi_text": 672992, "ty_le": 6.2783, "ngoac": -20,
+                                              "thap_phan": 1.08}})
+
+    def test_rejects_anything_but_numbers_and_operators(self):
+        bad = ["__import__('os')", "2 ** 1000", "abs(-1)", "x + 1", "1 // 2", "[1, 2]", "", "1 +"]
+        result = tools.calculate({str(i): e for i, e in enumerate(bad)})
+        self.assertEqual(result["results"], {})
+        self.assertEqual(set(result["errors"]), {str(i) for i in range(len(bad))})
+
+    def test_rejects_thousand_separators_and_division_by_zero(self):
+        result = tools.calculate({"cham": "690.874 - 1", "phay": "690,874 - 1", "chia0": "1 / 0",
+                                  "dung": "6.2780 * 2"})
+        self.assertEqual(result["results"], {"dung": 12.556})
+        self.assertIn("phân cách hàng nghìn", result["errors"]["cham"])
+        self.assertIn("phân cách hàng nghìn", result["errors"]["phay"])
+        self.assertEqual(result["errors"]["chia0"], "chia cho 0")
+
+    def test_limits(self):
+        for bad in ({}, {str(i): "1" for i in range(tools.MAX_EXPRESSIONS + 1)}, "1 + 1"):
+            with self.assertRaises(ToolError):
+                tools.calculate(bad)
+        result = tools.calculate({"dai": "1+" * 150 + "1"})
+        self.assertIn("dài quá", result["errors"]["dai"])
+
+
 class FactsSqlTest(unittest.TestCase):
     def test_scope_uses_named_parameters(self):
         from crawler import facts
@@ -331,7 +418,7 @@ class TransportTest(unittest.TestCase):
         self.assertNotIn("*", security.allowed_hosts)
 
     def test_instructions_name_every_tool(self):
-        for tool in ("data_info", "ads_stats", "ads_lookup"):
+        for tool in ("data_info", "ads_stats", "ads_lookup", "calculate"):
             self.assertIn(tool, instructions.INSTRUCTIONS)
 
     def test_instructions_cover_paging_and_heavy_queries(self):

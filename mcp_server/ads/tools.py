@@ -1,8 +1,11 @@
-"""3 tool của MCP DAC Ads. Hàm thường; mcp_server/ads_server.py đăng ký chúng với MCP server.
+"""4 tool của MCP DAC Ads. Hàm thường; mcp_server/ads_server.py đăng ký chúng với MCP server.
 
 Gọi database qua db.run (không import thẳng tên) để test thay được bằng hàm giả.
 """
 
+import ast
+import operator
+import re
 import time
 from typing import Literal
 
@@ -50,13 +53,25 @@ Measures = Literal[tuple(MEASURES)]
 Dimensions = Literal[tuple(DIMENSIONS)]
 
 
+def _id_total(measure, where):
+    """Số ID khác nhau với cùng bộ lọc (mẫu số của percent_of_ids). Quá giờ thì bỏ qua, giữ kết quả chính."""
+    sql, params, _ = build_stats_query(measure, [], where)
+    try:
+        rows = db.run(sql, params, cache=True)
+    except db.QueryTooSlow:
+        return None
+    return rows[0]["value"] if rows else None
+
+
 def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None = None,
               filters: Filters | None = None, sort: Literal["desc", "asc"] = "desc", limit: int = 10,
               offset: int = 0) -> dict:
     """Thống kê quảng cáo: đếm, phân bố, xếp hạng, tỷ lệ, chuỗi theo ngày/tuần/tháng, so sánh các vùng.
 
     Ghép 3 phần: measure (đếm gì) + group_by (nhóm theo gì, 0–2 chiều) + filters (lọc gì).
-    Kết quả: rows (mỗi dòng có share_percent), total (tổng các nhóm), note (cách đọc số — phải nhắc lại),
+    Kết quả: rows (kèm share_percent, trừ khi một ID nằm được ở nhiều dòng), total (tổng các nhóm, cùng điều
+    kiện), percent_of_ids + id_total (một chiều có trùng ID: % số ID khác nhau có mặt ở nhóm, cộng lại có thể
+    quá 100%), note (cách đọc số — phải nhắc lại),
     n_groups (tổng số nhóm, không chỉ số dòng trả về), page (phân trang), matched_advertisers (khi lọc theo tên).
 
     measure: creatives (creative khác nhau), advertisers (nhà quảng cáo khác nhau), region_records
@@ -137,6 +152,17 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
         if ordered and len(group_by) == 1:
             result_rows.sort(key=lambda row: ordered.index(row[group_by[0]]) if row[group_by[0]] in ordered else 99)
 
+    # Một chiều mà một ID nằm được ở nhiều dòng: không có share_percent, thay bằng % trên số ID khác nhau
+    # (cùng bộ lọc), để câu "bao nhiêu % nhà quảng cáo..." có số đúng mà mô hình không phải tự chia.
+    id_total = None
+    if len(group_by) == 1 and meta["share_overlap"] and result_rows:
+        id_total = _id_total(measure, where)
+        if id_total:
+            for row in result_rows:
+                row["percent_of_ids"] = round(100 * row[measure] / id_total, 2)
+            meta["notes"].append(f"percent_of_ids = % trong id_total={id_total} {measure} khác nhau (cùng bộ lọc) "
+                                 "có mặt ở nhóm đó; các nhóm cộng lại có thể quá 100%.")
+
     result = {
         "measure": measure,
         "group_by": group_by,
@@ -147,6 +173,8 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
         "rows": result_rows,
         "elapsed_ms": round(1000 * (time.monotonic() - started)),
     }
+    if id_total:
+        result["id_total"] = id_total
     if group_by:
         # Trang tính theo nhóm của chiều 1 (một chiều: mỗi nhóm một dòng).
         returned = len({r[group_by[0]] for r in result_rows}) if len(group_by) == 2 else len(result_rows)
@@ -282,3 +310,66 @@ def _lookup(what, name, f, sort, limit, offset, started):
     if what == "creatives" and matched is not None:
         result["matched_advertisers"] = matched
     return result
+
+
+# --- Máy tính ----------------------------------------------------------------------------------
+
+MAX_EXPRESSIONS = 20
+MAX_EXPRESSION_LENGTH = 200
+_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+# "690.874" có thể là số có dấu chấm hàng nghìn kiểu Việt; Python đọc thành 690,874 nên phải từ chối.
+_THOUSANDS = re.compile(r"(?<![\d.])\d{1,3}\.\d{3}(?![\d.])")
+
+
+def _eval(node):
+    """Chỉ nhận số và + - * / ( ); mọi thứ khác (tên, hàm, lũy thừa...) bị từ chối."""
+    if isinstance(node, ast.Expression):
+        return _eval(node.body)
+    if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+        return node.value
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        value = _eval(node.operand)
+        return -value if isinstance(node.op, ast.USub) else value
+    if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
+        return _OPS[type(node.op)](_eval(node.left), _eval(node.right))
+    raise ValueError("chỉ dùng số và + - * / ( )")
+
+
+def _calc_one(text):
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("biểu thức trống")
+    if len(text) > MAX_EXPRESSION_LENGTH:
+        raise ValueError(f"dài quá {MAX_EXPRESSION_LENGTH} ký tự")
+    if "," in text or _THOUSANDS.search(text):
+        raise ValueError("viết số liền, không dấu phân cách hàng nghìn (690874, không phải 690.874 hay 690,874); "
+                         "số thập phân 3 chữ số thì thêm 0 ở cuối (6.2780)")
+    try:
+        value = _eval(ast.parse(text, mode="eval"))
+    except SyntaxError:
+        raise ValueError("sai cú pháp") from None
+    except ZeroDivisionError:
+        raise ValueError("chia cho 0") from None
+    return round(value, 4) if isinstance(value, float) else value
+
+
+def calculate(expressions: dict[str, str]) -> dict:
+    """Máy tính cho mọi phép tính tự làm từ số tool trả: hiệu, tổng, tỷ lệ, chênh lệch, gấp mấy lần.
+
+    Dùng thay cho tính nhẩm (tính nhẩm số lớn dễ sai). Không cần gọi khi tool đã trả sẵn số cần dùng
+    (share_percent, percent_of_ids, total).
+    expressions: {tên: biểu thức}, tối đa 20. Chỉ dùng số và + - * / ( ); viết số liền, không dấu phân cách
+      hàng nghìn (690874, không phải 690.874).
+    Ví dụ: {"chi_text": "1166484 - 493492", "ty_le_phan_tram": "43375 / 690874 * 100"}.
+    Kết quả: results {tên: giá trị} (số thập phân làm tròn 4 chữ số); errors {tên: lý do} nếu có biểu thức sai.
+    """
+    if not isinstance(expressions, dict) or not expressions:
+        raise ToolError("expressions phải là {tên: biểu thức}, ít nhất một biểu thức.")
+    if len(expressions) > MAX_EXPRESSIONS:
+        raise ToolError(f"Tối đa {MAX_EXPRESSIONS} biểu thức mỗi lần gọi.")
+    results, errors = {}, {}
+    for name, text in expressions.items():
+        try:
+            results[name] = _calc_one(text)
+        except ValueError as exc:
+            errors[name] = str(exc)
+    return {"results": results, **({"errors": errors} if errors else {})}
