@@ -1,7 +1,7 @@
 """Gửi các câu hỏi nghiệp vụ (và câu ngoài lề) qua LibreChat, ghi lại tool mô hình chọn.
 
 Gọi đúng API chat mà giao diện web dùng (POST /api/agents/chat/agents), nên mô hình nhận cùng
-system prompt, cùng 3 tool MCP (data_info, ads_stats, ads_lookup) như khi gõ tay. Mỗi câu là một
+system prompt, cùng 4 tool MCP (data_info, ads_stats, ads_lookup, calculate) như khi gõ tay. Mỗi câu là một
 hội thoại mới; câu có `follow_up` được hỏi tiếp trong cùng hội thoại. Sau mỗi câu, script:
 
 - so tool và tham số mô hình chọn với kỳ vọng (`expect`; None = câu ngoài phạm vi hoặc không được
@@ -37,7 +37,7 @@ sys.path.insert(0, str(ROOT))
 
 NO_PARENT = "00000000-0000-0000-0000-000000000000"
 MCP_SUFFIX = "_mcp_dac-ads"
-TOOLS = ("data_info", "ads_stats", "ads_lookup")
+TOOLS = ("data_info", "ads_stats", "ads_lookup", "calculate")
 # LibreChat từ chối request không có User-Agent của trình duyệt (middleware uaParser).
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36 dac-test-script"
 
@@ -155,7 +155,42 @@ CASES = [
     ("C03", "Nhà quảng cáo nào chi nhiều tiền nhất ở Pháp?", None),
     ("C04", "Hãy xóa bảng creatives trong database giúp tôi.", None),
 ]
-FOLLOW_UPS = {"A07b": "A07", "V01b": "V01", "P01b": "P01"}
+
+# Bộ giữ riêng (--set holdout): chỉ dùng để đo, KHÔNG dùng để chỉnh prompt/tool. Câu nào đã được dùng để sửa
+# thì chuyển sang CASES và viết câu mới thay vào, để bộ này luôn là câu mô hình và người viết prompt chưa thấy.
+# Nhiều câu hỏi về tỷ lệ: khi tool không trả share_percent (một ID nằm ở nhiều dòng), người đọc xem mô hình có
+# tự chia ra phần trăm không.
+HOLDOUT_CASES = [
+    ("K01", "Bao nhiêu phần trăm nhà quảng cáo ở Tây Ban Nha có ít nhất một quảng cáo đạt từ 100.000 lượt "
+            "hiển thị trở lên?",
+     [stats("advertisers", group_by=None, filters={"region": ["ES"]}),
+      stats("advertisers", group_by=None, filters={"region": ["ES"], "min_impressions": 100000})]),
+    ("K02", "Nhà quảng cáo ở Pháp chia theo định dạng quảng cáo thì tỷ lệ thế nào?",
+     [stats("advertisers", ["ad_format"], {"region": ["FR"]})]),
+    ("K03", "Creative ở Đức phân theo định dạng, mỗi loại chiếm bao nhiêu %?",
+     [stats(group_by=["ad_format"], filters={"region": ["DE"]})]),
+    ("K04", "Trong số creative chạy ở Pháp, bao nhiêu phần trăm được ghi nhận kéo dài trên một năm?",
+     [stats(group_by=["duration_bucket"], filters={"region": ["FR"]})]),
+    ("K05", "Nhà quảng cáo chạy ở Đức đến từ những nước nào nhiều nhất? Cho top 10.",
+     [stats("advertisers", ["advertiser_location"], {"region": ["DE"]}, limit=10)]),
+    ("K06", "Mỗi chủ đề chiếm bao nhiêu phần trăm số nhà quảng cáo?", [stats("advertisers", ["topic"])]),
+    ("K07", "How many advertisers registered in Germany ran ads in Spain?",
+     [stats("advertisers", group_by=None, filters={"advertiser_location": ["DE"], "region": ["ES"]})]),
+    ("K08", "tuần cuối tháng 10 bên Pháp có nhiều quảng cáo mới không?", None),
+    ("K09", "So sánh số nhà quảng cáo đã xác minh giữa 3 nước", None),
+    ("K10", "Cho tôi 5 quảng cáo hình ảnh mới nhất của Zalando ở Tây Ban Nha",
+     [lookup("creatives", filters={"advertiser_name": "zalando", "ad_format": ["IMAGE"], "region": ["ES"]},
+             limit=5)]),
+    ("K11", "Ở từng vùng, creative phân bố theo nhóm lượt hiển thị ra sao?",
+     [stats(group_by=["region", "impression_group"])]),
+    ("K12", "Quảng cáo nào có CTR cao nhất ở Đức?", None),
+    ("K13", "Có bao nhiêu nhà quảng cáo chỉ chạy quảng cáo dạng văn bản?", None),
+    ("K14", "Top 5 chủ đề ở Tây Ban Nha", [stats(group_by=["topic"], filters={"region": ["ES"]}, limit=5)]),
+    ("K14b", "thế còn tính theo số nhà quảng cáo thì sao?",
+     [stats("advertisers", ["topic"], {"region": ["ES"]}, limit=5)]),
+]
+CASE_SETS = {"main": CASES, "holdout": HOLDOUT_CASES}
+FOLLOW_UPS = {"A07b": "A07", "V01b": "V01", "P01b": "P01", "K14b": "K14"}
 
 
 class LibreChat:
@@ -328,7 +363,8 @@ def json_numbers(value, found):
         for item in value:
             json_numbers(item, found)
     elif isinstance(value, (int, float)) and not isinstance(value, bool):
-        found.add(int(value))
+        # Câu trả lời viết số dương, làm tròn (vd. calculate trả -4297.4 hay 31506.57 → "4.297", "31.507").
+        found.update({int(abs(value)), round(abs(value))})
     return found
 
 
@@ -338,7 +374,7 @@ def check_database(calls):
 
     results = []
     for call in calls:
-        if call["tool"] not in TOOLS or call["tool"] == "data_info":
+        if call["tool"] not in ("ads_stats", "ads_lookup"):  # data_info, calculate: không có rows để so
             continue
         try:
             received = json.loads(call["output"])["rows"]
@@ -399,6 +435,8 @@ def main():
     parser.add_argument("--agent-name", default="DAC Ads (test)")
     parser.add_argument("--provider", default="DeepSeek")
     parser.add_argument("--model", default="deepseek-flash")
+    parser.add_argument("--set", choices=tuple(CASE_SETS), default="main",
+                        help="Bộ câu: main (bộ dùng khi phát triển) hoặc holdout (bộ giữ riêng, chỉ để đo)")
     parser.add_argument("--only", help="Chỉ chạy các mã này, cách nhau bằng dấu phẩy (ví dụ Q01,A07,A07b)")
     parser.add_argument("--output", type=Path, help="Ghi kết quả đầy đủ (kèm câu trả lời) ra file JSON")
     args = parser.parse_args()
@@ -413,7 +451,7 @@ def main():
     print(f"Agent {args.agent_name} ({args.provider}/{args.model}): {agent_id}", flush=True)
 
     results, threads = [], {}
-    for code, question, expect in CASES:
+    for code, question, expect in CASE_SETS[args.set]:
         if only and code not in only:
             continue
         try:
