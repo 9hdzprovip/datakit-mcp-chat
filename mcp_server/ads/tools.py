@@ -9,8 +9,8 @@ from typing import Literal
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import db
-from .catalog import (DIMENSIONS, FINE_TIME_DIMS, LOOKUP_SORTS, MAX_LIMIT, MAX_LOOKUP_CREATIVES, MEASURES,
-                      NOT_AVAILABLE, PERIOD_END, PERIOD_START, SCOPE_NOTE, VERIFICATION, Filters)
+from .catalog import (DIMENSIONS, FINE_TIME_DIMS, KNOWN_HEAVY, LOOKUP_SORTS, MAX_LIMIT, MAX_LOOKUP_CREATIVES,
+                      MEASURES, NOT_AVAILABLE, PERIOD_END, PERIOD_START, SCOPE_NOTE, VERIFICATION, Filters)
 from .params import _choice, _filters, _like, _limit, _offset, _page
 from .queries import build_advertiser_list_query, build_stats_query, build_where, split_plan, too_slow_message
 
@@ -84,7 +84,8 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
       offset=next_offset. Người dùng xin nhiều hơn 50 dòng (vd. top 500): trả trang đầu, nói rõ đang hiện
       1–50 trên tổng page.total, mời gõ "xem tiếp"; không tự gọi liền nhiều trang.
     Câu nặng (không lọc vùng) được server tự chia theo vùng rồi ghép, kết quả vẫn chính xác. Nếu vẫn quá
-      giờ, lỗi trả về kèm kế hoạch chia nhỏ (suggested_calls, merge_rule): làm theo, không gọi lại y hệt.
+      giờ (hoặc là tổ hợp đã đo là chậm), lỗi trả về kèm kế hoạch trả lời từng phần (parts, merge_rule): gọi
+      phần đầu rồi mời người dùng gõ "tiếp"/"tất cả"; không gọi lại y hệt.
 
     Ví dụ:
     - Tổng số nhà quảng cáo toàn phạm vi: measure=advertisers (không group_by). Theo vùng: group_by=[region].
@@ -114,6 +115,11 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
             where.params.extend([PERIOD_START, PERIOD_END])
             where.notes.append(f"Không có bộ lọc ngày nên chỉ lấy {dim.time_col} trong 01–31/10/2026.")
     sql, params, meta = build_stats_query(measure, group_by, where, sort, limit, offset)
+    measured = KNOWN_HEAVY.get((measure, frozenset(group_by)))
+    if measured and not f.model_dump(exclude_none=True):  # đúng điều kiện đã đo: cả phạm vi, không bộ lọc
+        raise ToolError(too_slow_message(
+            f"Câu này đã đo là chậm khi chạy cả phạm vi một lần ({measured}) nên không chạy cả khối.",
+            split_plan(measure, group_by, f)))
     try:
         rows = db.run(sql, params, cache=True)
     except db.QueryTooSlow as exc:

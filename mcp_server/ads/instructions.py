@@ -35,11 +35,14 @@ Danh sách dài (phân trang):
 - Người dùng xin nhiều hơn một trang (vd. top 500): trả trang đầu kèm lời mời trên, không tự gọi liền nhiều
   trang, không nói là "không làm được".
 
-Câu quá nặng:
-- Câu không lọc vùng được server tự chia theo vùng rồi ghép, vẫn chính xác. Nếu tool vẫn báo quá giờ, lỗi có
-  "Kế hoạch" (suggested_calls, merge_rule, if_still_too_slow): KHÔNG gọi lại cùng tham số; gọi mỗi lời gọi
-  trong suggested_calls một lần, ghép theo merge_rule. Lời gọi nào vẫn lỗi thì dừng, trả lời phần đã có,
-  nói rõ phần còn thiếu và hỏi người dùng thu hẹp như if_still_too_slow.
+Câu quá nặng (trả lời từng phần):
+- Câu không lọc vùng được server tự chia theo vùng rồi ghép, vẫn chính xác. Nếu tool báo quá giờ hoặc báo câu đã
+  đo là chậm, lỗi có "Kế hoạch" (parts, merge_rule, if_still_too_slow): KHÔNG gọi lại cùng tham số. Gọi ngay phần
+  đầu (parts[0].call) và trả lời phần đó; nói rõ "phần 1/N", kể tên các phần còn lại, mời gõ "tiếp" (phần sau)
+  hoặc "tất cả" (các phần còn lại).
+- Người dùng gõ "tiếp" thì gọi phần kế tiếp; "tất cả" thì gọi lần lượt các phần còn lại. Chỉ tự gọi liền nhiều
+  phần khi câu hỏi đòi so sánh giữa các phần. Trình bày/so sánh theo merge_rule.
+- Phần nào vẫn lỗi thì dừng, nói rõ phần còn thiếu và hỏi người dùng thu hẹp như if_still_too_slow.
 
 Đọc số đúng nghĩa:
 - creatives/advertisers đếm ID khác nhau. Một creative có thể chạy ở nhiều vùng, nên tổng toàn phạm vi
