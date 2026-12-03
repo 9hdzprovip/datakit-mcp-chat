@@ -50,13 +50,25 @@ Measures = Literal[tuple(MEASURES)]
 Dimensions = Literal[tuple(DIMENSIONS)]
 
 
+def _id_total(measure, where):
+    """Số ID khác nhau với cùng bộ lọc (mẫu số của percent_of_ids). Quá giờ thì bỏ qua, giữ kết quả chính."""
+    sql, params, _ = build_stats_query(measure, [], where)
+    try:
+        rows = db.run(sql, params, cache=True)
+    except db.QueryTooSlow:
+        return None
+    return rows[0]["value"] if rows else None
+
+
 def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None = None,
               filters: Filters | None = None, sort: Literal["desc", "asc"] = "desc", limit: int = 10,
               offset: int = 0) -> dict:
     """Thống kê quảng cáo: đếm, phân bố, xếp hạng, tỷ lệ, chuỗi theo ngày/tuần/tháng, so sánh các vùng.
 
     Ghép 3 phần: measure (đếm gì) + group_by (nhóm theo gì, 0–2 chiều) + filters (lọc gì).
-    Kết quả: rows (mỗi dòng có share_percent), total (tổng các nhóm), note (cách đọc số — phải nhắc lại),
+    Kết quả: rows (kèm share_percent, trừ khi một ID nằm được ở nhiều dòng), total (tổng các nhóm, cùng điều
+    kiện), percent_of_ids + id_total (một chiều có trùng ID: % số ID khác nhau có mặt ở nhóm, cộng lại có thể
+    quá 100%), note (cách đọc số — phải nhắc lại),
     n_groups (tổng số nhóm, không chỉ số dòng trả về), page (phân trang), matched_advertisers (khi lọc theo tên).
 
     measure: creatives (creative khác nhau), advertisers (nhà quảng cáo khác nhau), region_records
@@ -137,6 +149,17 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
         if ordered and len(group_by) == 1:
             result_rows.sort(key=lambda row: ordered.index(row[group_by[0]]) if row[group_by[0]] in ordered else 99)
 
+    # Một chiều mà một ID nằm được ở nhiều dòng: không có share_percent, thay bằng % trên số ID khác nhau
+    # (cùng bộ lọc), để câu "bao nhiêu % nhà quảng cáo..." có số đúng mà mô hình không phải tự chia.
+    id_total = None
+    if len(group_by) == 1 and meta["share_overlap"] and result_rows:
+        id_total = _id_total(measure, where)
+        if id_total:
+            for row in result_rows:
+                row["percent_of_ids"] = round(100 * row[measure] / id_total, 2)
+            meta["notes"].append(f"percent_of_ids = % trong id_total={id_total} {measure} khác nhau (cùng bộ lọc) "
+                                 "có mặt ở nhóm đó; các nhóm cộng lại có thể quá 100%.")
+
     result = {
         "measure": measure,
         "group_by": group_by,
@@ -147,6 +170,8 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
         "rows": result_rows,
         "elapsed_ms": round(1000 * (time.monotonic() - started)),
     }
+    if id_total:
+        result["id_total"] = id_total
     if group_by:
         # Trang tính theo nhóm của chiều 1 (một chiều: mỗi nhóm một dòng).
         returned = len({r[group_by[0]] for r in result_rows}) if len(group_by) == 2 else len(result_rows)
@@ -282,3 +307,4 @@ def _lookup(what, name, f, sort, limit, offset, started):
     if what == "creatives" and matched is not None:
         result["matched_advertisers"] = matched
     return result
+

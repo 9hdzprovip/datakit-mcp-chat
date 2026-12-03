@@ -240,10 +240,23 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, of
     overlap = m.distinct and (
         (measure == "creatives" and per_region_dims and not single_region)
         or (measure == "advertisers" and not set(group_by) <= advertiser_dims))
+    # share_percent = giá trị / tổng các dòng cùng mẫu số (cả bảng; hai chiều: từng nhóm của chiều 1). Chỉ đọc
+    # được là "x% số ID" khi mỗi ID nằm ở đúng một dòng của mẫu số, tức chiều cuối không làm ID bị đếm nhiều
+    # lần. Nếu không thì tỷ lệ (và total một chiều, cùng mẫu số) dễ đọc nhầm nên không trả; tool tính thay
+    # percent_of_ids trên số ID khác nhau (xem tools.ads_stats).
+    last = group_by[-1] if group_by else None
+    region_fixed = single_region or (len(group_by) == 2 and group_by[0] == "region")
+    share_overlap = m.distinct and last is not None and (
+        (measure == "creatives" and DIMENSIONS[last].per_region and not region_fixed)
+        or (measure == "advertisers" and last not in advertiser_dims))
     if overlap:
         notes.append("Một ID có thể thuộc nhiều nhóm (vd. chạy ở nhiều vùng), nên tổng các nhóm lớn hơn số ID "
-                     "khác nhau; share_percent tính trên tổng các nhóm.")
-    meta.update(overlap=overlap, share=measure != "avg_duration_days")
+                     "khác nhau; không cộng các nhóm.")
+    if share_overlap:
+        notes.append("Không có share_percent/total: một ID có thể nằm ở nhiều dòng nên chia cho tổng các dòng "
+                     "không ra tỷ lệ ID.")
+    meta.update(overlap=overlap, share=measure != "avg_duration_days" and not share_overlap,
+                share_overlap=share_overlap)
     return sql, params, meta
 
 

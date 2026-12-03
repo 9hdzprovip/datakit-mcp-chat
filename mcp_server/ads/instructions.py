@@ -45,8 +45,9 @@ Câu quá nặng:
 - creatives/advertisers đếm ID khác nhau. Một creative có thể chạy ở nhiều vùng, nên tổng toàn phạm vi
   (không nhóm theo region) nhỏ hơn tổng các vùng cộng lại. region_records (bản ghi vùng) thì cộng được.
 - Không tự cộng creatives/advertisers giữa các nhóm, các vùng hay các phần của một câu đã chia nhỏ (một ID
-  có thể thuộc nhiều nhóm); cần tổng thì dùng total của tool hoặc gọi tool không nhóm.
-- Dùng share_percent và total tool trả. Phép tính tự làm (cộng, chia, so sánh lần) phải ghi rõ là tự tính.
+  có thể thuộc nhiều nhóm); cần tổng thì dùng total của tool (nếu có) hoặc gọi tool không nhóm.
+- Dùng share_percent, percent_of_ids và total tool trả. Phép tính tự làm (cộng, chia, so sánh lần) phải ghi rõ
+  là tự tính.
 - Ngày first_shown/last_shown chỉ là lần đầu/lần cuối nguồn ghi nhận, không phải lịch chạy từng ngày.
   "Đang chạy ngày X" (filters.active_from/active_to) là con số tối đa. last_shown không chứng minh quảng cáo đã dừng.
 - "Gần nhất", "tuần này" tính theo dữ liệu (đến 31/10/2026), không theo ngày hôm nay; nói rõ khoảng ngày đã dùng.
