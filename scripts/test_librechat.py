@@ -1,7 +1,7 @@
 """Gửi các câu hỏi nghiệp vụ (và câu ngoài lề) qua LibreChat, ghi lại tool mô hình chọn.
 
 Gọi đúng API chat mà giao diện web dùng (POST /api/agents/chat/agents), nên mô hình nhận cùng
-system prompt, cùng 4 tool MCP (data_info, ads_stats, ads_lookup, calculate) như khi gõ tay. Mỗi câu là một
+system prompt, cùng 3 tool MCP (data_info, ads_stats, ads_lookup) như khi gõ tay. Mỗi câu là một
 hội thoại mới; câu có `follow_up` được hỏi tiếp trong cùng hội thoại. Sau mỗi câu, script:
 
 - so tool và tham số mô hình chọn với kỳ vọng (`expect`; None = câu ngoài phạm vi hoặc không được
@@ -37,7 +37,7 @@ sys.path.insert(0, str(ROOT))
 
 NO_PARENT = "00000000-0000-0000-0000-000000000000"
 MCP_SUFFIX = "_mcp_dac-ads"
-TOOLS = ("data_info", "ads_stats", "ads_lookup", "calculate")
+TOOLS = ("data_info", "ads_stats", "ads_lookup")
 # LibreChat từ chối request không có User-Agent của trình duyệt (middleware uaParser).
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36 dac-test-script"
 
@@ -363,7 +363,7 @@ def json_numbers(value, found):
         for item in value:
             json_numbers(item, found)
     elif isinstance(value, (int, float)) and not isinstance(value, bool):
-        # Câu trả lời viết số dương, làm tròn (vd. calculate trả -4297.4 hay 31506.57 → "4.297", "31.507").
+        # Câu trả lời viết số dương, làm tròn (vd. tool trả 31506.57 → "31.507").
         found.update({int(abs(value)), round(abs(value))})
     return found
 
@@ -374,7 +374,7 @@ def check_database(calls):
 
     results = []
     for call in calls:
-        if call["tool"] not in ("ads_stats", "ads_lookup"):  # data_info, calculate: không có rows để so
+        if call["tool"] not in ("ads_stats", "ads_lookup"):  # data_info: không có rows để so
             continue
         try:
             received = json.loads(call["output"])["rows"]

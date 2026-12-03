@@ -340,35 +340,6 @@ class ToolTest(unittest.TestCase):
         self.assertIn("--refresh-facts", str(ctx.exception))
 
 
-class CalculateTest(unittest.TestCase):
-    def test_arithmetic(self):
-        result = tools.calculate({"chi_text": "1166484 - 493492", "ty_le": "43375 / 690874 * 100",
-                                  "ngoac": "-(2 + 3) * 4", "thap_phan": "95.07 - 93.99"})
-        self.assertEqual(result, {"results": {"chi_text": 672992, "ty_le": 6.2783, "ngoac": -20,
-                                              "thap_phan": 1.08}})
-
-    def test_rejects_anything_but_numbers_and_operators(self):
-        bad = ["__import__('os')", "2 ** 1000", "abs(-1)", "x + 1", "1 // 2", "[1, 2]", "", "1 +"]
-        result = tools.calculate({str(i): e for i, e in enumerate(bad)})
-        self.assertEqual(result["results"], {})
-        self.assertEqual(set(result["errors"]), {str(i) for i in range(len(bad))})
-
-    def test_rejects_thousand_separators_and_division_by_zero(self):
-        result = tools.calculate({"cham": "690.874 - 1", "phay": "690,874 - 1", "chia0": "1 / 0",
-                                  "dung": "6.2780 * 2"})
-        self.assertEqual(result["results"], {"dung": 12.556})
-        self.assertIn("phân cách hàng nghìn", result["errors"]["cham"])
-        self.assertIn("phân cách hàng nghìn", result["errors"]["phay"])
-        self.assertEqual(result["errors"]["chia0"], "chia cho 0")
-
-    def test_limits(self):
-        for bad in ({}, {str(i): "1" for i in range(tools.MAX_EXPRESSIONS + 1)}, "1 + 1"):
-            with self.assertRaises(ToolError):
-                tools.calculate(bad)
-        result = tools.calculate({"dai": "1+" * 150 + "1"})
-        self.assertIn("dài quá", result["errors"]["dai"])
-
-
 class FactsSqlTest(unittest.TestCase):
     def test_scope_uses_named_parameters(self):
         from crawler import facts
@@ -418,7 +389,7 @@ class TransportTest(unittest.TestCase):
         self.assertNotIn("*", security.allowed_hosts)
 
     def test_instructions_name_every_tool(self):
-        for tool in ("data_info", "ads_stats", "ads_lookup", "calculate"):
+        for tool in ("data_info", "ads_stats", "ads_lookup"):
             self.assertIn(tool, instructions.INSTRUCTIONS)
 
     def test_instructions_cover_paging_and_heavy_queries(self):

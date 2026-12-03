@@ -11,7 +11,7 @@ App chat (Streamlit) hoặc LibreChat ──> mô hình AI ──(gọi tool)─
 | Thư mục | Nội dung |
 |---|---|
 | `crawler/`, `scripts/crawl.py` | Lấy dữ liệu BigQuery, lưu Parquet, nạp PostgreSQL |
-| `mcp_server/ads_server.py` | MCP server: 3 tool đọc dữ liệu (`data_info`, `ads_stats`, `ads_lookup`) và máy tính `calculate`, kèm hướng dẫn cho mô hình |
+| `mcp_server/ads_server.py` | MCP server: 3 tool linh hoạt (`data_info`, `ads_stats`, `ads_lookup`), kèm hướng dẫn cho mô hình |
 | `chat_app/` | App chat Streamlit: đổi model giữa chừng, lịch sử chat, dự án, trang hướng dẫn |
 | `librechat/` | Cấu hình LibreChat nối với MCP server (giữ song song với app chat) |
 | `db/` | Schema (`init/`) và migration cho database đã có (`migrations/`) |
@@ -118,15 +118,14 @@ Mở http://localhost:8501. Chọn model ở nút dưới ô nhập (đổi đư
 bên, cách dùng ở trang **Hướng dẫn**. Chat và dự án lưu trong `data/chats/`, `data/projects/`.
 
 **LibreChat**: mở http://localhost:3080, tạo tài khoản (lần đầu). Tạo Agent: chọn mô hình, ví dụ DeepSeek
-`deepseek-flash`, thêm MCP server `dac-ads` (chọn đủ 4 tool, gồm `calculate`), lưu rồi chat với Agent đó.
+`deepseek-flash`, thêm MCP server `dac-ads` (3 tool), lưu rồi chat với Agent đó.
 Sau khi tạo tài khoản, đặt `ALLOW_REGISTRATION=false` trong `librechat/.env` rồi chạy lại lệnh trên.
 
 Thử: "Top 10 nhà quảng cáo ở DE?", "Phân bố định dạng quảng cáo ở FR?", "Dữ liệu nạp đến đâu rồi?".
 
 ## MCP server
 
-3 tool đọc dữ liệu, chỉ đọc (`default_transaction_read_only`, timeout 50 giây), và `calculate` (máy tính chỉ nhận số và
-`+ - * / ( )`, để mô hình không tính nhẩm). `ads_stats` ghép thước đo × chiều nhóm ×
+3 tool, chỉ đọc (`default_transaction_read_only`, timeout 50 giây). `ads_stats` ghép thước đo × chiều nhóm ×
 bộ lọc từ danh mục cố định, code tự dựng SQL có tham số, nên mô hình không tự viết SQL. Tool đọc bảng phẳng
 `ad_facts` (dựng lại sau mỗi lần nạp bằng `crawler/facts.py`). Server gửi kèm hướng dẫn cho mô hình
 (`INSTRUCTIONS` trong `ads_server.py`): phạm vi dữ liệu, chọn tool nào, cách đọc số, không bịa số.

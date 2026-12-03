@@ -1,11 +1,8 @@
-"""4 tool của MCP DAC Ads. Hàm thường; mcp_server/ads_server.py đăng ký chúng với MCP server.
+"""3 tool của MCP DAC Ads. Hàm thường; mcp_server/ads_server.py đăng ký chúng với MCP server.
 
 Gọi database qua db.run (không import thẳng tên) để test thay được bằng hàm giả.
 """
 
-import ast
-import operator
-import re
 import time
 from typing import Literal
 
@@ -311,65 +308,3 @@ def _lookup(what, name, f, sort, limit, offset, started):
         result["matched_advertisers"] = matched
     return result
 
-
-# --- Máy tính ----------------------------------------------------------------------------------
-
-MAX_EXPRESSIONS = 20
-MAX_EXPRESSION_LENGTH = 200
-_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
-# "690.874" có thể là số có dấu chấm hàng nghìn kiểu Việt; Python đọc thành 690,874 nên phải từ chối.
-_THOUSANDS = re.compile(r"(?<![\d.])\d{1,3}\.\d{3}(?![\d.])")
-
-
-def _eval(node):
-    """Chỉ nhận số và + - * / ( ); mọi thứ khác (tên, hàm, lũy thừa...) bị từ chối."""
-    if isinstance(node, ast.Expression):
-        return _eval(node.body)
-    if isinstance(node, ast.Constant) and type(node.value) in (int, float):
-        return node.value
-    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
-        value = _eval(node.operand)
-        return -value if isinstance(node.op, ast.USub) else value
-    if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
-        return _OPS[type(node.op)](_eval(node.left), _eval(node.right))
-    raise ValueError("chỉ dùng số và + - * / ( )")
-
-
-def _calc_one(text):
-    if not isinstance(text, str) or not text.strip():
-        raise ValueError("biểu thức trống")
-    if len(text) > MAX_EXPRESSION_LENGTH:
-        raise ValueError(f"dài quá {MAX_EXPRESSION_LENGTH} ký tự")
-    if "," in text or _THOUSANDS.search(text):
-        raise ValueError("viết số liền, không dấu phân cách hàng nghìn (690874, không phải 690.874 hay 690,874); "
-                         "số thập phân 3 chữ số thì thêm 0 ở cuối (6.2780)")
-    try:
-        value = _eval(ast.parse(text, mode="eval"))
-    except SyntaxError:
-        raise ValueError("sai cú pháp") from None
-    except ZeroDivisionError:
-        raise ValueError("chia cho 0") from None
-    return round(value, 4) if isinstance(value, float) else value
-
-
-def calculate(expressions: dict[str, str]) -> dict:
-    """Máy tính cho mọi phép tính tự làm từ số tool trả: hiệu, tổng, tỷ lệ, chênh lệch, gấp mấy lần.
-
-    Dùng thay cho tính nhẩm (tính nhẩm số lớn dễ sai). Không cần gọi khi tool đã trả sẵn số cần dùng
-    (share_percent, percent_of_ids, total).
-    expressions: {tên: biểu thức}, tối đa 20. Chỉ dùng số và + - * / ( ); viết số liền, không dấu phân cách
-      hàng nghìn (690874, không phải 690.874).
-    Ví dụ: {"chi_text": "1166484 - 493492", "ty_le_phan_tram": "43375 / 690874 * 100"}.
-    Kết quả: results {tên: giá trị} (số thập phân làm tròn 4 chữ số); errors {tên: lý do} nếu có biểu thức sai.
-    """
-    if not isinstance(expressions, dict) or not expressions:
-        raise ToolError("expressions phải là {tên: biểu thức}, ít nhất một biểu thức.")
-    if len(expressions) > MAX_EXPRESSIONS:
-        raise ToolError(f"Tối đa {MAX_EXPRESSIONS} biểu thức mỗi lần gọi.")
-    results, errors = {}, {}
-    for name, text in expressions.items():
-        try:
-            results[name] = _calc_one(text)
-        except ValueError as exc:
-            errors[name] = str(exc)
-    return {"results": results, **({"errors": errors} if errors else {})}

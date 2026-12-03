@@ -2,11 +2,10 @@
 
 Chạy qua stdio (Claude Desktop, MCP Inspector) hoặc `--http` (Streamable HTTP tại /mcp, cho LibreChat).
 
-4 tool, chia theo kiểu kết quả:
+3 tool, chia theo kiểu kết quả:
 - data_info: tình trạng dữ liệu và danh mục những gì hỏi được.
 - ads_stats: đếm/phân bố/xếp hạng/chuỗi theo thời gian, ghép từ thước đo × chiều nhóm × bộ lọc.
 - ads_lookup: tra cứu chi tiết (nhà quảng cáo theo tên, danh sách creative kèm link).
-- calculate: máy tính cho phép tính tự làm từ số tool trả (không đụng database).
 
 File này chỉ tạo server và đăng ký tool; phần lõi nằm trong package mcp_server/ads (xem ads/__init__.py).
 Chỉ đọc: kết nối đặt `default_transaction_read_only` và `statement_timeout`. Không gọi BigQuery.
@@ -32,7 +31,6 @@ mcp = MCPServer("dac-ads", instructions=INSTRUCTIONS)
 data_info = mcp.tool()(tools.data_info)
 ads_stats = mcp.tool()(tools.ads_stats)
 ads_lookup = mcp.tool()(tools.ads_lookup)
-calculate = mcp.tool()(tools.calculate)
 
 
 def parse_args(argv=None):
