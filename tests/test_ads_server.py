@@ -393,7 +393,7 @@ class TransportTest(unittest.TestCase):
             self.assertIn(tool, instructions.INSTRUCTIONS)
 
     def test_instructions_cover_paging_and_heavy_queries(self):
-        for phrase in ("has_more", "next_offset", "xem tiếp", "suggested_calls", "KHÔNG gọi lại"):
+        for phrase in ("has_more", "next_offset", "xem tiếp", "parts", "tiếp", "tất cả", "KHÔNG gọi lại"):
             self.assertIn(phrase, instructions.INSTRUCTIONS)
 
 
@@ -491,36 +491,43 @@ class SplitPlanTest(unittest.TestCase):
     def plan(self, measure, group_by, **filters):
         return q.split_plan(measure, group_by, p._filters(filters))
 
+    def calls(self, plan):
+        return [part["call"] for part in plan["parts"]]
+
     def test_scope_wide_splits_by_region_and_drops_region_dimension(self):
         plan = self.plan("advertisers", ["topic", "region"], ad_format=["VIDEO"])
-        self.assertEqual([call["filters"]["region"] for call in plan["suggested_calls"]], [["DE"], ["FR"], ["ES"]])
-        self.assertEqual(plan["suggested_calls"][0]["group_by"], ["topic"])
-        self.assertEqual(plan["suggested_calls"][0]["filters"]["ad_format"], ["VIDEO"])
+        self.assertEqual([call["filters"]["region"] for call in self.calls(plan)], [["DE"], ["FR"], ["ES"]])
+        self.assertEqual([part["part"] for part in plan["parts"]], ["Đức (DE)", "Pháp (FR)", "Tây Ban Nha (ES)"])
+        self.assertEqual(self.calls(plan)[0]["group_by"], ["topic"])
+        self.assertEqual(self.calls(plan)[0]["filters"]["ad_format"], ["VIDEO"])
         self.assertIn("đúng một vùng", plan["merge_rule"])
 
     def test_distinct_counts_must_not_be_added(self):
         plan = self.plan("advertisers", ["duration_bucket", "impression_group"])
-        self.assertEqual(len(plan["suggested_calls"]), 3)
+        self.assertEqual(len(plan["parts"]), 3)
         self.assertIn("KHÔNG cộng", plan["merge_rule"])
         self.assertIn("cộng được", self.plan("region_records", ["topic"])["merge_rule"])
 
     def test_two_regions_split_into_those_regions(self):
         plan = self.plan("creatives", ["topic"], region=["DE", "ES"])
-        self.assertEqual([call["filters"]["region"] for call in plan["suggested_calls"]], [["DE"], ["ES"]])
+        self.assertEqual([call["filters"]["region"] for call in self.calls(plan)], [["DE"], ["ES"]])
 
     def test_one_region_two_dims_splits_dimensions_then_asks_user(self):
         plan = self.plan("advertisers", ["duration_bucket", "impression_group"], region=["DE"])
-        self.assertEqual([call["group_by"] for call in plan["suggested_calls"]],
-                         [["duration_bucket"], ["impression_group"]])
+        self.assertEqual([call["group_by"] for call in self.calls(plan)], [["duration_bucket"], ["impression_group"]])
+        self.assertTrue(plan["parts"][0]["part"].startswith("Bảng theo"))
         plan = self.plan("advertisers", ["topic"], region=["DE"])
-        self.assertEqual(plan["suggested_calls"], [])
+        self.assertEqual(plan["parts"], [])
         self.assertIn("Hỏi người dùng", plan["if_still_too_slow"])
 
-    def test_message_forbids_same_call_and_embeds_plan(self):
+    def test_message_answers_first_part_and_offers_the_rest(self):
         plan = self.plan("advertisers", ["topic"])
         message = q.too_slow_message(db.QueryTooSlow("Truy vấn quá 50 giây nên bị ngắt."), plan)
-        self.assertIn("KHÔNG gọi lại cùng tham số", message)
-        self.assertIn('"suggested_calls"', message)
+        for phrase in ("KHÔNG gọi lại cùng tham số", "parts[0].call", "phần 1/3", '"tiếp"', '"tất cả"', '"parts"'):
+            self.assertIn(phrase, message)
+        message = q.too_slow_message("quá giờ", self.plan("advertisers", ["topic"], region=["DE"]))
+        self.assertIn("if_still_too_slow", message)
+        self.assertNotIn("phần 1/", message)
 
 
 class PagedToolTest(ToolTest):
@@ -550,7 +557,24 @@ class PagedToolTest(ToolTest):
         with patch.object(db, "run", slow), self.assertRaises(ToolError) as ctx:
             tools.ads_stats("advertisers", ["topic", "region"])
         self.assertNotIsInstance(ctx.exception, db.QueryTooSlow)
-        self.assertIn("suggested_calls", str(ctx.exception))
+        self.assertIn('"parts"', str(ctx.exception))
+
+    def test_known_heavy_combo_returns_plan_without_querying(self):
+        calls, fake = self.fake([])
+        with fake, self.assertRaises(ToolError) as ctx:
+            tools.ads_stats("advertisers", ["duration_bucket", "impression_group"])
+        self.assertEqual(calls, [])
+        self.assertIn("82,8 giây", str(ctx.exception))
+        self.assertIn("phần 1/3", str(ctx.exception))
+
+    def test_known_heavy_combo_runs_when_filtered(self):
+        rows = [{"g1": "0-6 ngày", "value": 3, "group_sum": 3, "n_groups": 1}]
+        for kwargs in ({"filters": {"region": ["DE"]}}, {"filters": {"ad_format": ["VIDEO"]}}):
+            calls, fake = self.fake([list(rows), [{"value": 3}]])
+            with fake:
+                result = tools.ads_stats("advertisers", ["duration_bucket"], **kwargs)
+            self.assertTrue(calls, kwargs)
+            self.assertEqual(result["rows"][0]["advertisers"], 3)
 
     def test_lookup_creatives_page_of_twenty(self):
         calls, fake = self.fake([[{"creative_id": f"CR{i}"} for i in range(21)]])

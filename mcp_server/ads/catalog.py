@@ -24,6 +24,16 @@ MAX_NAME_MATCHES = 20     # advertiser_name khớp quá số này thì yêu cầ
 # (nhà quảng cáo × chủ đề × vùng 74,3 → 13,0 s; × vùng 21,6 → 9,2 s). union lúc nhanh lúc chậm hơn nhiều
 # (nhóm lượt hiển thị 9,9 → 48,1 s), sum chậm hơn 1–3 s: không bật, câu quá giờ đi qua split_plan.
 AUTO_SPLIT = {"concat"}
+# Tổ hợp (measure, group_by) đã đo là quá 50 giây khi chạy cả phạm vi, không bộ lọc (cùng file đo ở trên, cột
+# "gộp"). Đúng điều kiện đó thì không chạy thử (khỏi chờ 50 giây vô ích) mà trả ngay kế hoạch chia phần. Có bộ lọc
+# thì chưa đo nên vẫn chạy bình thường; quá giờ thì cũng ra kế hoạch chia phần như mọi câu khác.
+KNOWN_HEAVY = {
+    ("advertisers", frozenset({"duration_bucket", "impression_group"})): "82,8 giây",
+    ("advertisers", frozenset({"duration_bucket"})): "58,7 giây",
+    ("creatives", frozenset({"impression_group"})): "quá 120 giây",
+    ("creatives", frozenset({"first_shown_year", "advertiser"})): "quá 120 giây",
+}
+REGION_NAMES = {"DE": "Đức (DE)", "FR": "Pháp (FR)", "ES": "Tây Ban Nha (ES)"}
 FORMATS = ("TEXT", "IMAGE", "VIDEO")
 VERIFICATION = ("VERIFIED", "UNVERIFIED")
 

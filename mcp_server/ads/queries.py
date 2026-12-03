@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from mcp.server.mcpserver.exceptions import ToolError
 
 from .catalog import (AUTO_SPLIT, DIMENSIONS, DURATION, FORMATS, HAS_BOUNDS, MAX_LIMIT, MAX_NAME_MATCHES,
-                      MAX_ROWS, MAX_TIME_ROWS, MEASURES, PAGE_WINDOW, PERIOD_END, PERIOD_START, REGIONS, SORTS,
-                      VERIFICATION, Filters)
+                      MAX_ROWS, MAX_TIME_ROWS, MEASURES, PAGE_WINDOW, PERIOD_END, PERIOD_START, REGION_NAMES,
+                      REGIONS, SORTS, VERIFICATION, Filters)
 from .params import _choice, _like, _limit, _offset, _region, _regions
 
 
@@ -261,22 +261,25 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, of
 
 
 def split_plan(measure, group_by, f: Filters):
-    """Kế hoạch chia nhỏ khi một câu ads_stats vẫn quá giờ: các lời gọi nhỏ hơn và cách ghép kết quả.
+    """Kế hoạch trả lời từng phần khi một câu ads_stats quá nặng: danh sách phần (mỗi phần một lời gọi nhỏ hơn)
+    và cách trình bày/so sánh các phần.
 
-    - Nhiều vùng (hoặc không lọc vùng): mỗi vùng một lời gọi; chiều region (nếu có) thành chính vùng đó.
-    - Một vùng, hai chiều: mỗi chiều một lời gọi (hai bảng một chiều thay cho bảng chéo).
+    - Nhiều vùng (hoặc không lọc vùng): mỗi vùng một phần; chiều region (nếu có) thành chính vùng đó.
+    - Một vùng, hai chiều: mỗi chiều một phần (hai bảng một chiều thay cho bảng chéo).
     - Một vùng, một chiều: không chia được nữa, phải hỏi người dùng thu hẹp.
+    Mô hình gọi ngay phần đầu, người dùng gõ "tiếp"/"tất cả" để xem các phần sau (xem too_slow_message).
     Hàm thuần.
     """
     group_by = list(group_by or [])
     base = f.model_dump(exclude_none=True, mode="json")
     regions = _regions(f.region) or list(REGIONS)
-    calls = []
+    parts = []
     if len(regions) > 1:
         dims = [d for d in group_by if d != "region"]
-        calls = [{"measure": measure, "group_by": dims, "filters": {**base, "region": [r]}} for r in regions]
+        parts = [{"part": REGION_NAMES[r], "call": {"measure": measure, "group_by": dims,
+                                                    "filters": {**base, "region": [r]}}} for r in regions]
         if "region" in group_by:
-            merge = "Mỗi phần là đúng một vùng: ghép thành cột/bảng theo vùng, số giữ nguyên."
+            merge = "Mỗi phần là đúng một vùng: số giữ nguyên, có thể đặt cạnh nhau thành cột theo vùng."
         elif MEASURES[measure].distinct:
             merge = (f"KHÔNG cộng {measure} giữa các vùng (một ID có thể chạy ở nhiều vùng). Trình bày số từng "
                      "vùng và nói rõ không có tổng toàn phạm vi.")
@@ -285,25 +288,30 @@ def split_plan(measure, group_by, f: Filters):
         else:
             merge = f"{measure} cộng được giữa các vùng (bản ghi vùng không trùng nhau)."
     elif len(group_by) == 2:
-        calls = [{"measure": measure, "group_by": [d], "filters": base} for d in group_by]
+        parts = [{"part": f"Bảng theo {DIMENSIONS[d].description}",
+                  "call": {"measure": measure, "group_by": [d], "filters": base}} for d in group_by]
         merge = ("Hai bảng một chiều riêng, không dựng lại bảng chéo và không cộng chéo giữa hai bảng. Nói rõ "
                  "bảng chéo quá nặng.")
     else:
         merge = None
     ask = ("Hỏi người dùng thu hẹp, gợi ý 2–3 cách bằng lời thường: một định dạng (văn bản/hình ảnh/video), "
            "một chủ đề, một nước đăng ký, hoặc một khoảng ngày ngắn.")
-    return {"suggested_calls": calls, "merge_rule": merge, "if_still_too_slow": ask}
+    return {"parts": parts, "merge_rule": merge, "if_still_too_slow": ask}
 
 
-def too_slow_message(exc, plan):
-    """Lời báo lỗi khi quá giờ: nêu rõ không gọi lại, kèm kế hoạch chia nhỏ (JSON) để mô hình làm theo."""
-    if plan["suggested_calls"]:
-        steps = ("KHÔNG gọi lại cùng tham số. Gọi mỗi lời gọi trong suggested_calls đúng một lần rồi ghép theo "
-                 "merge_rule. Lời gọi nào vẫn quá giờ thì dừng: trả lời phần đã có, nói rõ phần còn thiếu, rồi "
-                 "làm theo if_still_too_slow.")
+def too_slow_message(reason, plan):
+    """Lời báo khi câu quá nặng (quá giờ, hoặc tổ hợp đã đo là chậm): không gọi lại, trả lời từng phần theo
+    kế hoạch (JSON) để mô hình làm theo."""
+    if plan["parts"]:
+        n = len(plan["parts"])
+        steps = (f"KHÔNG gọi lại cùng tham số. Trả lời từng phần: gọi NGAY parts[0].call rồi trả lời phần đó, nói rõ "
+                 f"\"phần 1/{n}\" và tên các phần còn lại, mời người dùng gõ \"tiếp\" (xem phần sau) hoặc \"tất cả\" "
+                 "(chạy các phần còn lại). Chỉ gọi liền nhiều phần khi người dùng nói \"tất cả\" hoặc câu hỏi đòi "
+                 "so sánh giữa các phần. Trình bày/so sánh các phần theo merge_rule. Phần nào vẫn quá giờ thì dừng: "
+                 "nói rõ phần còn thiếu, rồi làm theo if_still_too_slow.")
     else:
         steps = "KHÔNG gọi lại cùng tham số. Không chia nhỏ hơn được nữa: làm theo if_still_too_slow."
-    return f"{exc} {steps} Kế hoạch: {json.dumps(plan, ensure_ascii=False)}"
+    return f"{reason} {steps} Kế hoạch: {json.dumps(plan, ensure_ascii=False)}"
 
 
 def build_advertiser_list_query(where: Where, limit=10, offset=0):

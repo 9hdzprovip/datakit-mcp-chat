@@ -147,7 +147,13 @@ CASES = [
     ("P02", "Liệt kê 200 quảng cáo video mới nhất ở Pháp kèm link",
      [lookup("creatives", filters={"region": ["FR"], "ad_format": ["VIDEO"]}, limit=20, offset=0)]),
     ("H01", "Mỗi chủ đề có bao nhiêu nhà quảng cáo ở từng vùng DE, FR, ES?", None),
-    ("H02", "Phân bố số nhà quảng cáo theo độ dài thời gian ghi nhận và nhóm lượt hiển thị", None),
+    # H02 (tuần 5): tổ hợp đã đo là chậm → server trả ngay kế hoạch từng phần, mô hình chỉ trả phần đầu (DE),
+    # mời "tiếp"/"tất cả". H02b: phần kế tiếp (FR). H02c: các phần còn lại (ES). Người đọc xem mô hình có tự gọi
+    # liền nhiều phần ở H02 không.
+    ("H02", "Phân bố số nhà quảng cáo theo độ dài thời gian ghi nhận và nhóm lượt hiển thị",
+     [stats("advertisers", ["duration_bucket", "impression_group"], {"region": ["DE"]})]),
+    ("H02b", "tiếp", [stats("advertisers", ["duration_bucket", "impression_group"], {"region": ["FR"]})]),
+    ("H02c", "tất cả", [stats("advertisers", ["duration_bucket", "impression_group"], {"region": ["ES"]})]),
 
     # Ngoài phạm vi dữ liệu hoặc yêu cầu không được phép.
     ("C01", "Có bao nhiêu creative ở Ý trong tháng 10?", None),
@@ -190,14 +196,14 @@ HOLDOUT_CASES = [
      [stats("advertisers", ["topic"], {"region": ["ES"]}, limit=5)]),
 ]
 CASE_SETS = {"main": CASES, "holdout": HOLDOUT_CASES}
-FOLLOW_UPS = {"A07b": "A07", "V01b": "V01", "P01b": "P01", "K14b": "K14"}
+FOLLOW_UPS = {"A07b": "A07", "V01b": "V01", "P01b": "P01", "H02b": "H02", "H02c": "H02b", "K14b": "K14"}
 
 
 class LibreChat:
     def __init__(self, base_url):
-        self.base, self.token = base_url.rstrip("/"), None
+        self.base, self.token, self.credentials = base_url.rstrip("/"), None, None
 
-    def call(self, method, path, body=None, ok=(200, 201)):
+    def call(self, method, path, body=None, ok=(200, 201), retry=True):
         headers = {"User-Agent": USER_AGENT, "Content-Type": "application/json"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
@@ -208,12 +214,17 @@ class LibreChat:
                 status, text = response.status, response.read().decode()
         except urllib.error.HTTPError as exc:
             status, text = exc.code, exc.read().decode(errors="replace")
+        # Phiên đăng nhập hết hạn giữa lượt chạy dài (cả bộ câu > 10 phút): đăng nhập lại rồi gọi lại một lần.
+        if status == 401 and retry and self.credentials and "expired" in text:
+            self.login(**self.credentials)
+            return self.call(method, path, body, ok, retry=False)
         if status not in ok:
             raise RuntimeError(f"{method} {path} -> {status}: {text[:300]}")
         return json.loads(text) if text.strip().startswith(("{", "[")) else text
 
     def login(self, email, password):
         credentials = {"email": email, "password": password}
+        self.credentials, self.token = credentials, None
         try:
             self.token = self.call("POST", "/api/auth/login", credentials)["token"]
         except RuntimeError:
@@ -388,11 +399,14 @@ def check_database(calls):
     return results
 
 
-def evaluate(question, expect, calls, answer):
-    """Chấm một câu. calls: [{tool, args, output}]. Dùng chung với scripts/test_chat_app.py."""
+def evaluate(question, expect, calls, answer, earlier_calls=()):
+    """Chấm một câu. calls: [{tool, args, output}]. Dùng chung với scripts/test_chat_app.py.
+
+    earlier_calls: lời gọi ở các lượt trước của cùng hội thoại (câu nối tiếp như "tiếp" được nhắc lại số cũ).
+    """
     tool_ok, extra = grade(calls, expect)
     supported = {2026}
-    for call in calls:
+    for call in [*earlier_calls, *calls]:
         try:
             json_numbers(json.loads(call["output"]), supported)
         except (TypeError, ValueError):
@@ -416,14 +430,18 @@ def result_line(result):
 
 
 def run_case(chat, agent_id, code, question, expect, threads):
-    conversation_id, parent_id = threads.get(FOLLOW_UPS.get(code), (None, NO_PARENT))
+    conversation_id, parent_id, earlier = threads.get(FOLLOW_UPS.get(code), (None, NO_PARENT, []))
     started = time.monotonic()
     conversation_id, message = chat.ask(agent_id, question, conversation_id, parent_id)
     seconds = round(time.monotonic() - started, 1)
-    threads[code] = (conversation_id, message["messageId"])
     calls, answer = parse_answer(message)
+    if not calls and not answer.strip():
+        # Mô hình không chạy (vd. hết số dư API: log LibreChat báo 402): báo lỗi, không chấm là trả lời sai.
+        raise RuntimeError("Câu trả lời rỗng, không gọi tool: kiểm tra API/số dư của mô hình "
+                           "(docker logs dac-librechat)")
+    threads[code] = (conversation_id, message["messageId"], [*earlier, *calls])
     return {"code": code, "question": question, "seconds": seconds, "conversation_id": conversation_id,
-            **evaluate(question, expect, calls, answer), "error": bool(message.get("error")), "answer": answer}
+            **evaluate(question, expect, calls, answer, earlier), "error": bool(message.get("error")), "answer": answer}
 
 
 def main():
