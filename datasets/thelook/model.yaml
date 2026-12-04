@@ -1,15 +1,20 @@
 # Semantic model của thelook_ecommerce: cửa hàng thời trang online, dữ liệu GIẢ LẬP (Google sinh lại hằng ngày).
 # Kiểm tra: python -m unittest tests.test_datakit_spec
 #
-# Cột cá nhân của users (first_name, last_name, email, street_address, postal_code, latitude, longitude,
-# user_geom) KHÔNG liệt kê nên không bao giờ được nạp về.
-# Bảng events, inventory_items, distribution_centers chưa dùng ở bản này.
+# Cột cá nhân KHÔNG liệt kê nên không bao giờ được nạp về: users (first_name, last_name, email, street_address,
+# postal_code, latitude, longitude, user_geom), events (ip_address, postal_code).
+# Cột lặp lại thông tin bảng khác cũng không nạp: inventory_items.product_* (đã có ở products),
+# distribution_centers (tọa độ).
+#
+# Đường từ dòng hàng tới sản phẩm: order_items → inventory_items → products (đi qua món hàng trong kho để có giá
+# vốn thật của món đã bán). order_items.product_id vẫn nạp (ẩn) chỉ để kiểm tra hai đường cho cùng sản phẩm.
 
 name: thelook
 title: Cửa hàng thời trang online TheLook (dữ liệu giả lập)
 description: >
-  Đơn hàng, dòng hàng, sản phẩm và khách hàng của một shop thời trang online giả lập. Một đơn có nhiều
-  dòng hàng; mỗi dòng hàng là một sản phẩm. Thời gian lưu theo UTC. Mốc thời gian của mọi số liệu là ngày
+  Đơn hàng, dòng hàng, món hàng trong kho, sản phẩm, kho, khách hàng và lượt truy cập web của một shop
+  thời trang online giả lập. Một đơn có nhiều dòng hàng; mỗi dòng hàng là một món hàng trong kho (của một
+  sản phẩm, thuộc một kho). Lượt truy cập web gồm cả khách chưa đăng nhập. Thời gian lưu theo UTC. Mốc thời gian của mọi số liệu là ngày
   đặt đơn (orders.created_at); ngày tạo dòng hàng lệch -4 đến +96 giờ so với ngày đặt đơn nên không dùng.
   Ngày giao/gửi hàng có thể nằm ở tương lai (dữ liệu giả lập ghi trước).
 language: vi
@@ -47,11 +52,22 @@ entities:
       id: int
       order_id: int
       product_id: int
+      inventory_item_id: int
       status: text
       created_at: timestamp
       returned_at: timestamp
       sale_price: float
-    hidden: [order_id, product_id]
+    hidden: [order_id, product_id, inventory_item_id]
+  inventory_items:
+    description: món hàng trong kho (từng chiếc, có giá vốn; đã bán khi sold_at có giá trị)
+    key: id
+    columns:
+      id: int
+      product_id: int
+      created_at: timestamp
+      sold_at: timestamp
+      cost: float
+    hidden: [product_id]
   products:
     description: sản phẩm
     key: id
@@ -63,11 +79,38 @@ entities:
       department: text
       cost: float
       retail_price: float
+      distribution_center_id: int
+    hidden: [distribution_center_id]
+  distribution_centers:
+    description: kho hàng
+    key: id
+    columns:
+      id: int
+      name: text
+  events:
+    description: lượt truy cập web (một sự kiện trong một phiên; user_id trống nếu khách chưa đăng nhập)
+    key: id
+    columns:
+      id: int
+      user_id: int
+      session_id: text
+      sequence_number: int
+      created_at: timestamp
+      city: text
+      state: text
+      browser: text
+      traffic_source: text
+      uri: text
+      event_type: text
+    hidden: [user_id, uri]
 
 relationships:
   - {from: order_items.order_id, to: orders}
-  - {from: order_items.product_id, to: products}
+  - {from: order_items.inventory_item_id, to: inventory_items}
+  - {from: inventory_items.product_id, to: products}
+  - {from: products.distribution_center_id, to: distribution_centers}
   - {from: orders.user_id, to: users}
+  - {from: events.user_id, to: users}
 
 measures:
   orders:
@@ -98,6 +141,20 @@ measures:
       - {column: status, op: not_in, value: [Cancelled, Returned]}
     description: giá bán trung bình một dòng hàng (bỏ dòng bị hủy hoặc hoàn)
     format: money
+  cogs:
+    entity: order_items
+    agg: sum
+    column: inventory_items.cost
+    where:
+      - {column: status, op: not_in, value: [Cancelled, Returned]}
+    description: giá vốn hàng bán (giá vốn của các món đã bán, bỏ dòng bị hủy hoặc hoàn)
+    format: money
+  profit:
+    entity: order_items
+    agg: derived
+    formula: revenue - cogs
+    description: lợi nhuận gộp = doanh thu - giá vốn hàng bán
+    format: money
   returned_items:
     entity: order_items
     agg: count
@@ -110,6 +167,39 @@ measures:
     column: age
     description: tuổi trung bình của khách hàng
     format: decimal
+  inventory_units:
+    entity: inventory_items
+    agg: count
+    description: số món hàng đã nhập kho (cả đã bán và còn trong kho)
+  units_in_stock:
+    entity: inventory_items
+    agg: count
+    where:
+      - {column: sold_at, op: is_null}
+    description: số món hàng còn trong kho (chưa bán)
+  stock_value:
+    entity: inventory_items
+    agg: sum
+    column: cost
+    where:
+      - {column: sold_at, op: is_null}
+    description: giá trị tồn kho theo giá vốn
+    format: money
+  events:
+    entity: events
+    agg: count
+    description: số lượt sự kiện web (xem trang, thêm giỏ, mua...)
+  sessions:
+    entity: events
+    agg: count_distinct
+    column: session_id
+    description: số phiên truy cập web
+  purchase_events:
+    entity: events
+    agg: count
+    where:
+      - {column: event_type, op: eq, value: purchase}
+    description: số sự kiện mua hàng trên web
 
 dimensions:
   category:
@@ -134,6 +224,44 @@ dimensions:
     column: department
     type: category
     description: dòng hàng nam/nữ (Men, Women)
+  distribution_center:
+    entity: distribution_centers
+    column: name
+    type: category
+    description: kho hàng (10 kho)
+  stock_date:
+    entity: inventory_items
+    column: created_at
+    type: time
+    grains: [day, week, month, quarter, year]
+    description: ngày món hàng nhập kho
+  event_type:
+    entity: events
+    column: event_type
+    type: category
+    description: loại sự kiện web (home, department, product, cart, purchase, cancel)
+  event_date:
+    entity: events
+    column: created_at
+    type: time
+    grains: [day, week, month, quarter, year]
+    description: ngày của sự kiện web
+  browser:
+    entity: events
+    column: browser
+    type: category
+    description: trình duyệt của lượt truy cập
+  visit_traffic_source:
+    entity: events
+    column: traffic_source
+    type: category
+    description: kênh dẫn tới lượt truy cập (khác kênh khách đến lúc đăng ký)
+  visit_state:
+    entity: events
+    column: state
+    type: category
+    searchable: true
+    description: bang/tỉnh của lượt truy cập (theo IP)
   order_status:
     entity: orders
     column: status
@@ -193,10 +321,8 @@ dimensions:
 default_time: order_date
 
 not_available:
-  - lợi nhuận, giá vốn theo dòng hàng (cần ghép giá vốn sản phẩm với giá bán, chưa hỗ trợ)
-  - lượt truy cập web, giỏ hàng, hành vi duyệt (bảng events chưa nạp)
-  - tồn kho, trung tâm phân phối
-  - tên, email, địa chỉ, tọa độ của khách hàng (không nạp vì là thông tin cá nhân)
+  - tên, email, địa chỉ, tọa độ, IP của khách hàng (không nạp vì là thông tin cá nhân)
+  - đường dẫn trang cụ thể khách đã xem
   - chi phí quảng cáo, chiến dịch marketing
 
 synonyms:
@@ -205,3 +331,7 @@ synonyms:
   customers: [khách, người mua, user]
   items: [sản phẩm bán ra, số món]
   returned_items: [hàng hoàn, trả hàng]
+  profit: [lợi nhuận, lãi, lãi gộp]
+  cogs: [giá vốn]
+  units_in_stock: [tồn kho, hàng tồn]
+  sessions: [lượt truy cập, phiên, visit]

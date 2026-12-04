@@ -4,6 +4,7 @@
   python -m datakit estimate <dataset>              # dry run: số byte nếu phải chạy query (miễn phí)
   python -m datakit snapshot <dataset> [--execute]  # tải về Parquet; bảng có where cần --execute (tính tiền)
   python -m datakit load <dataset> [--snapshot DIR] [--replace]   # nạp snapshot (mặc định: mới nhất) vào PostgreSQL
+  python -m datakit reconcile <dataset>             # so compiler với SQL viết tay (datasets/<tên>/reconcile.yaml)
 """
 
 import argparse
@@ -80,13 +81,27 @@ def cmd_load(args):
     return 0
 
 
+def cmd_reconcile(args):
+    import psycopg
+
+    from . import reconcile
+    from .settings import pg_conninfo
+
+    with psycopg.connect(**pg_conninfo()) as conn:
+        results = reconcile.run(args.dataset, conn)
+    ok = sum(r["ok"] for r in results)
+    print(f"{ok}/{len(results)} khớp")
+    return 0 if ok == len(results) else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m datakit", description="Bộ công cụ chatbot dữ liệu tổng quát")
     sub = parser.add_subparsers(dest="command", required=True)
     for name, func, help_ in (("check", cmd_check, "kiểm tra spec và so cột với nguồn"),
                               ("estimate", cmd_estimate, "ước lượng byte (dry run)"),
                               ("snapshot", cmd_snapshot, "tải nguồn về Parquet"),
-                              ("load", cmd_load, "nạp snapshot vào PostgreSQL")):
+                              ("load", cmd_load, "nạp snapshot vào PostgreSQL"),
+                              ("reconcile", cmd_reconcile, "so compiler với SQL viết tay")):
         p = sub.add_parser(name, help=help_)
         p.add_argument("dataset")
         p.set_defaults(func=func)
@@ -98,6 +113,6 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except spec.SpecError as exc:
+    except (spec.SpecError, ValueError) as exc:
         print(exc, file=sys.stderr)
         return 2

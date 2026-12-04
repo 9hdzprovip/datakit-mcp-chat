@@ -60,11 +60,18 @@ class Condition(_Strict):
 
 
 class Measure(_Strict):
-    """Con số tính ra. count không có column = đếm dòng của entity (cũng là đếm khóa khác nhau)."""
+    """Con số tính ra, ở cấp dòng của entity.
+
+    count không có column = đếm dòng của entity (cũng là đếm khóa khác nhau).
+    column = '<entity cha>.<cột>': lấy cột của entity đi tới được theo quan hệ nhiều → một (mỗi dòng đúng một
+      giá trị), vd. giá vốn của món hàng tính theo từng dòng bán.
+    derived: tính từ các measure khác cùng entity bằng formula, vd. 'revenue - cogs' (+ - * / ngoặc, số).
+    """
 
     entity: str
-    agg: Literal["count", "count_distinct", "sum", "avg", "min", "max"]
+    agg: Literal["count", "count_distinct", "sum", "avg", "min", "max", "derived"]
     column: str | None = None
+    formula: str | None = None
     where: list[Condition] = []
     description: str
     format: Literal["number", "money", "decimal"] = "number"
@@ -232,6 +239,88 @@ def _check_relationships(m, errors):
             parent[a] = b
 
 
+_TOKEN = re.compile(r"\s*(?:(\d+(?:\.\d+)?)|([a-z][a-z0-9_]*)|([-+*/()]))")
+
+
+def formula_tokens(formula):
+    """Tách formula thành token [(loại, giá trị)], loại ∈ num/name/op. Sai cú pháp → ValueError."""
+    tokens, pos = [], 0
+    text = formula.rstrip()
+    while pos < len(text):
+        match = _TOKEN.match(text, pos)
+        if not match:
+            raise ValueError(f"ký tự không hợp lệ ở vị trí {pos + 1}")
+        num, name, op = match.groups()
+        tokens.append(("num", num) if num else ("name", name) if name else ("op", op))
+        pos = match.end()
+    # Kiểm tra xen kẽ toán hạng/toán tử và ngoặc cân bằng.
+    expect_operand, depth = True, 0
+    for kind, value in tokens:
+        if expect_operand:
+            if kind in ("num", "name"):
+                expect_operand = False
+            elif value == "(":
+                depth += 1
+            elif value != "-":          # dấu âm một ngôi
+                raise ValueError(f"thiếu toán hạng trước '{value}'")
+        elif value == ")":
+            depth -= 1
+            if depth < 0:
+                raise ValueError("thừa dấu ')'")
+        elif kind == "op" and value != "(":
+            expect_operand = True
+        else:
+            raise ValueError(f"thiếu toán tử trước '{value}'")
+    if not tokens or expect_operand or depth:
+        raise ValueError("biểu thức chưa hoàn chỉnh")
+    return tokens
+
+
+def upward_path(m, start, target):
+    """Các quan hệ nhiều → một đi từ entity start lên target, hoặc None nếu không đi được theo chiều đó."""
+    frontier, seen = [(start, [])], {start}
+    while frontier:
+        current, path = frontier.pop()
+        if current == target:
+            return path
+        for r in m.relationships:
+            if r.from_entity == current and r.to in m.entities and r.to not in seen:
+                seen.add(r.to)
+                frontier.append((r.to, path + [r]))
+    return None
+
+
+def measure_column(m, ms):
+    """(entity, cột) mà measure đọc; column có dạng '<entity>.<cột>' khi lấy cột của entity cha."""
+    if ms.column and "." in ms.column:
+        owner, col = ms.column.split(".", 1)
+        return owner, col
+    return ms.entity, ms.column
+
+
+def _check_derived(m, name, ms, label, errors):
+    if ms.column is not None or ms.where:
+        errors.append(f"{label}: derived chỉ có formula, không có column/where")
+    if not ms.formula:
+        errors.append(f"{label}: derived cần formula, vd. 'revenue - cogs'")
+        return
+    try:
+        tokens = formula_tokens(ms.formula)
+    except ValueError as exc:
+        errors.append(f"{label}: formula sai ({exc})")
+        return
+    for kind, ref in tokens:
+        if kind != "name":
+            continue
+        other = m.measures.get(ref)
+        if other is None:
+            errors.append(f"{label}: formula dùng '{ref}' không phải measure")
+        elif other.agg == "derived":
+            errors.append(f"{label}: formula dùng '{ref}' cũng là derived (chưa hỗ trợ lồng nhau)")
+        elif other.entity != ms.entity:
+            errors.append(f"{label}: '{ref}' thuộc entity '{other.entity}', khác '{ms.entity}'")
+
+
 def _check_measures(m, errors):
     for name, ms in m.measures.items():
         label = f"measure '{name}'"
@@ -239,13 +328,27 @@ def _check_measures(m, errors):
         if entity is None:
             errors.append(f"{label}: entity '{ms.entity}' chưa khai báo")
             continue
-        if ms.column is None:
+        if ms.agg == "derived":
+            _check_derived(m, name, ms, label, errors)
+            continue
+        if ms.formula is not None:
+            errors.append(f"{label}: chỉ derived mới có formula")
+        owner, column = measure_column(m, ms)
+        if owner != ms.entity:
+            if owner not in m.entities:
+                errors.append(f"{label}: entity '{owner}' trong column chưa khai báo")
+                continue
+            if upward_path(m, ms.entity, owner) is None:
+                errors.append(f"{label}: không đi được từ '{ms.entity}' lên '{owner}' theo quan hệ nhiều → một")
+                continue
+        source = m.entities[owner]
+        if column is None:
             if ms.agg != "count":
                 errors.append(f"{label}: agg '{ms.agg}' cần column")
-        elif ms.column not in entity.columns:
-            errors.append(f"{label}: cột '{ms.column}' không có trong entity '{ms.entity}'")
+        elif column not in source.columns:
+            errors.append(f"{label}: cột '{column}' không có trong entity '{owner}'")
         else:
-            col_type = entity.columns[ms.column]
+            col_type = source.columns[column]
             if ms.agg in ("sum", "avg") and col_type not in NUMERIC:
                 errors.append(f"{label}: '{ms.agg}' cần cột số, '{ms.column}' là '{col_type}'")
             if ms.agg in ("min", "max") and col_type not in NUMERIC | TEMPORAL:

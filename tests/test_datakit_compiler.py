@@ -1,0 +1,246 @@
+"""Kiểm thử compiler của datakit: join theo cây quan hệ, chống đếm trùng, bộ lọc, derived. Không cần database."""
+
+import unittest
+from datetime import date
+
+from datakit import spec
+from datakit.compiler import (CompileError, Filter, GroupBy, Request, bucket_labels, compile_stats, filter_sql,
+                              tree_path)
+
+MODEL = {
+    "name": "shop", "title": "Shop",
+    "entities": {
+        "customers": {"description": "khách", "key": "id",
+                      "columns": {"id": "int", "country": "text", "age": "int", "signup": "timestamp"}},
+        "orders": {"description": "đơn", "key": "id",
+                   "columns": {"id": "int", "customer_id": "int", "status": "text", "created_at": "timestamp"}},
+        "items": {"description": "dòng hàng", "key": "id",
+                  "columns": {"id": "int", "order_id": "int", "product_id": "int", "price": "float",
+                              "status": "text"}},
+        "products": {"description": "sản phẩm", "key": "id",
+                     "columns": {"id": "int", "category": "text", "cost": "float", "launched": "date"}},
+    },
+    "relationships": [{"from": "orders.customer_id", "to": "customers"},
+                      {"from": "items.order_id", "to": "orders"},
+                      {"from": "items.product_id", "to": "products"}],
+    "measures": {
+        "orders": {"entity": "orders", "agg": "count", "description": "số đơn"},
+        "customers": {"entity": "customers", "agg": "count", "description": "số khách"},
+        "avg_age": {"entity": "customers", "agg": "avg", "column": "age", "description": "tuổi tb"},
+        "revenue": {"entity": "items", "agg": "sum", "column": "price", "description": "doanh thu",
+                    "where": [{"column": "status", "op": "ne", "value": "cancelled"}]},
+        "cogs": {"entity": "items", "agg": "sum", "column": "products.cost", "description": "giá vốn",
+                 "where": [{"column": "status", "op": "ne", "value": "cancelled"}]},
+        "profit": {"entity": "items", "agg": "derived", "formula": "revenue - cogs", "description": "lãi"},
+        "margin": {"entity": "items", "agg": "derived", "formula": "(revenue - cogs) / revenue * 100",
+                   "description": "biên"},
+        "statuses": {"entity": "orders", "agg": "count_distinct", "column": "status", "description": "số trạng thái"},
+    },
+    "dimensions": {
+        "country": {"entity": "customers", "column": "country", "type": "category", "description": "nước"},
+        "age_group": {"entity": "customers", "column": "age", "type": "bucket", "bins": [18, 30],
+                      "description": "nhóm tuổi"},
+        "order_date": {"entity": "orders", "column": "created_at", "type": "time",
+                       "grains": ["day", "month", "year"], "description": "ngày đặt"},
+        "status": {"entity": "orders", "column": "status", "type": "category", "description": "trạng thái"},
+        "category": {"entity": "products", "column": "category", "type": "category", "description": "danh mục",
+                     "searchable": True},
+        "launch_date": {"entity": "products", "column": "launched", "type": "time", "grains": ["month"],
+                        "description": "ngày ra mắt"},
+    },
+}
+
+
+def model():
+    return spec.parse_model(MODEL)
+
+
+def stats(measures, group_by=(), filters=(), **kw):
+    groups = [GroupBy(*g) if isinstance(g, tuple) else GroupBy(g) for g in group_by]
+    return compile_stats(model(), "shop", Request(list(measures), groups, [Filter(*f) for f in filters], **kw))
+
+
+class TreePathTest(unittest.TestCase):
+    def test_directions(self):
+        m = model()
+        self.assertEqual([(e, d) for e, d, _ in tree_path(m, "items", "customers")],
+                         [("orders", "up"), ("customers", "up")])
+        self.assertEqual([(e, d) for e, d, _ in tree_path(m, "customers", "products")],
+                         [("orders", "down"), ("items", "down"), ("products", "up")])
+        self.assertEqual(tree_path(m, "orders", "orders"), [])
+
+
+class FanoutTest(unittest.TestCase):
+    def test_upward_only_is_plain_and_has_share(self):
+        c = stats(["revenue"], ["country"])
+        self.assertNotIn("SELECT DISTINCT", c.sql)
+        self.assertIn('LEFT JOIN "ds_shop"."orders" "t_orders" ON "t_orders"."id" = "t_items"."order_id"', c.sql)
+        self.assertIn('LEFT JOIN "ds_shop"."customers" "t_customers" ON "t_customers"."id" = "t_orders"."customer_id"',
+                      c.sql)
+        self.assertEqual(c.share_columns, {"revenue": "revenue_share_percent"})
+        self.assertEqual(c.overlap, {"revenue": False})
+        self.assertFalse(any("nhiều nhóm" in n for n in c.notes))
+
+    def test_downward_dedupes_and_drops_share(self):
+        """Số đơn theo danh mục: một đơn có nhiều danh mục → DISTINCT (nhóm, khóa đơn), không share_percent."""
+        c = stats(["orders"], ["category"])
+        self.assertIn("SELECT DISTINCT", c.sql)
+        self.assertIn('"t_orders"."id" AS "_k"', c.sql)
+        self.assertIn('LEFT JOIN "ds_shop"."items" "t_items" ON "t_items"."order_id" = "t_orders"."id"', c.sql)
+        self.assertEqual(c.share_columns, {})
+        self.assertEqual(c.overlap, {"orders": True})
+        self.assertTrue(any("orders: một dòng có thể thuộc nhiều nhóm" in n for n in c.notes))
+
+    def test_filter_on_child_counts_each_parent_once(self):
+        """Số khách từng mua danh mục X: lọc ở phía "nhiều" nhưng vẫn đếm mỗi khách một lần."""
+        c = stats(["customers"], filters=[("category", "eq", "Jeans")])
+        self.assertIn("SELECT DISTINCT", c.sql)
+        self.assertIn('"t_products"."category" = %s::text', c.sql)
+        self.assertEqual(c.params, ["Jeans"])
+
+    def test_single_count_distinct_dedupes_first(self):
+        c = stats(["statuses"], ["country"])
+        self.assertIn('SELECT DISTINCT "t_customers"."country" AS "g0", "t_orders"."status" AS "v0"', c.sql)
+        self.assertIn('COUNT("v0") AS "statuses"', c.sql)
+        self.assertNotIn('"_k"', c.sql)
+        c = stats(["statuses", "orders"], ["country"])     # có measure khác: giữ COUNT(DISTINCT)
+        self.assertIn('COUNT(DISTINCT "v0")', c.sql)
+
+    def test_count_distinct_of_non_key_overlaps(self):
+        self.assertEqual(stats(["statuses"], ["country"]).overlap, {"statuses": True})
+        self.assertEqual(stats(["statuses"]).overlap, {"statuses": False})
+
+
+class MeasureTest(unittest.TestCase):
+    def test_measure_condition_and_params_order(self):
+        c = stats(["revenue"], ["country"], [("country", "in", ["VN", "US"])], limit=5, offset=10)
+        self.assertIn('("t_items"."status" IS DISTINCT FROM %s::text) AS "c0"', c.sql)
+        self.assertIn('SUM("v0") FILTER (WHERE "c0") AS "revenue"', c.sql)
+        self.assertEqual(c.params, ["cancelled", ["VN", "US"], 5, 10])
+
+    def test_parent_column_joins_up(self):
+        c = stats(["cogs"])
+        self.assertIn('"t_products"."cost" AS "v0"', c.sql)
+        self.assertIn('LEFT JOIN "ds_shop"."products"', c.sql)
+        self.assertNotIn("SELECT DISTINCT", c.sql)
+
+    def test_derived_uses_components_and_safe_division(self):
+        c = stats(["profit", "margin"], ["country"])
+        self.assertIn('"revenue"::numeric - "cogs"::numeric AS "profit"', c.sql)
+        self.assertIn('/ NULLIF("revenue"::numeric, 0) * 100 AS "margin"', c.sql)
+        self.assertEqual(c.measure_columns, ["profit", "margin"])
+        self.assertEqual(c.share_columns, {})
+
+    def test_measures_from_two_entities_are_combined(self):
+        c = stats(["revenue", "orders"], [("order_date", "month")])
+        self.assertIn("UNION ALL", c.sql)
+        self.assertIn('MAX("revenue") AS "revenue"', c.sql)
+        self.assertIn('NULL AS "orders"', c.sql)
+        self.assertEqual(c.overlap, {"revenue": False, "orders": False})
+
+    def test_empty_groups_are_dropped(self):
+        """Nhóm không có dòng nào thỏa điều kiện measure (vd. mọi dòng đều bị hủy) không hiện ra."""
+        c = stats(["revenue", "orders"], ["country"])
+        self.assertIn('FROM r WHERE "revenue" IS NOT NULL OR "orders" > 0', c.sql)
+        self.assertIn('WHERE "cogs" IS NOT NULL', stats(["profit"], ["country"]).sql.replace(
+            '"revenue" IS NOT NULL OR ', ""))
+
+    def test_count_without_groups_has_no_limit(self):
+        c = stats(["orders"])
+        self.assertNotIn("LIMIT", c.sql)
+        self.assertEqual(c.params, [])
+
+    def test_unknown_measure(self):
+        with self.assertRaises(CompileError) as ctx:
+            stats(["sales"])
+        self.assertIn("revenue", str(ctx.exception))
+
+
+class DimensionTest(unittest.TestCase):
+    def test_time_grain(self):
+        c = stats(["orders"], [("order_date", "year")])
+        self.assertIn("date_trunc('year', (\"t_orders\".\"created_at\" AT TIME ZONE 'UTC'))::date AS \"g0\"", c.sql)
+        self.assertIn('ORDER BY "g0" ASC NULLS LAST', c.sql)
+        with self.assertRaises(CompileError):
+            stats(["orders"], [("order_date", "week")])
+        with self.assertRaises(CompileError):
+            stats(["orders"], [("country", "month")])
+
+    def test_time_default_grain_is_month(self):
+        self.assertIn("date_trunc('month'", stats(["orders"], ["order_date"]).sql)
+
+    def test_bucket_labels_and_order(self):
+        m = model()
+        self.assertEqual(bucket_labels(m.dimensions["age_group"], "int"), ["< 18", "18–29", "30+"])
+        self.assertEqual(bucket_labels(spec.Dimension(entity="x", column="y", type="bucket", bins=[0.5, 1],
+                                                      description="d"), "float"), ["< 0.5", "0.5–<1", "1+"])
+        c = stats(["customers"], ["age_group"])
+        self.assertIn("WHEN \"t_customers\".\"age\" < 18 THEN '< 18'", c.sql)
+        self.assertIn('"o0"', c.sql)
+        self.assertIn('ORDER BY "o0" ASC NULLS LAST', c.sql)
+
+    def test_two_dimensions_share_within_first(self):
+        c = stats(["revenue"], ["country", "category"])
+        self.assertIn('OVER (PARTITION BY "g0")', c.sql)
+        self.assertIn('ORDER BY "g0" ASC NULLS LAST, "revenue" DESC NULLS LAST', c.sql)
+
+    def test_group_limits(self):
+        with self.assertRaises(CompileError):
+            stats(["orders"], ["country", "status", "category"])
+        with self.assertRaises(CompileError):
+            stats(["orders"], ["country", "country"])
+
+
+class FilterTest(unittest.TestCase):
+    def f(self, dim, op, value=None):
+        return filter_sql(model(), Filter(dim, op, value))
+
+    def test_time_filter_includes_whole_last_day(self):
+        sql, params, entity = self.f("order_date", "lte", "2024-01-31")
+        self.assertEqual(sql, "\"t_orders\".\"created_at\" < (%s::date + 1)::timestamp AT TIME ZONE 'UTC'")
+        self.assertEqual(params, [date(2024, 1, 31)])
+        self.assertEqual(entity, "orders")
+        sql, params, _ = self.f("order_date", "eq", "2024-01-31")
+        self.assertEqual(len(params), 2)
+
+    def test_date_column_filter(self):
+        sql, params, _ = self.f("launch_date", "gte", "2024-01-01")
+        self.assertEqual((sql, params), ('"t_products"."launched" >= %s::date', [date(2024, 1, 1)]))
+
+    def test_bad_date(self):
+        with self.assertRaises(CompileError):
+            self.f("order_date", "gte", "31/01/2024")
+
+    def test_contains_escapes_wildcards(self):
+        sql, params, _ = self.f("category", "contains", "50%_off")
+        self.assertEqual(sql, '"t_products"."category" ILIKE %s')
+        self.assertEqual(params, ["%50\\%\\_off%"])
+
+    def test_bucket_filter_by_label(self):
+        sql, params, _ = self.f("age_group", "in", ["18–29", "30+"])
+        self.assertIn("= ANY(%s::text[])", sql)
+        with self.assertRaises(CompileError) as ctx:
+            self.f("age_group", "eq", "20-30")
+        self.assertIn("18–29", str(ctx.exception))
+
+    def test_op_not_allowed_for_type(self):
+        with self.assertRaises(CompileError):
+            self.f("country", "gte", "VN")
+        with self.assertRaises(CompileError):
+            self.f("order_date", "contains", "2024")
+
+    def test_value_shape(self):
+        with self.assertRaises(CompileError):
+            self.f("country", "in", "VN")
+        with self.assertRaises(CompileError):
+            self.f("country", "eq", ["VN"])
+        with self.assertRaises(CompileError):
+            self.f("country", "eq", 5)
+
+    def test_unknown_dimension(self):
+        with self.assertRaises(CompileError):
+            self.f("city", "eq", "Hanoi")
+
+
+if __name__ == "__main__":
+    unittest.main()

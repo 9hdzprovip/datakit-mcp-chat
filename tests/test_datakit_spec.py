@@ -161,6 +161,71 @@ class InvalidModelTest(unittest.TestCase):
         self.assertEqual(len(ctx.exception.errors), 2)
 
 
+class ParentColumnAndDerivedTest(unittest.TestCase):
+    """Measure đọc cột của entity cha (nhiều → một) và measure tính từ measure khác."""
+
+    def parse(self, **measures):
+        data = minimal()
+        data["measures"].update(measures)
+        return spec.parse_model(data)
+
+    def errors(self, **measures):
+        with self.assertRaises(spec.SpecError) as ctx:
+            self.parse(**measures)
+        return "\n".join(ctx.exception.errors)
+
+    def test_parent_column_is_valid(self):
+        m = self.parse(buyer_age={"entity": "orders", "agg": "avg", "column": "customers.age", "description": "x"})
+        self.assertEqual(spec.measure_column(m, m.measures["buyer_age"]), ("customers", "age"))
+
+    def test_child_column_is_rejected(self):
+        """Đi xuống phía "nhiều" (một khách nhiều đơn) thì mỗi dòng không còn đúng một giá trị."""
+        err = self.errors(spend={"entity": "customers", "agg": "sum", "column": "orders.amount", "description": "x"})
+        self.assertIn("không đi được từ 'customers' lên 'orders'", err)
+
+    def test_parent_column_must_exist(self):
+        err = self.errors(x={"entity": "orders", "agg": "avg", "column": "customers.height", "description": "x"})
+        self.assertIn("cột 'height' không có trong entity 'customers'", err)
+        err = self.errors(x={"entity": "orders", "agg": "avg", "column": "shops.size", "description": "x"})
+        self.assertIn("entity 'shops'", err)
+
+    def test_derived_is_valid(self):
+        m = self.parse(avg_order={"entity": "orders", "agg": "derived", "formula": "revenue / order_count",
+                                  "description": "x", "format": "money"})
+        self.assertEqual(m.measures["avg_order"].formula, "revenue / order_count")
+
+    def test_derived_errors(self):
+        cases = [
+            ({"formula": "revenue - profit"}, "'profit' không phải measure"),
+            ({"formula": "revenue -"}, "formula sai"),
+            ({}, "derived cần formula"),
+            ({"formula": "revenue", "column": "amount"}, "không có column/where"),
+        ]
+        for extra, expected in cases:
+            with self.subTest(extra=extra):
+                err = self.errors(x={"entity": "orders", "agg": "derived", "description": "x", **extra})
+                self.assertIn(expected, err)
+
+    def test_derived_must_use_same_entity_and_no_nesting(self):
+        err = self.errors(customers_n={"entity": "customers", "agg": "count", "description": "x"},
+                          x={"entity": "orders", "agg": "derived", "formula": "revenue / customers_n",
+                             "description": "x"})
+        self.assertIn("thuộc entity 'customers'", err)
+        err = self.errors(a={"entity": "orders", "agg": "derived", "formula": "revenue * 2", "description": "x"},
+                          b={"entity": "orders", "agg": "derived", "formula": "a + 1", "description": "x"})
+        self.assertIn("cũng là derived", err)
+
+    def test_formula_only_on_derived(self):
+        err = self.errors(x={"entity": "orders", "agg": "count", "formula": "revenue", "description": "x"})
+        self.assertIn("chỉ derived mới có formula", err)
+
+    def test_formula_tokens(self):
+        self.assertEqual(spec.formula_tokens("(a - b) / a * 100")[-1], ("num", "100"))
+        for bad in ("a -", "a b", "(a", "a)", "a ** b", "A + b", ""):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                spec.formula_tokens(bad)
+
+
 class SourceTest(unittest.TestCase):
     def setUp(self):
         self.model = spec.parse_model(minimal())

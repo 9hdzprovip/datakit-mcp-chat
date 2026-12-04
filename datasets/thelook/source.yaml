@@ -1,11 +1,14 @@
 # Lấy dữ liệu ở đâu. Chỉ các cột khai báo trong model.yaml được đọc từ nguồn.
-# Cả 4 bảng ~0,04 GB (metadata 04/12/2026); bảng được sinh lại hằng ngày nên mọi đối chiếu số dùng snapshot đã tải.
+# 7 bảng ~0,5 GB (metadata 04/12/2026; events 0,39 GB); bảng được sinh lại hằng ngày nên mọi đối chiếu số dùng snapshot đã tải.
 
 connector: bigquery
 dataset: bigquery-public-data.thelook_ecommerce
-max_bytes_billed: 1000000000   # 1 GB, dư nhiều so với 0,04 GB
+max_bytes_billed: 1000000000   # 1 GB, dư so với 0,5 GB của cả 7 bảng
 tables:
   users: {table: users}
   orders: {table: orders}
   order_items: {table: order_items}
   products: {table: products}
+  inventory_items: {table: inventory_items}
+  distribution_centers: {table: distribution_centers}
+  events: {table: events}
