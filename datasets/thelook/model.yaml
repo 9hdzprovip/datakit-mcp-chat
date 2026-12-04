@@ -1,0 +1,205 @@
+# Semantic model của thelook_ecommerce: cửa hàng thời trang online, dữ liệu GIẢ LẬP (Google sinh lại hằng ngày).
+# Kiểm tra: python -m unittest tests.test_datakit_spec
+#
+# Cột cá nhân của users (first_name, last_name, email, street_address, postal_code, latitude, longitude,
+# user_geom) KHÔNG liệt kê nên không bao giờ được nạp về.
+# Bảng events, inventory_items, distribution_centers chưa dùng ở bản này.
+
+name: thelook
+title: Cửa hàng thời trang online TheLook (dữ liệu giả lập)
+description: >
+  Đơn hàng, dòng hàng, sản phẩm và khách hàng của một shop thời trang online giả lập. Một đơn có nhiều
+  dòng hàng; mỗi dòng hàng là một sản phẩm. Thời gian lưu theo UTC.
+language: vi
+
+entities:
+  users:
+    description: khách hàng
+    key: id
+    columns:
+      id: int
+      age: int
+      gender: text
+      city: text
+      state: text
+      country: text
+      traffic_source: text
+      created_at: timestamp
+  orders:
+    description: đơn hàng
+    key: order_id
+    columns:
+      order_id: int
+      user_id: int
+      status: text
+      created_at: timestamp
+      shipped_at: timestamp
+      delivered_at: timestamp
+      returned_at: timestamp
+      num_of_item: int
+    hidden: [user_id]
+  order_items:
+    description: dòng hàng (một sản phẩm trong một đơn)
+    key: id
+    columns:
+      id: int
+      order_id: int
+      product_id: int
+      status: text
+      created_at: timestamp
+      returned_at: timestamp
+      sale_price: float
+    hidden: [order_id, product_id]
+  products:
+    description: sản phẩm
+    key: id
+    columns:
+      id: int
+      name: text
+      brand: text
+      category: text
+      department: text
+      cost: float
+      retail_price: float
+
+relationships:
+  - {from: order_items.order_id, to: orders}
+  - {from: order_items.product_id, to: products}
+  - {from: orders.user_id, to: users}
+
+measures:
+  orders:
+    entity: orders
+    agg: count
+    description: số đơn hàng
+  items:
+    entity: order_items
+    agg: count
+    description: số dòng hàng (số sản phẩm bán ra, tính cả dòng bị hủy/hoàn)
+  customers:
+    entity: users
+    agg: count
+    description: số khách hàng
+  revenue:
+    entity: order_items
+    agg: sum
+    column: sale_price
+    where:
+      - {column: status, op: not_in, value: [Cancelled, Returned]}
+    description: doanh thu (tổng giá bán, bỏ dòng hàng bị hủy hoặc hoàn)
+    format: money
+  avg_item_price:
+    entity: order_items
+    agg: avg
+    column: sale_price
+    where:
+      - {column: status, op: not_in, value: [Cancelled, Returned]}
+    description: giá bán trung bình một dòng hàng (bỏ dòng bị hủy hoặc hoàn)
+    format: money
+  returned_items:
+    entity: order_items
+    agg: count
+    where:
+      - {column: status, op: eq, value: Returned}
+    description: số dòng hàng bị hoàn
+  avg_customer_age:
+    entity: users
+    agg: avg
+    column: age
+    description: tuổi trung bình của khách hàng
+    format: decimal
+
+dimensions:
+  category:
+    entity: products
+    column: category
+    type: category
+    description: danh mục sản phẩm, vd. Jeans, Dresses
+  brand:
+    entity: products
+    column: brand
+    type: category
+    searchable: true
+    description: thương hiệu
+  product:
+    entity: products
+    column: name
+    type: category
+    searchable: true
+    description: tên sản phẩm
+  department:
+    entity: products
+    column: department
+    type: category
+    description: dòng hàng nam/nữ (Men, Women)
+  order_status:
+    entity: orders
+    column: status
+    type: category
+    description: trạng thái đơn (Processing, Shipped, Complete, Cancelled, Returned)
+  item_status:
+    entity: order_items
+    column: status
+    type: category
+    description: trạng thái dòng hàng (cùng bộ giá trị với trạng thái đơn)
+  order_date:
+    entity: orders
+    column: created_at
+    type: time
+    grains: [day, week, month, quarter, year]
+    description: ngày đặt đơn
+  signup_date:
+    entity: users
+    column: created_at
+    type: time
+    grains: [month, quarter, year]
+    description: ngày khách đăng ký tài khoản
+  country:
+    entity: users
+    column: country
+    type: category
+    description: nước của khách hàng (tên tiếng Anh, riêng Brazil ghi là Brasil)
+  state:
+    entity: users
+    column: state
+    type: category
+    searchable: true
+    description: bang/tỉnh của khách hàng
+  city:
+    entity: users
+    column: city
+    type: category
+    searchable: true
+    description: thành phố của khách hàng
+  gender:
+    entity: users
+    column: gender
+    type: category
+    description: giới tính khách hàng (M, F)
+  age_group:
+    entity: users
+    column: age
+    type: bucket
+    bins: [18, 25, 35, 45, 55, 65]
+    description: nhóm tuổi khách hàng
+  traffic_source:
+    entity: users
+    column: traffic_source
+    type: category
+    description: kênh khách đến (Search, Organic, Facebook, Email, Display)
+
+default_time: order_date
+
+not_available:
+  - lợi nhuận, giá vốn theo dòng hàng (cần ghép giá vốn sản phẩm với giá bán, chưa hỗ trợ)
+  - lượt truy cập web, giỏ hàng, hành vi duyệt (bảng events chưa nạp)
+  - tồn kho, trung tâm phân phối
+  - tên, email, địa chỉ, tọa độ của khách hàng (không nạp vì là thông tin cá nhân)
+  - chi phí quảng cáo, chiến dịch marketing
+
+synonyms:
+  revenue: [doanh thu, doanh số, tiền bán hàng]
+  orders: [đơn, số đơn]
+  customers: [khách, người mua, user]
+  items: [sản phẩm bán ra, số món]
+  returned_items: [hàng hoàn, trả hàng]
