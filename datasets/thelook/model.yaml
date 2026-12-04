@@ -9,7 +9,9 @@ name: thelook
 title: Cửa hàng thời trang online TheLook (dữ liệu giả lập)
 description: >
   Đơn hàng, dòng hàng, sản phẩm và khách hàng của một shop thời trang online giả lập. Một đơn có nhiều
-  dòng hàng; mỗi dòng hàng là một sản phẩm. Thời gian lưu theo UTC.
+  dòng hàng; mỗi dòng hàng là một sản phẩm. Thời gian lưu theo UTC. Mốc thời gian của mọi số liệu là ngày
+  đặt đơn (orders.created_at); ngày tạo dòng hàng lệch -4 đến +96 giờ so với ngày đặt đơn nên không dùng.
+  Ngày giao/gửi hàng có thể nằm ở tương lai (dữ liệu giả lập ghi trước).
 language: vi
 
 entities:

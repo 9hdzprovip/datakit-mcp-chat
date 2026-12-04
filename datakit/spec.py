@@ -8,6 +8,7 @@ Lõi datakit không chứa tên bảng/cột của dataset nào: mọi thứ ri�
 """
 
 import re
+from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -18,12 +19,15 @@ ROOT = Path(__file__).resolve().parents[1]
 DATASETS = ROOT / "datasets"
 
 IDENT = re.compile(r"^[a-z][a-z0-9_]*$")
+SOURCE_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")       # tên bảng/cột ở nguồn
+SOURCE_DATASET = re.compile(r"^[a-z][a-z0-9-]*\.[A-Za-z0-9_]+$")  # <project>.<dataset> của BigQuery
 ColumnType = Literal["int", "float", "numeric", "text", "bool", "date", "timestamp"]
 NUMERIC = {"int", "float", "numeric"}
 TEMPORAL = {"date", "timestamp"}
 GRAINS = ("day", "week", "month", "quarter", "year")
 Grain = Literal[GRAINS]
-Scalar = str | int | float | bool
+# YAML đọc 2024-01-31 (không ngoặc) thành date, nên nhận cả date/datetime.
+Scalar = bool | int | float | datetime | date | str
 
 
 class SpecError(ValueError):
@@ -128,10 +132,38 @@ class Source(_Strict):
 # --- Kiểm tra tham chiếu chéo -------------------------------------------------------------------------------
 
 
+def _value_fits(value, col_type):
+    """Giá trị trong điều kiện có hợp với kiểu cột không (vd. không so cột số với chữ)."""
+    if isinstance(value, bool):
+        return col_type == "bool"
+    if isinstance(value, (int, float)):
+        return col_type in NUMERIC
+    if isinstance(value, datetime):
+        return col_type == "timestamp"
+    if isinstance(value, date):
+        return col_type in TEMPORAL
+    if col_type == "text":
+        return True
+    parse = {"date": date.fromisoformat, "timestamp": datetime.fromisoformat}.get(col_type)
+    if parse is None:
+        return False
+    try:
+        parse(value)
+    except ValueError:
+        return False
+    return True
+
+
 def _check_conditions(where, entity_name, entity, label, errors):
     for c in where:
         if c.column not in entity.columns:
             errors.append(f"{label}: điều kiện dùng cột '{c.column}' không có trong entity '{entity_name}'")
+            continue
+        col_type = entity.columns[c.column]
+        values = c.value if isinstance(c.value, list) else [c.value]
+        bad = [v for v in values if v is not None and not _value_fits(v, col_type)]
+        if bad:
+            errors.append(f"{label}: giá trị {bad!r} không hợp với cột '{c.column}' ('{col_type}')")
         if c.op in ("is_null", "not_null"):
             if c.value is not None:
                 errors.append(f"{label}: '{c.op}' không nhận value")
@@ -289,6 +321,8 @@ def check_model(m: DataModel) -> list[str]:
 
 def check_source(s: Source, m: DataModel) -> list[str]:
     errors = []
+    if not SOURCE_DATASET.match(s.dataset):
+        errors.append(f"dataset '{s.dataset}': cần dạng <project>.<dataset>")
     for name in sorted(set(m.entities) - set(s.tables)):
         errors.append(f"entity '{name}' chưa có bảng nguồn trong tables")
     for name in sorted(set(s.tables) - set(m.entities)):
@@ -297,9 +331,13 @@ def check_source(s: Source, m: DataModel) -> list[str]:
         entity = m.entities.get(name)
         if entity is None:
             continue
-        for col in t.rename:
+        if not SOURCE_IDENT.match(t.table):
+            errors.append(f"tables '{name}': tên bảng nguồn '{t.table}' không hợp lệ")
+        for col, src in t.rename.items():
             if col not in entity.columns:
                 errors.append(f"tables '{name}': rename cột '{col}' không có trong entity")
+            if not SOURCE_IDENT.match(src):
+                errors.append(f"tables '{name}': tên cột nguồn '{src}' không hợp lệ")
         _check_conditions(t.where, name, entity, f"tables '{name}'", errors)
     return errors
 
