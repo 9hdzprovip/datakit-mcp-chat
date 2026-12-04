@@ -26,7 +26,8 @@ language: vi
 entities:
   <entity>:
     description: <danh từ số ít, vd. "đơn hàng">   # dùng trong ghi chú "một <đơn hàng> có thể thuộc nhiều nhóm"
-    key: <khóa chính, duy nhất, không null>
+    key: <khóa chính, duy nhất, không null>       # hoặc nhiều cột: [<cột 1>, <cột 2>] (xem khóa ứng viên
+                                                  # trong profile); entity khóa nhiều cột không làm cha được
     columns: {<cột>: int|float|numeric|text|bool|date|timestamp}
     hidden: [<khóa ngoại, cột kỹ thuật>]            # nạp để join nhưng không trả cho mô hình
 relationships:                      # luôn nhiều → một; mỗi cặp entity chỉ MỘT đường

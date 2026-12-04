@@ -83,6 +83,14 @@ class GradeTest(unittest.TestCase):
                     self.assertIn(f["dimension"], M.dimensions)
 
 
+class ClipTest(unittest.TestCase):
+    def test_tool_output_is_kept_and_clipped(self):
+        self.assertIsNone(ev._clip(None))
+        self.assertEqual(ev._clip({"rows": [1]}), '{"rows": [1]}')
+        long = ev._clip("x" * 5000)
+        self.assertTrue(long.startswith("x" * 4000) and long.endswith("(cắt, dài 5000 ký tự)"))
+
+
 class NumberTest(unittest.TestCase):
     def test_parse_formats(self):
         for text, value in [("8.128.346,70", 8128346.7), ("8,128,346.70", 8128346.7), ("4,22", 4.22),

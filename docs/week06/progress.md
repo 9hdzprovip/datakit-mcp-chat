@@ -105,8 +105,38 @@ Số trong câu trả lời không thấy trong kết quả tool: đều là s�
 
 Test: 236 unit test, trong đó 111 của datakit (spec 48, load 19, compiler 26, eval 11, profile 7); không cần database/BigQuery/API.
 
+## Dataset 2: `google_political_ads` qua `/dataset-onboard`
+
+Người dùng chọn dataset gần chủ đề quảng cáo thay cho `chicago_crime`. Chi tiết: `datasets/political_ads/status.md`.
+
+- 4 bảng (quảng cáo 1,64 triệu dòng, nhà quảng cáo, chi tiêu theo tuần, chi tiêu theo vùng); snapshot 30 phút, 0 byte
+  tính tiền; nạp 305 s; reconcile 10/10; LibreChat server `political_ads` (cổng 8002).
+- Lõi thêm **khóa nhiều cột** (`key: [a, b]`) một cách tổng quát: spec, load (PK, kiểm trùng, ON CONFLICT), compiler
+  (fan-out theo mọi cột khóa), tools (records).
+- Tiền: mỗi tiền tệ một measure, không cộng; chi tiêu từng quảng cáo là khoảng → tổng cận dưới / cận trên.
+- Eval lần 1 (deepseek-flash): main 13/15, holdout 5/6.
+- 8 chỗ skill/công cụ phải sửa khi chạy thật (profile lấy mẫu lệch, tọa độ, khóa ngoại khác tên bảng, khóa nhiều
+  cột, ví dụ thelook rò vào hướng dẫn chung, snapshot không báo tiến độ, giá trị giữ chỗ chỉ lộ sau khi nạp, cột lệch
+  nhãn) → đã sửa hoặc đưa vào skill.
+
+## Bộ công cụ AI (skills, agents, rules, hook)
+
+Tổng quan và bằng chứng: `docs/week06/ai-kit.md`.
+
+- Skills: `dataset-onboard` (cập nhật: gọi agent ở bước 2/5/6/8, bài học dataset 2), `datakit-extend`, `dataset-eval`.
+- Agents: `model-reviewer`, `data-auditor`, `reconcile-writer`, `eval-analyst`, thử trên political_ads với đáp án đã
+  biết (test mù). data-auditor và eval-analyst tìm đúng đáp án và tìm thêm: lỗi compiler khi trộn ≥ 3 entity gốc
+  (**đã sửa** + test), grain tuần gắn nhãn sai với tuần bắt đầu Chủ nhật (M13 chấm đạt nhưng sai), khoảng chi
+  "≥ 3 triệu USD" ghi max = 0, nguồn chỉ giữ 7 năm. Danh sách đủ: cuối `datasets/political_ads/status.md`.
+- Rules: chi phí, cá nhân, lõi datakit, đánh giá trung thực. Hook `guard.py`: hỏi duyệt query tính tiền, chặn
+  stage `.env`, hỏi khi sửa code ads/`.env`, tự chạy test rò tên sau khi sửa `datakit/*.py`. Đã chặn thật một lệnh
+  trong lúc làm (báo nhầm → sửa bộ tách lệnh + test hồi quy).
+- Lệnh mới: `python -m datakit sql <tên> "SELECT ..."` (phiên chỉ đọc), `reconcile --file` (chạy bản nháp); eval lưu
+  cả output tool.
+
 ## Việc tiếp theo
 
-- Thử skill trên dataset thứ hai (dự kiến `bigquery-public-data.chicago_crime`, 1 bảng 8,7 triệu dòng) trong phiên
-  mới: chỉ gõ `/dataset-onboard crime bigquery-public-data.chicago_crime`, ghi lại chỗ nào còn phải hướng dẫn tay.
-- Đo câu nặng trên bảng lớn (timeout → kế hoạch chia theo `split_by`).
+- Người dùng chọn sửa gì trong các phát hiện của agent (ưu tiên: grain tuần — lỗi engine; ghi chú lọc qua quan hệ
+  một-nhiều; mô tả model political_ads), rồi chấm lại bằng skill `dataset-eval` (H02/H05 xoay vòng nếu dùng để sửa).
+- Đo bộ công cụ trên dataset 3 trong phiên mới: chỉ gõ `/dataset-onboard <tên> <nguồn>`, đếm số lần phải hướng dẫn
+  tay ngoài các điểm dừng.

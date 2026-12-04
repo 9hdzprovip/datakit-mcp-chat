@@ -153,6 +153,14 @@ def answer_numbers(text):
     return out
 
 
+def _clip(output, limit=4000):
+    """Kết quả tool lưu vào file eval (để phân tích sau không phải chạy lại SQL), cắt bớt nếu quá dài."""
+    if output is None:
+        return None
+    text = output if isinstance(output, str) else json.dumps(output, ensure_ascii=False)
+    return text if len(text) <= limit else text[:limit] + f"... (cắt, dài {len(text)} ký tự)"
+
+
 def tool_numbers(calls):
     found = []
 
@@ -294,7 +302,8 @@ def run(dataset, case_set="main", only=None, url="http://127.0.0.1:3080", provid
         bad_numbers = unverified_numbers(answer, calls)
         r = {"code": code, "question": case["q"], "ok": ok_tool and ok_answer, "tool_ok": ok_tool,
              "answer_ok": ok_answer, "unverified_numbers": bad_numbers, "seconds": round(time.perf_counter() - started),
-             "calls": [{"tool": c["tool"], "args": c["args"]} for c in calls], "answer": answer, "error": error}
+             "calls": [{"tool": c["tool"], "args": c["args"], "output": _clip(c.get("output"))} for c in calls],
+             "answer": answer, "error": error}
         results.append(r)
         mark = "ĐẠT " if r["ok"] else "TRƯỢT"
         progress(f"{mark} {code} ({r['seconds']} s) {case['q']}")

@@ -235,5 +235,24 @@ class LoadSqlTest(unittest.TestCase):
         self.assertIn('WHERE b."id" = a."customer_id"', sql)
 
 
+class SqlCommandTest(unittest.TestCase):
+    def test_session_is_read_only_with_timeout_and_schema(self):
+        from datakit import cli
+
+        conn = mock.MagicMock()
+        conn.__enter__.return_value = conn
+        conn.execute.return_value.description = []
+        conn.execute.return_value.fetchmany.return_value = []
+        with mock.patch("datakit.settings.pg_conninfo", return_value={"host": "h"}), \
+                mock.patch("psycopg.connect", return_value=conn) as connect, \
+                mock.patch("sys.stdout"):
+            self.assertEqual(cli.main(["sql", "demo", "SELECT 1; SELECT 2", "--timeout", "5"]), 0)
+        options = connect.call_args.kwargs["options"]
+        self.assertIn("default_transaction_read_only=on", options)
+        self.assertIn("statement_timeout=5000", options)
+        self.assertIn("search_path=ds_demo", options)
+        self.assertEqual(conn.execute.call_count, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

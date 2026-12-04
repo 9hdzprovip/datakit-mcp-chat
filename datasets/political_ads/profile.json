@@ -103,17 +103,10 @@
           "null_pct": 0.0,
           "distinct_in_sample": 2,
           "unique_in_sample": false,
-          "top": [
-            [
-              "US-CA",
-              469
-            ],
-            [
-              "NZ",
-              51
-            ]
+          "flags": [
+            "có tên người (che tay)"
           ],
-          "flags": []
+          "masked": true
         },
         "advertiser_declared_regulatory_id": {
           "type": "STRING",
@@ -165,41 +158,10 @@
           "null_pct": 10.2,
           "distinct_in_sample": 460,
           "unique_in_sample": false,
-          "top": [
-            [
-              "California, Proposition 1",
-              2
-            ],
-            [
-              "California, Proposition 15",
-              2
-            ],
-            [
-              "Proposition H, San Francisco",
-              2
-            ],
-            [
-              "Sabrina Cervantes, State Senate",
-              2
-            ],
-            [
-              "72nd Assembly District, Gracey Van Der Mark",
-              2
-            ],
-            [
-              "Proposition 45, State of California",
-              2
-            ],
-            [
-              "Michelle Chambers, Senate",
-              2
-            ],
-            [
-              "Measure D, San Francisco County",
-              1
-            ]
+          "flags": [
+            "có tên người (che tay)"
           ],
-          "flags": []
+          "masked": true
         },
         "advertiser_declared_promoter_name": {
           "type": "STRING",
@@ -208,43 +170,11 @@
           "null_pct": 92.3,
           "distinct_in_sample": 38,
           "unique_in_sample": false,
-          "top": [
-            [
-              "Rob Salmond",
-              3
-            ],
-            [
-              "Andrew Simms",
-              1
-            ],
-            [
-              "David Hay",
-              1
-            ],
-            [
-              "Erica Stanford MP",
-              1
-            ],
-            [
-              "Green Party of Aotearoa New Zealand",
-              1
-            ],
-            [
-              "Green Party of Aotearoa New Zealand (Miriam Ross)",
-              1
-            ],
-            [
-              "Greg Fleming",
-              1
-            ],
-            [
-              "Gwen Shaw",
-              1
-            ]
-          ],
           "flags": [
-            "chuỗi thay cho trống {'na': 1} → cân nhắc null_strings trong source.yaml"
-          ]
+            "chuỗi thay cho trống {'na': 1} → cân nhắc null_strings trong source.yaml",
+            "có tên người (che tay)"
+          ],
+          "masked": true
         },
         "advertiser_declared_promoter_address": {
           "type": "STRING",
@@ -318,41 +248,10 @@
           "null_pct": 0.0,
           "distinct_in_sample": 2065,
           "unique_in_sample": false,
-          "top": [
-            [
-              "ANN KAUFMAN",
-              57
-            ],
-            [
-              "MICHAEL ALLEN 4 DA",
-              54
-            ],
-            [
-              "IRON LIBERTY CONSULTING GROUP",
-              54
-            ],
-            [
-              "THOMPSON FOR OTAY WATER BOARD 2020­",
-              52
-            ],
-            [
-              "Lance Kitchen",
-              52
-            ],
-            [
-              "Daniel Menewuyelet",
-              52
-            ],
-            [
-              "ESSHAKI FOR CONGRESS",
-              52
-            ],
-            [
-              "CELESTA CAPITAL USA LLC",
-              52
-            ]
+          "flags": [
+            "có tên người (che tay)"
           ],
-          "flags": []
+          "masked": true
         },
         "country": {
           "type": "STRING",
@@ -807,41 +706,10 @@
           "null_pct": 0.0,
           "distinct_in_sample": 19490,
           "unique_in_sample": false,
-          "top": [
-            [
-              "Inmo Khang",
-              9
-            ],
-            [
-              "MAXWELL RYMER",
-              7
-            ],
-            [
-              "Nancy Liu",
-              6
-            ],
-            [
-              "Lovead Limited",
-              5
-            ],
-            [
-              "US House of Representatives",
-              4
-            ],
-            [
-              "Outlet Lab",
-              3
-            ],
-            [
-              "ZACHARY MONAHAN",
-              3
-            ],
-            [
-              "Humberto Soto",
-              3
-            ]
+          "flags": [
+            "có tên người (che tay)"
           ],
-          "flags": []
+          "masked": true
         },
         "public_ids_list": {
           "type": "STRING",
@@ -1389,41 +1257,10 @@
           "null_pct": 0.0,
           "distinct_in_sample": 1523,
           "unique_in_sample": false,
-          "top": [
-            [
-              "Hoover Institution",
-              303
-            ],
-            [
-              "ILHAN FOR CONGRESS",
-              278
-            ],
-            [
-              "AMERICANS FOR PROSPERITY",
-              278
-            ],
-            [
-              "SAHAK NALBANDYAN",
-              237
-            ],
-            [
-              "Arte Radiotelevisivo Argentino S.A.",
-              206
-            ],
-            [
-              "SALEM WEB NETWORK, LLC",
-              184
-            ],
-            [
-              "The Coffey Firm",
-              182
-            ],
-            [
-              "The Century Foundation Inc",
-              168
-            ]
+          "flags": [
+            "có tên người (che tay)"
           ],
-          "flags": []
+          "masked": true
         },
         "election_cycle": {
           "type": "STRING",
@@ -2150,41 +1987,10 @@
           "null_pct": 0.0,
           "distinct_in_sample": 3189,
           "unique_in_sample": false,
-          "top": [
-            [
-              "Bharatiya Janata Party",
-              2641
-            ],
-            [
-              "KEVIN COMBS",
-              941
-            ],
-            [
-              "TRUMP MAKE AMERICA GREAT AGAIN COMMITTEE",
-              512
-            ],
-            [
-              "Money Metals Exchange LLC",
-              495
-            ],
-            [
-              "MIKE BLOOMBERG 2020 INC",
-              429
-            ],
-            [
-              "DONALD J. TRUMP FOR PRESIDENT, INC.",
-              424
-            ],
-            [
-              "Sprizzy Media LLC",
-              400
-            ],
-            [
-              "BIDEN FOR PRESIDENT",
-              274
-            ]
+          "flags": [
+            "có tên người (che tay)"
           ],
-          "flags": []
+          "masked": true
         },
         "ad_campaigns_list": {
           "type": "STRING",

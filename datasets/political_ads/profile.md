@@ -26,9 +26,16 @@ Lập lúc 2026-12-04T06:21:10+00:00, mẫu 20,000 dòng/bảng lấy rải tron
 
 ## Cột cần chú ý
 
+- `advertiser_declared_stats.advertiser_declared_name`: có tên người (che tay)
+- `advertiser_declared_stats.advertiser_declared_scope`: có tên người (che tay)
 - `advertiser_declared_stats.advertiser_declared_promoter_name`: chuỗi thay cho trống {'na': 1} → cân nhắc null_strings trong source.yaml
+- `advertiser_declared_stats.advertiser_declared_promoter_name`: có tên người (che tay)
 - `advertiser_declared_stats.advertiser_declared_promoter_address`: chuỗi thay cho trống {'na': 1} → cân nhắc null_strings trong source.yaml
 - `advertiser_declared_stats.advertiser_declared_promoter_address`: tên cột giống thông tin cá nhân → mặc định KHÔNG nạp
+- `advertiser_geo_spend.advertiser_name`: có tên người (che tay)
+- `advertiser_stats.advertiser_name`: có tên người (che tay)
+- `advertiser_weekly_spend.advertiser_name`: có tên người (che tay)
+- `creative_stats.advertiser_name`: có tên người (che tay)
 
 ## Chi tiết cột
 
@@ -38,10 +45,10 @@ Lập lúc 2026-12-04T06:21:10+00:00, mẫu 20,000 dòng/bảng lấy rải tron
 |---|---|---|---|---|
 | advertiser_id | STRING | 0.0 | 520 | AR03729455892802830337 (1), AR13399884031751880705 (1), AR15384302700829081601 (1), AR14033134267572158465 (1), AR171955 |
 | region | STRING | 10.6 | 456 | Working Californians, Sponsored by International Brotherhood of Electrical Workers Local Union 18 (2), Steve Vaus for Ma |
-| advertiser_declared_name | STRING | 0.0 | 2 | US-CA (469), NZ (51) |
+| advertiser_declared_name | STRING | 0.0 | 2 | (ẩn: thông tin cá nhân) |
 | advertiser_declared_regulatory_id | STRING | 10.2 | 453 | 1268914 (2), 1288733 (2), 1430201 (2), 1437973 (2), 1446474 (2) |
-| advertiser_declared_scope | STRING | 10.2 | 460 | California, Proposition 1 (2), California, Proposition 15 (2), Proposition H, San Francisco (2), Sabrina Cervantes, Stat |
-| advertiser_declared_promoter_name | STRING | 92.3 | 38 | Rob Salmond (3), Andrew Simms (1), David Hay (1), Erica Stanford MP (1), Green Party of Aotearoa New Zealand (1) |
+| advertiser_declared_scope | STRING | 10.2 | 460 | (ẩn: thông tin cá nhân) |
+| advertiser_declared_promoter_name | STRING | 92.3 | 38 | (ẩn: thông tin cá nhân) |
 | advertiser_declared_promoter_address | STRING | 91.7 | 43 | (ẩn: thông tin cá nhân) |
 
 ### advertiser_geo_spend
@@ -49,7 +56,7 @@ Lập lúc 2026-12-04T06:21:10+00:00, mẫu 20,000 dòng/bảng lấy rải tron
 | Cột | Kiểu | Null % | Khác nhau (mẫu) | Giá trị hay gặp / min–max |
 |---|---|---|---|---|
 | advertiser_id | STRING | 0.0 | 2094 | AR03336835683686809601 (57), AR02063124030675746817 (54), AR05895687313568038913 (54), AR02054116831421005825 (52), AR02 |
-| advertiser_name | STRING | 0.0 | 2065 | ANN KAUFMAN (57), MICHAEL ALLEN 4 DA (54), IRON LIBERTY CONSULTING GROUP (54), THOMPSON FOR OTAY WATER BOARD 2020­ (52), |
+| advertiser_name | STRING | 0.0 | 2065 | (ẩn: thông tin cá nhân) |
 | country | STRING | 0.0 | 1 | US (20000) |
 | country_subdivision_primary | STRING | 1.8 | 56 | CA (452), FL (449), OH (433), GA (430), AZ (423) |
 | spend_usd | INTEGER | 0.0 | 508 | 0 – 22399700 |
@@ -78,7 +85,7 @@ Lập lúc 2026-12-04T06:21:10+00:00, mẫu 20,000 dòng/bảng lấy rải tron
 | Cột | Kiểu | Null % | Khác nhau (mẫu) | Giá trị hay gặp / min–max |
 |---|---|---|---|---|
 | advertiser_id | STRING | 0.0 | 20000 | AR10315867199897600001 (1), AR17075397368699944961 (1), AR02268078392572116993 (1), AR00677141460100841473 (1), AR029085 |
-| advertiser_name | STRING | 0.0 | 19490 | Inmo Khang (9), MAXWELL RYMER (7), Nancy Liu (6), Lovead Limited (5), US House of Representatives (4) |
+| advertiser_name | STRING | 0.0 | 19490 | (ẩn: thông tin cá nhân) |
 | public_ids_list | STRING | 28.1 | 13153 | EIN ID 53-6002523 (106), Registered in US-CA  (85), Registered in US-CT  (56), Registered in US-NJ  (47), Registered in  |
 | regions | STRING | 0.0 | 13 | US (15459), BR (1788), IN (796), AR (741), AU (475) |
 | elections | STRING | 100.0 | 0 |  |
@@ -109,7 +116,7 @@ Lập lúc 2026-12-04T06:21:10+00:00, mẫu 20,000 dòng/bảng lấy rải tron
 | Cột | Kiểu | Null % | Khác nhau (mẫu) | Giá trị hay gặp / min–max |
 |---|---|---|---|---|
 | advertiser_id | STRING | 0.0 | 1526 | AR09433630133605892097 (303), AR06026291702761783297 (278), AR18437367850864738305 (278), AR10921704497713512449 (237),  |
-| advertiser_name | STRING | 0.0 | 1523 | Hoover Institution (303), ILHAN FOR CONGRESS (278), AMERICANS FOR PROSPERITY (278), SAHAK NALBANDYAN (237), Arte Radiote |
+| advertiser_name | STRING | 0.0 | 1523 | (ẩn: thông tin cá nhân) |
 | election_cycle | STRING | 100.0 | 0 |  |
 | week_start_date | DATE | 0.0 | 445 | 2018-05-27 – 2026-11-29 |
 | spend_usd | INTEGER | 0.0 | 872 | 0 – 2247300 |
@@ -142,7 +149,7 @@ Lập lúc 2026-12-04T06:21:10+00:00, mẫu 20,000 dòng/bảng lấy rải tron
 | ad_type | STRING | 0.0 | 3 | VIDEO (9814), IMAGE (7527), TEXT (2659) |
 | regions | STRING | 0.0 | 12 | US (12557), IN (4360), AR (811), BR (734), AU (655) |
 | advertiser_id | STRING | 0.0 | 3222 | AR02607373078014984193 (2641), AR01324533691786985473 (941), AR07331491169769095169 (512), AR10536869552476651521 (495), |
-| advertiser_name | STRING | 0.0 | 3189 | Bharatiya Janata Party (2641), KEVIN COMBS (941), TRUMP MAKE AMERICA GREAT AGAIN COMMITTEE (512), Money Metals Exchange  |
+| advertiser_name | STRING | 0.0 | 3189 | (ẩn: thông tin cá nhân) |
 | ad_campaigns_list | STRING | 100.0 | 0 |  |
 | date_range_start | DATE | 0.0 | 2453 | 2018-10-11 – 2026-12-02 |
 | date_range_end | DATE | 0.0 | 2302 | 2019-12-04 – 2026-12-04 |

@@ -12,7 +12,7 @@ Nguồn: `bigquery-public-data.google_political_ads`. Bắt đầu 04/12/2026 (d
 | 5. Kiểm dữ liệu | ✅ | 04/12 | xem "Đặc điểm dữ liệu"; sửa measure khoảng chi USD (chỉ quảng cáo ở Mỹ) |
 | 6. Đối chiếu (reconcile) | ✅ | 04/12 | 10/10 khớp; chi USD theo định dạng 37 s (gần timeout 45 s) |
 | 7. LibreChat | ✅ | 04/12 | service `political-ads-mcp`, cổng máy 8002, MCP server `political_ads` |
-| 8. Đánh giá main/holdout | … | 04/12 | lần 1: main 13/15, holdout 5/6; chờ người dùng quyết cách sửa (xem Việc còn mở) |
+| 8. Đánh giá main/holdout | … | 04/12 | lần 1: main 13/15, holdout 5/6 (M13 đạt nhưng sai ngày tuần); chờ người dùng quyết cách sửa (xem cuối file) |
 
 ## Quyết định đã duyệt
 
@@ -64,3 +64,45 @@ Nguồn: `bigquery-public-data.google_political_ads`. Bắt đầu 04/12/2026 (d
   nghĩa thật là "chi tiêu của nhà quảng cáo có ít nhất một quảng cáo ở nước đó". Lọc chi tiêu theo chiều của quảng cáo
   (vd. định dạng VIDEO) cũng cho nghĩa đó, mô hình có thể đọc nhầm thành "chi cho quảng cáo video".
 - Bộ chấm báo nhầm "số không có trong kết quả tool": nhãn khoảng ("0-1000") và số viết tắt "3,471 tỷ".
+
+## Phát hiện của agent data-auditor + eval-analyst (04/12, chạy mù, chưa sửa trừ khi ghi "đã sửa")
+
+Đã tự kiểm lại bằng SQL: (1), (2), (5), (B1). Các mục khác lấy từ báo cáo agent, cần kiểm trước khi sửa.
+
+1. Khoảng chi USD ngoài Mỹ = 0–100 cho 664.140/664.140 quảng cáo → đã xử lý từ trước (measure chỉ tính Mỹ).
+2. Khoảng cao nhất "≥ 3 triệu USD" ghi `spend_range_max_usd = 0` (22 quảng cáo; 37 quảng cáo 0–0) →
+   `ad_spend_max_usd` không phải cận trên thật (TRUMP NATIONAL COMMITTEE JFC: cận dưới 24,5 tr > cận trên 22,1 tr).
+   Cần quyết: coi max = 0 khi min > 0 là "không có cận trên" (sửa mô tả, hoặc `where`/xử lý lúc nạp).
+3. Nguồn chỉ giữ quảng cáo kết thúc trong 7 năm gần nhất (min `last_served` = 2019-12-04) → số 2018–2019 thiếu
+   (weekly 2018: 50 nhà quảng cáo, 0,54 tr USD). Mô tả đang nói "từ 2018" → cần ghi rõ.
+4. `geo_state` trống không chỉ là "nhắm cả nước": Telangana (6,1% INR), 5 vùng của Chile (8,8% CLP) không có mã;
+   lãnh thổ Mỹ có mã không có tiền tố `US-`.
+5. **Lỗi engine** grain `week` dùng `date_trunc('week')` (tuần bắt đầu thứ Hai) → tuần bắt đầu Chủ nhật bị gắn nhãn
+   lùi 6 ngày (29/11/2026 hiện 23/11). Eval M13 chấm ĐẠT nhưng trả lời sai ngày. Cần sửa tổng quát (khai báo ngày
+   đầu tuần, hoặc cột đã là ngày đầu tuần thì giữ nguyên) theo skill `datakit-extend`.
+6. Chi tiêu theo tuần làm tròn theo bậc (USD 100, INR 250, ZAR 15.000…) → bỏ chữ "chính xác" trong mô tả.
+7. 506 tên nhà quảng cáo chỉ khác hoa/thường (WinSenate/WINSENATE 63,8 tr USD) → nhóm theo tên bị tách.
+8. Nhắm tuổi/giới: trống ở 87–97% quảng cáo IMAGE/TEXT (nhiều khả năng là không có thông tin); giá trị là danh sách
+   ("Male, Female") → lọc "Female" bỏ sót.
+9. ZAR: tổng theo vùng thấp hơn tổng theo tuần 18,8% (các tiền tệ khác ±2%).
+10. `geo_area`: một khu bầu cử nhiều dòng theo từng lần vẽ lại ranh giới; 18 dòng tên dạng dài.
+11. `num_of_days` là số ngày có hiển thị, không phải khoảng đầu–cuối.
+12. Eval:
+    - (B1) **Lỗi engine, đã sửa**: query trộn ≥ 3 entity gốc lỗi `UNION types text and bigint` (M01, M06 gặp) → NULL
+      giữ chỗ mang kiểu của measure, thêm unit test; reconcile mọi dataset chạy lại.
+    - (B2/B3) Lọc/nhóm chi tiêu theo chiều của quảng cáo đi qua một-nhiều: chậm (21–45+ s) và đổi nghĩa thành "nhà
+      quảng cáo có ít nhất một quảng cáo thỏa" mà không ghi chú (vd. `spend_usd` + VIDEO = 98,6% tổng). Đề xuất: ghi
+      chú rõ nghĩa này trong tool + semi-join (EXISTS) cho nhanh.
+    - (E) M02: mô hình đọc `_n_groups` (22.686, gồm nhóm 0 USD) thành số nhà quảng cáo ở Mỹ.
+    - (D) Bộ chấm: số trong chuỗi ("450000-500000") và "3,106 tỷ" bị báo nhầm; file kết quả không lưu output tool →
+      **đã sửa** (lưu output, cắt ở 4.000 ký tự).
+
+## Phát hiện của agent model-reviewer (04/12, soát bản model có cài 2 lỗi)
+
+- Bắt được cả 2 lỗi cài sẵn. Phát hiện thật: profile.md/json còn tên người ở cột tên nhà quảng cáo (vi phạm
+  `privacy.md`) → **đã che tay** 7 cột tên ở mọi bảng. Bản commit d10ded9 vẫn còn tên trong lịch sử (chưa push).
+- Gợi ý chưa làm: từ đồng nghĩa "chi tiêu/ngân sách" chỉ trỏ `spend_usd` (câu "chi tiêu ở Brazil" có thể chọn USD);
+  "chiến dịch/ứng viên" là từ đồng nghĩa của `advertiser` nhưng mâu thuẫn `not_available`; `default_time` =
+  `spend_week` nhưng bảng nặng (`ads`) không nối tới được nên gợi ý chia khi quá giờ không dùng được; thiếu measure
+  số nhà quảng cáo có chi tiêu trong kỳ.
+- Báo sai: cho rằng "GB, US" không có trong dữ liệu (có, 1 quảng cáo).

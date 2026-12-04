@@ -135,8 +135,18 @@ class MeasureTest(unittest.TestCase):
         c = stats(["revenue", "orders"], [("order_date", "month")])
         self.assertIn("UNION ALL", c.sql)
         self.assertIn('MAX("revenue") AS "revenue"', c.sql)
-        self.assertIn('NULL AS "orders"', c.sql)
+        self.assertIn('NULL::bigint AS "orders"', c.sql)
         self.assertEqual(c.overlap, {"revenue": False, "orders": False})
+
+    def test_three_entities_typed_nulls(self):
+        """Ba entity gốc: hai NULL đầu của một cột không được để PostgreSQL tự suy thành text (lỗi 'UNION types
+        text and bigint cannot be matched'), nên NULL mang kiểu của measure."""
+        c = stats(["revenue", "orders", "customers", "avg_age"])
+        self.assertIn('NULL::double precision AS "revenue"', c.sql)
+        self.assertIn('NULL::bigint AS "orders"', c.sql)
+        self.assertIn('NULL::bigint AS "customers"', c.sql)
+        self.assertIn('NULL::numeric AS "avg_age"', c.sql)
+        self.assertNotIn("NULL AS", c.sql)
 
     def test_empty_groups_are_dropped(self):
         """Nhóm không có dòng nào thỏa điều kiện measure (vd. mọi dòng đều bị hủy) không hiện ra."""

@@ -5,7 +5,8 @@
   python -m datakit estimate <dataset>              # dry run: số byte nếu phải chạy query (miễn phí)
   python -m datakit snapshot <dataset> [--execute]  # tải về Parquet; bảng có where cần --execute (tính tiền)
   python -m datakit load <dataset> [--snapshot DIR] [--replace]   # nạp snapshot (mặc định: mới nhất) vào PostgreSQL
-  python -m datakit reconcile <dataset>             # so compiler với SQL viết tay (datasets/<tên>/reconcile.yaml)
+  python -m datakit reconcile <dataset> [--file F]   # so compiler với SQL viết tay (datasets/<tên>/reconcile.yaml)
+  python -m datakit sql <dataset> "<SELECT...>" [--limit N] [--timeout S]   # SQL chỉ đọc trên dữ liệu đã nạp
   python -m datakit serve <dataset> [--http] [--host H] [--port P]   # MCP server (stdio, hoặc HTTP cho LibreChat)
   python -m datakit eval <dataset> [--set main|holdout] [--only M01,M02] [--output F]   # chat thật qua LibreChat
 """
@@ -92,10 +93,35 @@ def cmd_reconcile(args):
     from .settings import pg_conninfo
 
     with psycopg.connect(**pg_conninfo()) as conn:
-        results = reconcile.run(args.dataset, conn)
+        results = reconcile.run(args.dataset, conn, path=args.file)
     ok = sum(r["ok"] for r in results)
     print(f"{ok}/{len(results)} khớp")
     return 0 if ok == len(results) else 1
+
+
+def cmd_sql(args):
+    """SQL chỉ đọc trên schema của dataset (để kiểm dữ liệu sau khi nạp): phiên read-only, timeout, search_path =
+    ds_<tên> nên viết tên bảng trần. Ghi/xóa đều bị PostgreSQL từ chối."""
+    import psycopg
+
+    from .load import schema_name
+    from .settings import pg_conninfo
+
+    info = pg_conninfo()
+    info["options"] = (f"-c default_transaction_read_only=on -c statement_timeout={args.timeout * 1000} "
+                       f"-c search_path={schema_name(args.dataset)} -c TimeZone=UTC")
+    with psycopg.connect(**info) as conn:
+        for sql in [s for s in args.query.split(";") if s.strip()]:
+            cur = conn.execute(sql)
+            cols = [d.name for d in cur.description or []]
+            rows = cur.fetchmany(args.limit + 1)
+            print("-- " + " ".join(sql.split())[:160])
+            print(" | ".join(cols))
+            for r in rows[:args.limit]:
+                print(" | ".join("NULL" if v is None else str(v) for v in r))
+            if len(rows) > args.limit:
+                print(f"... (cắt ở {args.limit} dòng)")
+    return 0
 
 
 def cmd_serve(args):
@@ -146,6 +172,7 @@ def main(argv=None):
                               ("snapshot", cmd_snapshot, "tải nguồn về Parquet"),
                               ("load", cmd_load, "nạp snapshot vào PostgreSQL"),
                               ("reconcile", cmd_reconcile, "so compiler với SQL viết tay"),
+                              ("sql", cmd_sql, "chạy SQL chỉ đọc trên dữ liệu đã nạp (kiểm dữ liệu)"),
                               ("serve", cmd_serve, "chạy MCP server cho dataset"),
                               ("eval", cmd_eval, "chạy bộ câu hỏi chat qua LibreChat và chấm")):
         p = sub.add_parser(name, help=help_)
@@ -168,6 +195,12 @@ def main(argv=None):
             p.add_argument("--output", help="ghi kết quả đầy đủ ra file JSON")
             p.add_argument("--provider", default="DeepSeek")
             p.add_argument("--model", default="deepseek-flash")
+        if name == "reconcile":
+            p.add_argument("--file", help="file đối chiếu khác (mặc định datasets/<tên>/reconcile.yaml)")
+        if name == "sql":
+            p.add_argument("query", help="một hoặc nhiều câu SELECT, cách nhau bằng ';'")
+            p.add_argument("--limit", type=int, default=50, help="số dòng in tối đa mỗi câu")
+            p.add_argument("--timeout", type=int, default=60, help="giây tối đa mỗi câu")
         if name == "load":
             p.add_argument("--snapshot", help="thư mục snapshot (mặc định: mới nhất)")
             p.add_argument("--replace", action="store_true", help="xóa bảng cũ rồi nạp lại từ đầu")

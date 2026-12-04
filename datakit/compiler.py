@@ -13,7 +13,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import date
 
-from .conditions import pg_condition
+from .conditions import PG_TYPES, pg_condition
 from .load import q, schema_name
 from .spec import Condition, formula_tokens, measure_column
 
@@ -331,6 +331,19 @@ def _agg_sql(m, name, idx, has_value, has_cond):
     return f"{ms.agg.upper()}({v}){filt}"
 
 
+def _result_type(m, name):
+    """Kiểu PostgreSQL của kết quả measure gốc. Dùng cho NULL giữ chỗ khi UNION ALL nhiều entity: NULL không kiểu ở
+    hai nhánh đầu bị suy thành text rồi va với số ở nhánh sau."""
+    ms = m.measures[name]
+    if ms.agg in ("count", "count_distinct"):
+        return "bigint"
+    owner, col = measure_column(m, ms)
+    col_type = m.entities[owner].columns[col]
+    if ms.agg in ("min", "max"):
+        return PG_TYPES[col_type]
+    return "double precision" if col_type == "float" else "numeric"     # sum/avg của bigint/numeric ra numeric
+
+
 # --- Ghép câu ---------------------------------------------------------------------------------------------------
 
 
@@ -422,7 +435,8 @@ def compile_stats(m, dataset, req: Request) -> Compiled:
         selects = []
         for sql, measures in parts:
             own = {name for _, name in measures}
-            cols = group_cols + [q(n) if n in own else f"NULL AS {q(n)}" for n in base_measures]
+            cols = group_cols + [q(n) if n in own else f"NULL::{_result_type(m, n)} AS {q(n)}"
+                                 for n in base_measures]
             selects.append(f"SELECT {', '.join(cols)} FROM ({sql}) p")
         agg_cols = [f"MAX({q(n)}) AS {q(n)}" for n in base_measures]
         combined = (f"SELECT {', '.join(group_cols + agg_cols)} FROM ({' UNION ALL '.join(selects)}) u"

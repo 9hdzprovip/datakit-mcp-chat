@@ -17,9 +17,10 @@ def _norm(rows):
                   for x in r) for r in rows}
 
 
-def run(dataset, conn, progress=print):
+def run(dataset, conn, progress=print, path=None):
+    """path: file đối chiếu khác (vd. bản nháp); mặc định datasets/<tên>/reconcile.yaml."""
     model = spec.load_model(dataset)
-    cases = spec.read_yaml(spec.dataset_dir(dataset) / "reconcile.yaml")["cases"]
+    cases = spec.read_yaml(path or spec.dataset_dir(dataset) / "reconcile.yaml")["cases"]
     results = []
     for case in cases:
         comp = compile_stats(model, dataset, parse_request(case["request"]))

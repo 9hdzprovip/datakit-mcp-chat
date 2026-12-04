@@ -23,7 +23,9 @@ dataset nào vào đó. Ví dụ đầy đủ đã làm xong: `datasets/thelook/
 ```
 .\.venv\Scripts\python.exe -m datakit profile <tên> --source <project.dataset> [--tables a,b]
 ```
-Đọc `datasets/<tên>/profile.md`. Chỉ dùng metadata + tabledata.list; KHÔNG chạy query.
+Đọc `datasets/<tên>/profile.md`. Chỉ dùng metadata + tabledata.list; KHÔNG chạy query. Profile tự che giá trị mẫu
+của cột cá nhân nó nhận ra; cột cá nhân nó không nhận ra (vd. tên người trong cột "tên nhà quảng cáo") thì che tay
+trong profile.json/md trước khi commit. Đọc kỹ phần "khóa ứng viên" (có cả khóa nhiều cột) và "khóa ngoại ứng viên".
 
 ### 2. Viết nháp source.yaml + model.yaml (tự làm) → DỪNG HỎI
 
@@ -32,6 +34,13 @@ Theo `model-guide.md` (cùng thư mục skill này). Kiểm tra bằng:
 .\.venv\Scripts\python.exe -m datakit check <tên>
 ```
 cho tới khi "Spec hợp lệ" và "Cột và kiểu khớp với nguồn".
+
+Kinh nghiệm: nhiều cột cùng nghĩa khác đơn vị (vd. tiền mỗi nước một loại) → mỗi đơn vị một measure, không cộng;
+bảng không có khóa một cột → dùng khóa nhiều cột (`key: [a, b]`); cột mà mẫu cho thấy luôn trống hoặc lệch nhãn →
+không nạp, ghi lý do trong comment đầu model.yaml.
+
+Giao agent `model-reviewer` soát bản nháp (truyền tên dataset). Sửa các "lỗi phải sửa" nó báo; gộp "câu hỏi cho
+người dùng" của nó vào danh sách hỏi dưới đây.
 
 Rồi hỏi người dùng (AskUserQuestion, tối đa 4 câu một lần; mỗi câu có phương án đề xuất ghi "(Recommended)"),
 chỉ những điểm máy không tự quyết được:
@@ -57,28 +66,36 @@ partition: nói rõ mỗi lần quét tốn trọn bảng.
 .\.venv\Scripts\python.exe -m datakit snapshot <tên> [--execute nếu đã được duyệt ở bước 3]
 .\.venv\Scripts\python.exe -m datakit load <tên> [--replace khi model đổi cột]
 ```
-Bảng lớn (> 1 triệu dòng) thì chạy snapshot ở nền. Xong thì kiểm: số dòng = manifest, khóa ngoại mồ côi = 0
+Bảng lớn (> 1 triệu dòng) thì chạy snapshot ở nền (`run_in_background`; snapshot chưa in tiến độ, có thể mất
+hàng chục phút) và làm tiếp việc khác (viết nháp questions.yaml, reconcile.yaml). Xong thì kiểm: số dòng = manifest, khóa ngoại mồ côi = 0
 (khác 0 thì ghi lại và hỏi người dùng có chấp nhận không), load_log success, đã cấp quyền cho tài khoản chỉ đọc.
 
-### 5. Kiểm dữ liệu sau khi nạp (tự làm)
+### 5. Kiểm dữ liệu sau khi nạp (agent data-auditor)
 
-Chạy SQL trên schema `ds_<tên>` (tài khoản PG* trong .env), ghi kết quả vào status.md mục "Đặc điểm dữ liệu":
+Giao agent `data-auditor` (truyền tên dataset). Nó chạy SQL CHỈ ĐỌC bằng
+`.\.venv\Scripts\python.exe -m datakit sql <tên> "<SELECT...>"` theo checklist (giá trị giữ chỗ theo nhóm, đơn vị
+lẫn lộn, thời gian, null, khóa/quan hệ, đối chiếu nội bộ, câu nặng) và trả danh sách phát hiện kèm SQL và đề xuất.
+Tự chạy lại SQL của mỗi phát hiện quan trọng trước khi tin. Ghi kết quả vào status.md mục "Đặc điểm dữ liệu".
+Tối thiểu phải có:
 - Hai bảng có quan hệ mà cùng có cột ngày: lệch nhau bao nhiêu (phân vị 1/50/99%), bao nhiêu % rơi sang tháng khác
   → chọn mốc thời gian, ghi vào `description` của model.
 - Ngày ở tương lai, ngày quá sớm bất thường; tỷ lệ null của các dimension chính.
 - Khi bỏ một quan hệ trong vòng: kiểm hai đường cho cùng kết quả (0 dòng lệch) trước khi bỏ hẳn.
-Phát hiện quan trọng thì đưa vào `model.yaml` (description / not_available) để chatbot biết.
+- Giá trị giữ chỗ: một nhóm (nước, loại...) mà gần như mọi dòng có cùng một giá trị số → measure vô nghĩa ở nhóm
+  đó; thêm `where` cho measure (hỏi người dùng nếu đổi định nghĩa đã duyệt) và ghi vào `description`.
+Phát hiện quan trọng thì đưa vào `model.yaml` (description / where / not_available) để chatbot biết; đổi định nghĩa
+measure đã duyệt → hỏi người dùng.
 
-### 6. Đối chiếu compiler với SQL viết tay (tự làm)
+### 6. Đối chiếu compiler với SQL viết tay (agent reconcile-writer)
 
-Viết `datasets/<tên>/reconcile.yaml` (mẫu: `datasets/thelook/reconcile.yaml`), ít nhất 8 câu phủ: tổng đi lên bảng
-cha, đếm qua fan-out, lọc ở phía "nhiều", derived, hai entity gốc, nhóm thời gian + lọc ngày, bucket,
-count_distinct. SQL tay viết ĐỘC LẬP (không chép SQL của compiler). Chạy:
+Giao agent `reconcile-writer` viết `datasets/<tên>/reconcile.yaml` (agent không đọc compiler, nên SQL tay độc lập
+thật), ít nhất 8 câu phủ: tổng đi lên bảng cha, đếm qua fan-out, lọc ở phía "nhiều", derived, hai entity gốc, nhóm
+thời gian + lọc ngày, bucket, count_distinct, entity khóa nhiều cột. Nó chạy:
 ```
 .\.venv\Scripts\python.exe -m datakit reconcile <tên>
 ```
-Lệch thì tìm nguyên nhân: lỗi compiler → sửa trong `datakit/` (tổng quát, kèm unit test, chạy lại reconcile của MỌI
-dataset); lỗi SQL tay → sửa SQL tay và ghi lý do. Không sửa SQL tay chỉ để cho khớp.
+Lệch thì tìm nguyên nhân: lỗi compiler → sửa trong `datakit/` theo skill `datakit-extend` (tổng quát, kèm unit
+test, chạy lại reconcile của MỌI dataset); lỗi SQL tay → sửa SQL tay và ghi lý do. Không sửa SQL tay chỉ để cho khớp.
 
 ### 7. Đưa lên LibreChat (tự làm)
 
@@ -97,8 +114,9 @@ lệ, records, câu hỏi về thứ dữ liệu không có.
 .\.venv\Scripts\python.exe -m datakit eval <tên> --set main --output data/datakit/eval/<tên>_main_1.json
 .\.venv\Scripts\python.exe -m datakit eval <tên> --set holdout --output data/datakit/eval/<tên>_holdout_1.json
 ```
-(tốn token mô hình; cần `librechat/.env.test`). Câu trượt: đọc câu trả lời thật trước khi kết luận — có thể bộ chấm
-quá chặt. Sửa ở tool/dữ liệu, KHÔNG thêm câu vào hướng dẫn cho riêng một câu test. Câu holdout đã dùng để sửa thì
+(tốn token mô hình; cần `librechat/.env.test`). Giao agent `eval-analyst` hai file kết quả để phân loại câu trượt
+(tool / dữ liệu / mô hình / bộ chấm). Các lần chấm sau: skill `dataset-eval`. Câu trượt: đọc câu trả lời thật trước
+khi kết luận — có thể bộ chấm quá chặt. Sửa ở tool/dữ liệu, KHÔNG thêm câu vào hướng dẫn cho riêng một câu test. Câu holdout đã dùng để sửa thì
 chuyển sang main và viết câu holdout mới. Báo người dùng điểm main/holdout và các câu trượt kèm lý do.
 
 ### 9. Kết thúc
@@ -116,6 +134,8 @@ Cập nhật status.md (mọi bước ✅) và ghi tóm tắt vào `docs/<tuần
   `test_core_does_not_mention_thelook` phải vẫn qua. Dataset cần thứ engine không có (vd. cột mảng lồng nhau, so
   sánh hai kỳ trong một câu) → dừng, báo người dùng, đề xuất cách làm, không chắp vá.
 - Docs, comment, thông báo viết tiếng Việt.
+- Luật chi tiết ở `.claude/rules/` (chi phí, cá nhân, lõi datakit, đánh giá); hook `.claude/hooks/guard.py` ép
+  những luật kiểm được bằng máy. Bị hook chặn/hỏi thì đó là gate thật: báo người dùng, không lách.
 
 ## Mẫu status.md
 
