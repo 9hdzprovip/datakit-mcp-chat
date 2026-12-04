@@ -56,7 +56,57 @@ lần 2 (upsert) cho cùng số dòng.
 
 Test mới: `tests/test_datakit_spec.py` (40), `tests/test_datakit_load.py` (19); không cần database hay BigQuery.
 
+## Đủ 7 bảng, compiler, MCP, LibreChat, đánh giá (ngày 2, làm tiếp không theo lịch)
+
+**7 bảng.** Thêm `inventory_items` (giá vốn → lợi nhuận, tồn kho), `distribution_centers`, `events` (2,4 triệu lượt
+web). Snapshot cả 7 bảng cùng lúc (dữ liệu sinh lại hằng ngày, tải khác ngày thì lệch nhau): 0 byte tính tiền, nạp
+100–145 giây. Đi tới sản phẩm qua món hàng trong kho (bỏ lối tắt `order_items.product_id`; kiểm 0/181.404 dòng
+lệch). Spec thêm: measure lấy cột của bảng cha (`column: inventory_items.cost`), measure `derived`
+(`profit = revenue - cogs`), `null_strings` (nguồn ghi chữ "null": 927 khách, 22.563 lượt web).
+
+**Compiler** (`datakit/compiler.py`): measure × group_by (≤ 2, thời gian theo grain) × filters → SQL. Join từ entity
+gốc của measure theo cây quan hệ; đi xuống phía "nhiều" thì DISTINCT theo (nhóm, khóa dòng gốc) trước khi gộp —
+mỗi dòng gốc tính một lần mỗi nhóm, có thể nằm nhiều nhóm → không trả share_percent, thêm ghi chú và
+`<measure>_percent_of_total` (tổng thật lấy từ câu không nhóm). Khác kế hoạch: sum/avg qua fan-out không từ chối mà
+tính trên các dòng gốc khác nhau (vd. tuổi trung bình của khách từng mua danh mục X). Nhóm mà mọi measure rỗng bị bỏ;
+nhóm null (không liên kết) giữ lại kèm ghi chú.
+
+**Đối chiếu** (`python -m datakit reconcile thelook`, `datasets/thelook/reconcile.yaml`): 12 câu, SQL tay viết độc lập
+— **12/12 khớp**. Lỗi tìm ra nhờ chạy thật (unit test không bắt được): `ROUND(double precision, int)` không có trong
+PostgreSQL; nhóm có doanh thu NULL (mọi dòng bị hủy) vẫn hiện. `COUNT(DISTINCT)` trên 2,4 triệu dòng 16 s → đếm sau
+khi DISTINCT (hash) ~8 s (work_mem 4 MB), ~2 s (64 MB).
+
+**MCP** (`datakit/tools.py`, `server.py`): 4 tool chung `describe`, `query`, `records`, `values`; tên
+measure/dimension/grain trong schema sinh từ model.yaml; hướng dẫn = phần chung + phần sinh từ YAML. Chạy bằng
+tài khoản chỉ đọc `ads_reader` (bước nạp tự cấp quyền), timeout 45 s, cache theo lần nạp, phiên UTC. Container
+`thelook-mcp` (cổng máy 8001), LibreChat nhận server `thelook` (4 tool, 3.650 ký tự hướng dẫn).
+
+**Đánh giá** (`python -m datakit eval thelook`, `datasets/thelook/questions.yaml`; main 15 câu, holdout 6 câu viết
+trước lần chạy đầu; DeepSeek `deepseek-flash`):
+
+| Bộ | Kết quả | Ghi chú |
+|---|---|---|
+| main | 15/15 | M10: `records(sort_by="order_date")` lỗi → sửa tool nhận cả tên dimension (không sửa prompt) |
+| holdout | 5/6 → 6/6 | H05 nhóm theo kênh rồi đọc dòng Facebook: trả lời đúng (17.817 = SQL tay), bộ chấm quá chặt → sửa bộ chấm (nhóm theo chiều ≡ lọc một giá trị); sửa sau khi xem kết quả nên ghi cả hai điểm |
+
+Số trong câu trả lời không thấy trong kết quả tool: đều là số tự tính có ghi "tự tính" (chênh lệch nam − nữ) hoặc
+"100%" ở dòng tổng.
+
+## Workflow cho dataset mới (skill `/dataset-onboard`)
+
+- `python -m datakit profile <tên> --source <project.dataset>`: chỉ metadata + tabledata.list, mẫu rải trong bảng.
+  Trên thelook tự tìm lại được mọi điểm đã phát hiện tay: cột cá nhân (tên cột và dạng giá trị email/IP), chuỗi
+  "null", ngày tương lai, kiểu chưa hỗ trợ (GEOGRAPHY), 3 vòng nhiều đường nối (báo cả vòng để người chọn bỏ quan hệ
+  nào). Không tự tìm được: độ lệch thời gian giữa hai bảng → để ở bước kiểm sau khi nạp.
+- `.claude/skills/dataset-onboard/SKILL.md`: 8 bước (profile → nháp model + hỏi → ước chi phí → tải/nạp → kiểm dữ
+  liệu → reconcile → LibreChat → eval), dừng hỏi ở: duyệt model/phạm vi, query tính tiền, kết quả eval.
+  Trạng thái lưu ở `datasets/<tên>/status.md` để làm tiếp phiên sau. `model-guide.md`: cách chọn entity, quan hệ,
+  measure, dimension, cột cá nhân.
+
+Test: 236 unit test, trong đó 111 của datakit (spec 48, load 19, compiler 26, eval 11, profile 7); không cần database/BigQuery/API.
+
 ## Việc tiếp theo
 
-Ngày 3: `datakit/compiler.py` — sinh SQL từ (measures, dimensions, filters, time grain): tự join theo quan hệ, chống
-đếm trùng khi join sang phía "nhiều" (xem plan mục 6).
+- Thử skill trên dataset thứ hai (dự kiến `bigquery-public-data.chicago_crime`, 1 bảng 8,7 triệu dòng) trong phiên
+  mới: chỉ gõ `/dataset-onboard crime bigquery-public-data.chicago_crime`, ghi lại chỗ nào còn phải hướng dẫn tay.
+- Đo câu nặng trên bảng lớn (timeout → kế hoạch chia theo `split_by`).

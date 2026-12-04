@@ -1,5 +1,6 @@
 """Dòng lệnh datakit. Chạy từ thư mục gốc repo:
 
+  python -m datakit profile <dataset> --source <project.dataset> [--tables a,b] [--sample N]   # khảo sát nguồn (miễn phí)
   python -m datakit check <dataset>                 # kiểm tra model.yaml/source.yaml + so cột với nguồn (metadata, miễn phí)
   python -m datakit estimate <dataset>              # dry run: số byte nếu phải chạy query (miễn phí)
   python -m datakit snapshot <dataset> [--execute]  # tải về Parquet; bảng có where cần --execute (tính tiền)
@@ -122,10 +123,25 @@ def cmd_eval(args):
     return 0
 
 
+def cmd_profile(args):
+    from . import profile
+
+    tables = [t.strip() for t in args.tables.split(",")] if args.tables else None
+    print(f"Khảo sát {args.source} (metadata + tabledata.list, không chạy query)")
+    result = profile.profile_bigquery(args.source, tables, sample=args.sample)
+    folder = profile.write(args.dataset, result, spec.DATASETS)
+    rel = result["relations"]
+    flagged = sum(len(c.get("flags", [])) for t in result["tables"].values() for c in t["columns"].values())
+    print(f"Đã ghi {folder / 'profile.md'}: {len(result['tables'])} bảng, {len(rel['foreign_keys'])} quan hệ ứng "
+          f"viên, {len(rel['cycles'])} vòng (nhiều đường nối), {flagged} cảnh báo cột.")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m datakit", description="Bộ công cụ chatbot dữ liệu tổng quát")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name, func, help_ in (("check", cmd_check, "kiểm tra spec và so cột với nguồn"),
+    for name, func, help_ in (("profile", cmd_profile, "khảo sát dataset nguồn trước khi viết model.yaml"),
+                              ("check", cmd_check, "kiểm tra spec và so cột với nguồn"),
                               ("estimate", cmd_estimate, "ước lượng byte (dry run)"),
                               ("snapshot", cmd_snapshot, "tải nguồn về Parquet"),
                               ("load", cmd_load, "nạp snapshot vào PostgreSQL"),
@@ -142,6 +158,10 @@ def main(argv=None):
             p.add_argument("--http", action="store_true", help="Streamable HTTP (/mcp) thay vì stdio")
             p.add_argument("--host", default=os.environ.get("MCP_HOST", "127.0.0.1"))
             p.add_argument("--port", type=int, default=int(os.environ.get("MCP_PORT", "8000")))
+        if name == "profile":
+            p.add_argument("--source", required=True, help="<project>.<dataset> trên BigQuery")
+            p.add_argument("--tables", help="chỉ các bảng này, cách nhau bằng dấu phẩy")
+            p.add_argument("--sample", type=int, default=20_000, help="số dòng mẫu mỗi bảng")
         if name == "eval":
             p.add_argument("--set", choices=("main", "holdout"), default="main")
             p.add_argument("--only", help="chỉ chạy các mã này, cách nhau bằng dấu phẩy")

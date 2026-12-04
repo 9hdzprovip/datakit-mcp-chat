@@ -1,0 +1,2099 @@
+{
+  "source": "bigquery-public-data.thelook_ecommerce",
+  "profiled_at": "2026-12-04T04:39:53+00:00",
+  "sample_per_table": 10000,
+  "tables": {
+    "distribution_centers": {
+      "rows": 10,
+      "bytes": 809,
+      "modified": "2026-12-04T03:03:39.154000+00:00",
+      "partitioning": null,
+      "sampled": 10,
+      "columns": {
+        "id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10,
+          "unique_in_sample": true,
+          "min": "1",
+          "max": "10",
+          "top": [
+            [
+              8,
+              1
+            ],
+            [
+              10,
+              1
+            ],
+            [
+              6,
+              1
+            ],
+            [
+              3,
+              1
+            ],
+            [
+              7,
+              1
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              9,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10,
+          "unique_in_sample": true,
+          "top": [
+            [
+              "Mobile AL",
+              1
+            ],
+            [
+              "Savannah GA",
+              1
+            ],
+            [
+              "Port Authority of New York/New Jersey NY/NJ",
+              1
+            ],
+            [
+              "Houston TX",
+              1
+            ],
+            [
+              "Philadelphia PA",
+              1
+            ],
+            [
+              "New Orleans LA",
+              1
+            ],
+            [
+              "Chicago IL",
+              1
+            ],
+            [
+              "Charleston SC",
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "latitude": {
+          "type": "FLOAT",
+          "model_type": "float",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10,
+          "unique_in_sample": true,
+          "min": "29.7604",
+          "max": "41.8369",
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ]
+        },
+        "longitude": {
+          "type": "FLOAT",
+          "model_type": "float",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10,
+          "unique_in_sample": true,
+          "min": "-118.25",
+          "max": "-73.7834",
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ]
+        },
+        "distribution_center_geom": {
+          "type": "GEOGRAPHY",
+          "model_type": null,
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10,
+          "unique_in_sample": true,
+          "flags": [
+            "kiểu GEOGRAPHY chưa hỗ trợ",
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ]
+        }
+      }
+    },
+    "events": {
+      "rows": 2425507,
+      "bytes": 385283601,
+      "modified": "2026-12-04T03:03:14.095000+00:00",
+      "partitioning": null,
+      "sampled": 10000,
+      "columns": {
+        "id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10000,
+          "unique_in_sample": true,
+          "min": "143",
+          "max": "2424870",
+          "top": null,
+          "flags": []
+        },
+        "user_id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 57.1,
+          "distinct_in_sample": 3363,
+          "unique_in_sample": false,
+          "min": "17",
+          "max": "99995",
+          "top": null,
+          "flags": []
+        },
+        "sequence_number": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 8,
+          "unique_in_sample": false,
+          "min": "1",
+          "max": "13",
+          "top": [
+            [
+              3,
+              3976
+            ],
+            [
+              1,
+              2322
+            ],
+            [
+              5,
+              1033
+            ],
+            [
+              7,
+              830
+            ],
+            [
+              4,
+              648
+            ],
+            [
+              2,
+              558
+            ],
+            [
+              10,
+              377
+            ],
+            [
+              13,
+              256
+            ]
+          ],
+          "flags": []
+        },
+        "session_id": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9830,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "365a2d85-31d4-4173-8d77-2ea49807ec0e",
+              3
+            ],
+            [
+              "3d9e2615-cb61-41e8-94c4-a95a3085f48d",
+              3
+            ],
+            [
+              "91028ef6-b502-44a3-8dde-719763db0f54",
+              2
+            ],
+            [
+              "9ff10ffa-0f59-46ea-9359-28f797057ffa",
+              2
+            ],
+            [
+              "1a0326e5-1db5-4e03-bf77-c4b34206beb0",
+              2
+            ],
+            [
+              "4fe5ecca-5ce0-4cf9-aa06-28e1000b2960",
+              2
+            ],
+            [
+              "b9929eec-36a0-47d6-b7c9-b6db1d58ff3c",
+              2
+            ],
+            [
+              "90310f8e-ad78-4f09-9523-b5f80c9bfb67",
+              2
+            ]
+          ],
+          "flags": []
+        },
+        "created_at": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9995,
+          "unique_in_sample": false,
+          "min": "2019-01-02 03:08:00+00:00",
+          "max": "2026-12-07 22:22:43.746127+00:00",
+          "flags": [
+            "20 giá trị ở tương lai (sau 2026-12-04)"
+          ]
+        },
+        "ip_address": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9830,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "157.165.0.196",
+              3
+            ],
+            [
+              "178.38.47.74",
+              3
+            ],
+            [
+              "147.73.142.222",
+              2
+            ],
+            [
+              "68.47.210.252",
+              2
+            ],
+            [
+              "8.56.112.67",
+              2
+            ],
+            [
+              "63.161.32.241",
+              2
+            ],
+            [
+              "24.193.57.73",
+              2
+            ],
+            [
+              "158.203.52.112",
+              2
+            ]
+          ],
+          "flags": [
+            "giá trị giống địa chỉ IP → thông tin cá nhân",
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ]
+        },
+        "city": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2220,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Seoul",
+              266
+            ],
+            [
+              "Beijing",
+              212
+            ],
+            [
+              "Shanghai",
+              203
+            ],
+            [
+              "Houston",
+              190
+            ],
+            [
+              "San Antonio",
+              158
+            ],
+            [
+              "Tokyo",
+              145
+            ],
+            [
+              "New York",
+              140
+            ],
+            [
+              "Curitiba",
+              108
+            ]
+          ],
+          "flags": [
+            "chuỗi thay cho trống {'null': 54} → cân nhắc null_strings trong source.yaml"
+          ]
+        },
+        "state": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 108,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Texas",
+              1474
+            ],
+            [
+              "England",
+              550
+            ],
+            [
+              "California",
+              477
+            ],
+            [
+              "Shanghai",
+              438
+            ],
+            [
+              "São Paulo",
+              399
+            ],
+            [
+              "Île-de-France",
+              373
+            ],
+            [
+              "Jiangsu",
+              349
+            ],
+            [
+              "Xinjiang Uygur Autonomous Region",
+              346
+            ]
+          ],
+          "flags": []
+        },
+        "postal_code": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 4015,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "02675-031",
+              75
+            ],
+            [
+              "82590-300",
+              60
+            ],
+            [
+              "841001",
+              41
+            ],
+            [
+              "750000",
+              35
+            ],
+            [
+              "830002",
+              32
+            ],
+            [
+              "839000",
+              27
+            ],
+            [
+              "81020-490",
+              26
+            ],
+            [
+              "78200-000",
+              23
+            ]
+          ],
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ]
+        },
+        "browser": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 5,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Chrome",
+              5009
+            ],
+            [
+              "Safari",
+              2029
+            ],
+            [
+              "Firefox",
+              2020
+            ],
+            [
+              "Other",
+              473
+            ],
+            [
+              "IE",
+              469
+            ]
+          ],
+          "flags": []
+        },
+        "traffic_source": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 5,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Email",
+              4438
+            ],
+            [
+              "Adwords",
+              2997
+            ],
+            [
+              "YouTube",
+              1039
+            ],
+            [
+              "Facebook",
+              1028
+            ],
+            [
+              "Organic",
+              498
+            ]
+          ],
+          "flags": []
+        },
+        "uri": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2024,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "/cancel",
+              3976
+            ],
+            [
+              "/purchase",
+              2024
+            ],
+            [
+              "/department/women/category/maternity/brand/motherhoodmaternity",
+              24
+            ],
+            [
+              "/department/women/category/blazers&jackets/brand/allegrak",
+              19
+            ],
+            [
+              "/department/women/category/swim/brand/speedo",
+              18
+            ],
+            [
+              "/department/women/category/jeans/brand/levi's",
+              18
+            ],
+            [
+              "/department/men/category/pants/brand/dockers",
+              16
+            ],
+            [
+              "/department/men/category/jeans/brand/wrangler",
+              16
+            ]
+          ],
+          "flags": []
+        },
+        "event_type": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 3,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "department",
+              4000
+            ],
+            [
+              "cancel",
+              3976
+            ],
+            [
+              "purchase",
+              2024
+            ]
+          ],
+          "flags": []
+        }
+      }
+    },
+    "inventory_items": {
+      "rows": 489550,
+      "bytes": 81204291,
+      "modified": "2026-12-04T03:03:04.188000+00:00",
+      "partitioning": null,
+      "sampled": 10000,
+      "columns": {
+        "id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10000,
+          "unique_in_sample": true,
+          "min": "132",
+          "max": "489548",
+          "top": null,
+          "flags": []
+        },
+        "product_id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 565,
+          "unique_in_sample": false,
+          "min": "10341",
+          "max": "29110",
+          "top": null,
+          "flags": []
+        },
+        "created_at": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9991,
+          "unique_in_sample": false,
+          "min": "2019-01-11 00:49:09+00:00",
+          "max": "2026-12-05 09:20:39.435420+00:00",
+          "flags": [
+            "2 giá trị ở tương lai (sau 2026-12-04)"
+          ]
+        },
+        "sold_at": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 63.3,
+          "distinct_in_sample": 3674,
+          "unique_in_sample": false,
+          "min": "2019-02-02 01:35:09+00:00",
+          "max": "2026-12-07 16:39:38+00:00",
+          "flags": [
+            "45 giá trị ở tương lai (sau 2026-12-04)"
+          ]
+        },
+        "cost": {
+          "type": "FLOAT",
+          "model_type": "float",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 554,
+          "unique_in_sample": false,
+          "min": "1.1870299992526694",
+          "max": "304.32799787819386",
+          "flags": []
+        },
+        "product_category": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 5,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Accessories",
+              2000
+            ],
+            [
+              "Intimates",
+              2000
+            ],
+            [
+              "Pants",
+              2000
+            ],
+            [
+              "Suits & Sport Coats",
+              2000
+            ],
+            [
+              "Underwear",
+              2000
+            ]
+          ],
+          "flags": []
+        },
+        "product_name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 550,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Tommy Bahama Men's Paradise Postcard Boxer Brief",
+              45
+            ],
+            [
+              "WeSC Men's Eddy Chino Pant",
+              43
+            ],
+            [
+              "Tommy Hilfiger Men's Plaid Boxer",
+              41
+            ],
+            [
+              "American Flag Bowtie with Adjustable Neck Size",
+              40
+            ],
+            [
+              "Tommy Hilfiger Men's Athletic Knit Boxer",
+              40
+            ],
+            [
+              "Dockers Men's Suit Separate Coat",
+              39
+            ],
+            [
+              "Underworks Mens Compression Body Shirt Girdle Gynecomastia Shirt",
+              39
+            ],
+            [
+              "Underworks Mens Compression Bodysuit Girdle Shirt",
+              39
+            ]
+          ],
+          "flags": []
+        },
+        "product_brand": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 158,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "King Formal Wear",
+              652
+            ],
+            [
+              "Frederick's of Hollywood",
+              598
+            ],
+            [
+              "Fruit of the Loom",
+              498
+            ],
+            [
+              "Tommy Hilfiger",
+              497
+            ],
+            [
+              "TheTieBar",
+              470
+            ],
+            [
+              "Glamorise",
+              311
+            ],
+            [
+              "Underworks",
+              297
+            ],
+            [
+              "180s",
+              247
+            ]
+          ],
+          "flags": []
+        },
+        "product_retail_price": {
+          "type": "FLOAT",
+          "model_type": "float",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 238,
+          "unique_in_sample": false,
+          "min": "2.990000009536743",
+          "max": "698.0",
+          "flags": []
+        },
+        "product_department": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Men",
+              7225
+            ],
+            [
+              "Women",
+              2775
+            ]
+          ],
+          "flags": []
+        },
+        "product_sku": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 565,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "D17F5F9A0F781BE4885FBD8B25F4F51A",
+              45
+            ],
+            [
+              "9F3A4FF872F93C8DE65EFC2F2360CE77",
+              40
+            ],
+            [
+              "F91F4D061C663E30E058CB62BD7E4EC5",
+              40
+            ],
+            [
+              "96045CB4B220959781BBBFF6F5367268",
+              39
+            ],
+            [
+              "F50118652AC9772880A8FE2822522F8F",
+              39
+            ],
+            [
+              "60C75132DC4A848C0E2C0CAA4DF8DF19",
+              37
+            ],
+            [
+              "7CF65E31E39837A301B0173E2A0701AA",
+              37
+            ],
+            [
+              "15709800BDACF685676CA21DAD559A45",
+              37
+            ]
+          ],
+          "flags": []
+        },
+        "product_distribution_center_id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10,
+          "unique_in_sample": false,
+          "min": "1",
+          "max": "10",
+          "top": [
+            [
+              3,
+              1528
+            ],
+            [
+              1,
+              1458
+            ],
+            [
+              8,
+              1427
+            ],
+            [
+              7,
+              1092
+            ],
+            [
+              4,
+              914
+            ],
+            [
+              10,
+              906
+            ],
+            [
+              6,
+              903
+            ],
+            [
+              2,
+              742
+            ]
+          ],
+          "flags": []
+        }
+      }
+    },
+    "order_items": {
+      "rows": 181404,
+      "bytes": 13619551,
+      "modified": "2026-12-04T03:03:00.593000+00:00",
+      "partitioning": null,
+      "sampled": 10000,
+      "columns": {
+        "id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10000,
+          "unique_in_sample": true,
+          "min": "7",
+          "max": "181388",
+          "top": null,
+          "flags": []
+        },
+        "order_id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9750,
+          "unique_in_sample": false,
+          "min": "5",
+          "max": "125200",
+          "top": null,
+          "flags": []
+        },
+        "user_id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9374,
+          "unique_in_sample": false,
+          "min": "4",
+          "max": "99991",
+          "top": null,
+          "flags": []
+        },
+        "product_id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1955,
+          "unique_in_sample": false,
+          "min": "2",
+          "max": "29112",
+          "top": null,
+          "flags": []
+        },
+        "inventory_item_id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10000,
+          "unique_in_sample": true,
+          "min": "23",
+          "max": "489507",
+          "top": null,
+          "flags": []
+        },
+        "status": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 5,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Shipped",
+              2955
+            ],
+            [
+              "Complete",
+              2734
+            ],
+            [
+              "Processing",
+              1876
+            ],
+            [
+              "Cancelled",
+              1483
+            ],
+            [
+              "Returned",
+              952
+            ]
+          ],
+          "flags": []
+        },
+        "created_at": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10000,
+          "unique_in_sample": true,
+          "min": "2019-01-16 21:37:42+00:00",
+          "max": "2026-12-07 21:48:03.439587+00:00",
+          "flags": [
+            "108 giá trị ở tương lai (sau 2026-12-04)"
+          ]
+        },
+        "shipped_at": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 33.6,
+          "distinct_in_sample": 6473,
+          "unique_in_sample": false,
+          "min": "2019-02-06 00:19:08+00:00",
+          "max": "2026-12-06 22:32:06.573378+00:00",
+          "flags": [
+            "110 giá trị ở tương lai (sau 2026-12-04)"
+          ]
+        },
+        "delivered_at": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 63.1,
+          "distinct_in_sample": 3588,
+          "unique_in_sample": false,
+          "min": "2019-02-09 18:08:08+00:00",
+          "max": "2026-12-10 18:35:10.127687+00:00",
+          "flags": [
+            "128 giá trị ở tương lai (sau 2026-12-04)"
+          ]
+        },
+        "returned_at": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 90.5,
+          "distinct_in_sample": 924,
+          "unique_in_sample": false,
+          "min": "2019-02-12 16:36:08+00:00",
+          "max": "2026-12-12 03:56:10.626087+00:00",
+          "flags": [
+            "40 giá trị ở tương lai (sau 2026-12-04)"
+          ]
+        },
+        "sale_price": {
+          "type": "FLOAT",
+          "model_type": "float",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 309,
+          "unique_in_sample": false,
+          "min": "0.0199999995529651",
+          "max": "999.0",
+          "flags": []
+        }
+      }
+    },
+    "orders": {
+      "rows": 125212,
+      "bytes": 6769597,
+      "modified": "2026-12-04T03:03:04.508000+00:00",
+      "partitioning": null,
+      "sampled": 10000,
+      "columns": {
+        "order_id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10000,
+          "unique_in_sample": true,
+          "min": "1",
+          "max": "125209",
+          "top": null,
+          "flags": []
+        },
+        "user_id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9008,
+          "unique_in_sample": false,
+          "min": "1",
+          "max": "99997",
+          "top": null,
+          "flags": []
+        },
+        "status": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 3,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Processing",
+              4000
+            ],
+            [
+              "Cancelled",
+              3144
+            ],
+            [
+              "Shipped",
+              2856
+            ]
+          ],
+          "flags": []
+        },
+        "gender": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "M",
+              5144
+            ],
+            [
+              "F",
+              4856
+            ]
+          ],
+          "flags": []
+        },
+        "created_at": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10000,
+          "unique_in_sample": true,
+          "min": "2019-03-10 19:25:06+00:00",
+          "max": "2026-12-04 00:03:41.584537+00:00",
+          "flags": []
+        },
+        "returned_at": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 100.0,
+          "distinct_in_sample": 0,
+          "unique_in_sample": false,
+          "flags": []
+        },
+        "shipped_at": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 71.4,
+          "distinct_in_sample": 2856,
+          "unique_in_sample": false,
+          "min": "2019-03-11 22:37:06+00:00",
+          "max": "2026-12-06 19:46:11.260532+00:00",
+          "flags": [
+            "49 giá trị ở tương lai (sau 2026-12-04)"
+          ]
+        },
+        "delivered_at": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 100.0,
+          "distinct_in_sample": 0,
+          "unique_in_sample": false,
+          "flags": []
+        },
+        "num_of_item": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 4,
+          "unique_in_sample": false,
+          "min": "1",
+          "max": "4",
+          "top": [
+            [
+              1,
+              7091
+            ],
+            [
+              2,
+              1927
+            ],
+            [
+              4,
+              499
+            ],
+            [
+              3,
+              483
+            ]
+          ],
+          "flags": []
+        }
+      }
+    },
+    "products": {
+      "rows": 29120,
+      "bytes": 4285975,
+      "modified": "2026-12-04T03:03:02.439000+00:00",
+      "partitioning": null,
+      "sampled": 10000,
+      "columns": {
+        "id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10000,
+          "unique_in_sample": true,
+          "min": "1",
+          "max": "29120",
+          "top": null,
+          "flags": []
+        },
+        "cost": {
+          "type": "FLOAT",
+          "model_type": "float",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9580,
+          "unique_in_sample": false,
+          "min": "0.0082999997779726",
+          "max": "557.1510021798313",
+          "flags": []
+        },
+        "category": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 26,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Intimates",
+              908
+            ],
+            [
+              "Jeans",
+              715
+            ],
+            [
+              "Tops & Tees",
+              678
+            ],
+            [
+              "Sleep & Lounge",
+              676
+            ],
+            [
+              "Accessories",
+              636
+            ],
+            [
+              "Fashion Hoodies & Sweatshirts",
+              636
+            ],
+            [
+              "Shorts",
+              617
+            ],
+            [
+              "Sweaters",
+              576
+            ]
+          ],
+          "flags": []
+        },
+        "name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9414,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "True Religion Men's Ricky Straight Jean",
+              5
+            ],
+            [
+              "Fruit of the Loom Women's 6-Pack Crew Socks",
+              5
+            ],
+            [
+              "Chaps Big and Tall Solid V-Neck Vest",
+              4
+            ],
+            [
+              "Hanes Men's 4 Pack Boxer Brief",
+              4
+            ],
+            [
+              "FULL TILT Basic Womens Hoodie",
+              4
+            ],
+            [
+              "Lucky Brand Mens Men's 361 Vintage Straight Denim Jean",
+              4
+            ],
+            [
+              "Hollywood Solid Pashmina Scarf",
+              4
+            ],
+            [
+              "ASICS Unisex Adult Thrmopolis LT Beanie",
+              3
+            ]
+          ],
+          "flags": []
+        },
+        "brand": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.2,
+          "distinct_in_sample": 1120,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Hanes",
+              308
+            ],
+            [
+              "Hurley",
+              231
+            ],
+            [
+              "Diesel",
+              218
+            ],
+            [
+              "Lucky Brand",
+              172
+            ],
+            [
+              "FineBrandShop",
+              170
+            ],
+            [
+              "Dickies",
+              168
+            ],
+            [
+              "True Religion",
+              141
+            ],
+            [
+              "Fruit of the Loom",
+              136
+            ]
+          ],
+          "flags": []
+        },
+        "retail_price": {
+          "type": "FLOAT",
+          "model_type": "float",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1937,
+          "unique_in_sample": false,
+          "min": "0.0199999995529651",
+          "max": "903.0",
+          "flags": []
+        },
+        "department": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Women",
+              5288
+            ],
+            [
+              "Men",
+              4712
+            ]
+          ],
+          "flags": []
+        },
+        "sku": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10000,
+          "unique_in_sample": true,
+          "top": [
+            [
+              "EBD58B8A3F1D72F4206201DA62FB1204",
+              1
+            ],
+            [
+              "2EAC42424D12436BDD6A5B8A88480CC3",
+              1
+            ],
+            [
+              "EE364229B2791D1EF9355708EFF0BA34",
+              1
+            ],
+            [
+              "00BD13095D06C20B11A2993CA419D16B",
+              1
+            ],
+            [
+              "F531DC20FDE20B7ADF3A73F52B71D0AF",
+              1
+            ],
+            [
+              "63894CE404B8C652915C41EF8B879D20",
+              1
+            ],
+            [
+              "151EA8C2D98CE89C2336324C11B1E107",
+              1
+            ],
+            [
+              "789334DE6DAA80D83AB4ACB6A4BF5AC7",
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "distribution_center_id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9,
+          "unique_in_sample": false,
+          "min": "1",
+          "max": "10",
+          "top": [
+            [
+              1,
+              2000
+            ],
+            [
+              10,
+              1881
+            ],
+            [
+              5,
+              1312
+            ],
+            [
+              7,
+              1261
+            ],
+            [
+              2,
+              1040
+            ],
+            [
+              3,
+              960
+            ],
+            [
+              8,
+              739
+            ],
+            [
+              4,
+              688
+            ]
+          ],
+          "flags": []
+        }
+      }
+    },
+    "users": {
+      "rows": 100000,
+      "bytes": 19818823,
+      "modified": "2026-12-04T03:03:31.015000+00:00",
+      "partitioning": null,
+      "sampled": 10000,
+      "columns": {
+        "id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10000,
+          "unique_in_sample": true,
+          "min": "4",
+          "max": "99996",
+          "top": null,
+          "flags": []
+        },
+        "first_name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 654,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Michael",
+              233
+            ],
+            [
+              "David",
+              194
+            ],
+            [
+              "James",
+              144
+            ],
+            [
+              "Jennifer",
+              139
+            ],
+            [
+              "John",
+              135
+            ],
+            [
+              "Christopher",
+              127
+            ],
+            [
+              "Robert",
+              117
+            ],
+            [
+              "Daniel",
+              107
+            ]
+          ],
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ]
+        },
+        "last_name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 993,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Smith",
+              260
+            ],
+            [
+              "Johnson",
+              176
+            ],
+            [
+              "Williams",
+              141
+            ],
+            [
+              "Brown",
+              133
+            ],
+            [
+              "Miller",
+              108
+            ],
+            [
+              "Jones",
+              103
+            ],
+            [
+              "Taylor",
+              81
+            ],
+            [
+              "Davis",
+              80
+            ]
+          ],
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ]
+        },
+        "email": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9752,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "jasonjohnson@example.com",
+              4
+            ],
+            [
+              "davidsmith@example.org",
+              4
+            ],
+            [
+              "jamessmith@example.com",
+              4
+            ],
+            [
+              "brianjones@example.org",
+              3
+            ],
+            [
+              "christophersmith@example.com",
+              3
+            ],
+            [
+              "jamessmith@example.net",
+              3
+            ],
+            [
+              "amymartinez@example.org",
+              3
+            ],
+            [
+              "christinemiller@example.net",
+              3
+            ]
+          ],
+          "flags": [
+            "giá trị giống email → thông tin cá nhân",
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ]
+        },
+        "age": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 59,
+          "unique_in_sample": false,
+          "min": "12",
+          "max": "70",
+          "top": null,
+          "flags": []
+        },
+        "gender": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "M",
+              5074
+            ],
+            [
+              "F",
+              4926
+            ]
+          ],
+          "flags": []
+        },
+        "state": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 28,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Jiangsu",
+              1770
+            ],
+            [
+              "Florida",
+              1528
+            ],
+            [
+              "Île-de-France",
+              1232
+            ],
+            [
+              "Rio de Janeiro",
+              924
+            ],
+            [
+              "Zhejiang",
+              768
+            ],
+            [
+              "Andalucía",
+              765
+            ],
+            [
+              "Rio Grande do Sul",
+              639
+            ],
+            [
+              "Amazonas",
+              593
+            ]
+          ],
+          "flags": []
+        },
+        "street_address": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10000,
+          "unique_in_sample": true,
+          "top": [
+            [
+              "12807 Reed Lock",
+              1
+            ],
+            [
+              "417 Casey Walk Suite 367",
+              1
+            ],
+            [
+              "4262 Reyes Hill",
+              1
+            ],
+            [
+              "1342 Thomas Plaza",
+              1
+            ],
+            [
+              "35402 John Highway",
+              1
+            ],
+            [
+              "997 James Mission",
+              1
+            ],
+            [
+              "0880 Thornton Forges Suite 063",
+              1
+            ],
+            [
+              "8058 Davis Estates Suite 168",
+              1
+            ]
+          ],
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ]
+        },
+        "postal_code": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1578,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "25265-008",
+              79
+            ],
+            [
+              "25213-005",
+              73
+            ],
+            [
+              "90450-190",
+              54
+            ],
+            [
+              "24800",
+              54
+            ],
+            [
+              "210017",
+              43
+            ],
+            [
+              "325603",
+              40
+            ],
+            [
+              "210004",
+              39
+            ],
+            [
+              "215007",
+              39
+            ]
+          ],
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ]
+        },
+        "city": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1082,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Manaus",
+              322
+            ],
+            [
+              "Paris",
+              274
+            ],
+            [
+              "Rio de Janeiro",
+              236
+            ],
+            [
+              "null",
+              223
+            ],
+            [
+              "Duque de Caxias",
+              178
+            ],
+            [
+              "Beijing",
+              163
+            ],
+            [
+              "Shanghai",
+              146
+            ],
+            [
+              "Xiamen",
+              104
+            ]
+          ],
+          "flags": [
+            "chuỗi thay cho trống {'null': 223} → cân nhắc null_strings trong source.yaml"
+          ]
+        },
+        "country": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 10,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Brasil",
+              2846
+            ],
+            [
+              "China",
+              2538
+            ],
+            [
+              "United States",
+              1807
+            ],
+            [
+              "France",
+              1232
+            ],
+            [
+              "Spain",
+              856
+            ],
+            [
+              "Belgium",
+              472
+            ],
+            [
+              "South Korea",
+              114
+            ],
+            [
+              "Japan",
+              76
+            ]
+          ],
+          "flags": []
+        },
+        "latitude": {
+          "type": "FLOAT",
+          "model_type": "float",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1581,
+          "unique_in_sample": false,
+          "min": "-31.77818284",
+          "max": "64.86519412",
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ]
+        },
+        "longitude": {
+          "type": "FLOAT",
+          "model_type": "float",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1579,
+          "unique_in_sample": false,
+          "min": "-149.9888737",
+          "max": "141.1300546",
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ]
+        },
+        "traffic_source": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 5,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Search",
+              6934
+            ],
+            [
+              "Organic",
+              1499
+            ],
+            [
+              "Facebook",
+              607
+            ],
+            [
+              "Email",
+              538
+            ],
+            [
+              "Display",
+              422
+            ]
+          ],
+          "flags": []
+        },
+        "created_at": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9981,
+          "unique_in_sample": false,
+          "min": "2019-01-02 14:01:00+00:00",
+          "max": "2026-12-03 19:39:45.353375+00:00",
+          "flags": []
+        },
+        "user_geom": {
+          "type": "GEOGRAPHY",
+          "model_type": null,
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1581,
+          "unique_in_sample": false,
+          "flags": [
+            "kiểu GEOGRAPHY chưa hỗ trợ",
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ]
+        }
+      }
+    }
+  },
+  "relations": {
+    "keys": {
+      "distribution_centers": [
+        "id",
+        "name",
+        "latitude",
+        "longitude",
+        "distribution_center_geom"
+      ],
+      "events": [
+        "id"
+      ],
+      "inventory_items": [
+        "id"
+      ],
+      "order_items": [
+        "id",
+        "inventory_item_id",
+        "created_at"
+      ],
+      "orders": [
+        "order_id",
+        "created_at"
+      ],
+      "products": [
+        "id",
+        "sku"
+      ],
+      "users": [
+        "id",
+        "street_address"
+      ]
+    },
+    "foreign_keys": [
+      {
+        "from": "events.user_id",
+        "to": "users",
+        "to_key": "id"
+      },
+      {
+        "from": "inventory_items.product_id",
+        "to": "products",
+        "to_key": "id"
+      },
+      {
+        "from": "inventory_items.product_distribution_center_id",
+        "to": "distribution_centers",
+        "to_key": "id"
+      },
+      {
+        "from": "order_items.order_id",
+        "to": "orders",
+        "to_key": "order_id"
+      },
+      {
+        "from": "order_items.user_id",
+        "to": "users",
+        "to_key": "id"
+      },
+      {
+        "from": "order_items.product_id",
+        "to": "products",
+        "to_key": "id"
+      },
+      {
+        "from": "order_items.inventory_item_id",
+        "to": "inventory_items",
+        "to_key": "id"
+      },
+      {
+        "from": "orders.user_id",
+        "to": "users",
+        "to_key": "id"
+      },
+      {
+        "from": "products.distribution_center_id",
+        "to": "distribution_centers",
+        "to_key": "id"
+      }
+    ],
+    "cycles": [
+      [
+        {
+          "from": "order_items.product_id",
+          "to": "products",
+          "to_key": "id"
+        },
+        {
+          "from": "inventory_items.product_id",
+          "to": "products",
+          "to_key": "id"
+        },
+        {
+          "from": "order_items.inventory_item_id",
+          "to": "inventory_items",
+          "to_key": "id"
+        }
+      ],
+      [
+        {
+          "from": "order_items.order_id",
+          "to": "orders",
+          "to_key": "order_id"
+        },
+        {
+          "from": "order_items.user_id",
+          "to": "users",
+          "to_key": "id"
+        },
+        {
+          "from": "orders.user_id",
+          "to": "users",
+          "to_key": "id"
+        }
+      ],
+      [
+        {
+          "from": "inventory_items.product_id",
+          "to": "products",
+          "to_key": "id"
+        },
+        {
+          "from": "inventory_items.product_distribution_center_id",
+          "to": "distribution_centers",
+          "to_key": "id"
+        },
+        {
+          "from": "products.distribution_center_id",
+          "to": "distribution_centers",
+          "to_key": "id"
+        }
+      ]
+    ]
+  }
+}
