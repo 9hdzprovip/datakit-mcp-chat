@@ -84,8 +84,13 @@ services:
       - "127.0.0.1:3080:3080"
     volumes:
       - ./librechat/librechat.yaml:/app/librechat.yaml:ro
+      # Ảnh đại diện (agent, tài khoản) và file tải lên: để trong volume, tạo lại container không bị mất
+      - librechat_images:/app/client/public/images
+      - librechat_uploads:/app/uploads
 
 volumes:
   postgres_data:
   mongo_data:
   meili_data:
+  librechat_images:
+  librechat_uploads:
