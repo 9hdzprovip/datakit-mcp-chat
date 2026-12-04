@@ -35,6 +35,16 @@ class GradeTest(unittest.TestCase):
                                                       {"dimension": "gender", "op": "eq", "value": "F"}])
         self.assertFalse(ev.grade(M, [extra], exp), "lọc thêm giới tính làm đổi nghĩa câu hỏi")
 
+    def test_group_by_dimension_counts_as_single_value_filter(self):
+        """Nhóm theo kênh rồi đọc dòng Facebook cũng trả lời đúng câu "lượt mua từ Facebook"."""
+        exp = {"tool": "query", "measures": ["purchase_events"],
+               "filters": [{"dimension": "visit_traffic_source", "value": "Facebook"}]}
+        self.assertTrue(ev.grade(M, [call(measures=["purchase_events"], group_by=["visit_traffic_source"])], exp))
+        self.assertFalse(ev.grade(M, [call(measures=["purchase_events"], group_by=["browser"])], exp))
+        exp_grouped = dict(exp, group_by=["browser"])     # expect có group_by riêng thì vẫn phải có bộ lọc
+        self.assertFalse(ev.grade(M, [call(measures=["purchase_events"], group_by=["visit_traffic_source"])],
+                                  exp_grouped))
+
     def test_date_range_equivalent_forms(self):
         exp = {"tool": "query", "measures": ["revenue"], "group_by": ["order_date:month"],
                "date_range": {"dimension": "order_date", "from": "2025-01-01", "to": "2025-12-31"}}

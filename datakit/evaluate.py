@@ -82,7 +82,12 @@ def call_matches(m, call, exp):
         if key in exp and args.get(key) != exp[key]:
             return False
     actual = [f for f in args.get("filters") or [] if isinstance(f, dict)]
+    grouped = {norm_group(m, g).split(":")[0] for g in args.get("group_by") or []}
     for want in exp.get("filters", []):
+        # Lọc một giá trị (eq) ≡ nhóm theo đúng chiều đó rồi đọc dòng cần tìm (khi expect không ràng buộc group_by).
+        if ("group_by" not in exp and want["dimension"] in grouped and want.get("op", "eq") == "eq"
+                and not isinstance(want.get("value"), list)):
+            continue
         if not any(f.get("dimension") == want["dimension"]
                    and ("op" not in want or f.get("op") == want["op"])
                    and ("value" not in want or norm_value(f.get("value")) == norm_value(want["value"])
@@ -142,6 +147,8 @@ def answer_numbers(text):
             continue
         if value < 100 or (not scale and raw.isdigit() and 1900 <= value <= 2100):
             continue
+        if value == 100 and text[match.end():match.end() + 2].lstrip().startswith("%"):
+            continue        # "100%" ở dòng tổng của bảng tỷ lệ
         out.append((match.group(0).strip(), value, bool(scale)))
     return out
 

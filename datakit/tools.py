@@ -218,10 +218,13 @@ def build_tools(dataset, model=None):
             sort_expr = f"{alias(entity)}.{q(time_cols[0] if time_cols else ent.key)}"
         elif sort_by in visible:
             sort_expr = f"{alias(entity)}.{q(sort_by)}"
+        elif sort_by in m.dimensions and m.dimensions[sort_by].entity == entity:
+            sort_expr = f"{alias(entity)}.{q(m.dimensions[sort_by].column)}"   # tên chiều của chính entity
         elif sort_by in extra:
             sort_expr = q(sort_by)
         else:
-            raise ToolError(f"sort_by '{sort_by}' không hợp lệ; chọn một trong {visible + extra}")
+            own = [n for n, d in m.dimensions.items() if d.entity == entity]
+            raise ToolError(f"sort_by '{sort_by}' không hợp lệ; chọn một trong {visible + own + extra}")
         sql = (f"SELECT {', '.join(select)}, COUNT(*) OVER () AS {q('_total')} {display.from_sql()}"
                + (f" WHERE {where[0]}" if where else "")
                + f" ORDER BY {sort_expr} {'DESC' if sort == 'desc' else 'ASC'} NULLS LAST, "
