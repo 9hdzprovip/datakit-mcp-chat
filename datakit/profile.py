@@ -17,9 +17,10 @@ from .connectors.bigquery import BQ_TO_MODEL
 NULL_LIKE = {"null", "none", "n/a", "na", "nan", "-", "undefined", "nil"}
 PII_NAME = re.compile(r"(^|_)(first_?name|last_?name|full_?name|email|e_?mail|phone|mobile|address|street|"
                       r"postal|zip|ip|ip_address|lat|latitude|lon|lng|longitude|geom|birth|dob|ssn|passport|"
-                      r"password|token)(_|$)", re.I)
+                      r"password|token|x_coordinate|y_coordinate|coordinates?)(_|$)", re.I)
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$", re.I)
 IPV4 = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
+LATLON = re.compile(r"^\(?\s*-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+\s*\)?$")
 TOP = 8
 
 
@@ -60,6 +61,8 @@ def analyze_column(name, bq_type, mode, values, now=None):
             flags.append("giá trị giống email → thông tin cá nhân")
         if present and sum(bool(IPV4.match(str(v))) for v in present) > 0.5 * len(present):
             flags.append("giá trị giống địa chỉ IP → thông tin cá nhân")
+        if present and sum(bool(LATLON.match(str(v))) for v in present) > 0.5 * len(present):
+            flags.append("giá trị giống tọa độ (vĩ độ, kinh độ) → vị trí chính xác")
     elif present and bq_type in ("INTEGER", "INT64", "FLOAT", "FLOAT64", "NUMERIC", "BIGNUMERIC", "DATE",
                                  "TIMESTAMP", "DATETIME"):
         info["min"], info["max"] = str(min(present)), str(max(present))
@@ -79,11 +82,38 @@ def analyze_column(name, bq_type, mode, values, now=None):
         info["top"] = counts.most_common(2)
     if PII_NAME.search(name):
         flags.append("tên cột giống thông tin cá nhân → mặc định KHÔNG nạp")
-    return {**info, "flags": flags}
+    return mask_personal({**info, "flags": flags})
+
+
+PERSONAL_MARKERS = ("cá nhân", "tọa độ")
+
+
+def mask_personal(info):
+    """Cột nghi là thông tin cá nhân: bỏ giá trị mẫu (profile.json/md được commit vào repo)."""
+    if any(m in f for f in info.get("flags", []) for m in PERSONAL_MARKERS):
+        info = {k: v for k, v in info.items() if k not in ("top", "min", "max")}
+        info["masked"] = True
+    return info
+
+
+def composite_keys(rows, columns, limit=3):
+    """Bảng không có cột nào duy nhất: tìm cặp cột không null và duy nhất trên mẫu (vd. (đối tượng, tuần))."""
+    found = []
+    for i, a in enumerate(columns):
+        for b in columns[i + 1:]:
+            pairs = [(r.get(a), r.get(b)) for r in rows]
+            if pairs and all(x is not None and y is not None for x, y in pairs) and len(set(pairs)) == len(pairs):
+                found.append([a, b])
+                if len(found) >= limit:
+                    return found
+    return found
 
 
 def analyze_tables(tables):
-    """tables: {bảng: {"columns": {cột: info}, "rows": n}} → khóa, khóa ngoại ứng viên, cảnh báo nhiều đường."""
+    """tables: {bảng: {"columns": {cột: info}, "rows": n}} → khóa, khóa ngoại ứng viên, cảnh báo nhiều đường.
+
+    Khóa ngoại đoán theo hai cách: tên `<bảng cha>_id` (child.parent_id → parents), hoặc cột trùng tên với khóa duy nhất
+    của bảng khác (child.<khóa> → bảng khác có khóa <khóa>, dù tên bảng không giống tên cột)."""
     keys = {}
     for t, info in tables.items():
         cols = info["columns"]
@@ -102,8 +132,12 @@ def analyze_tables(tables):
                 if stem in (other, _singular(other)) or stem.endswith("_" + _singular(other)) and \
                         _singular(other) in stem:
                     target_key = "id" if "id" in tables[other]["columns"] else (keys[other][:1] or [None])[0]
-                    if target_key:
-                        fks.append({"from": f"{t}.{c}", "to": other, "to_key": target_key})
+                elif keys[other][:1] == [c]:
+                    target_key = c
+                else:
+                    continue
+                if target_key:
+                    fks.append({"from": f"{t}.{c}", "to": other, "to_key": target_key})
     # Nhiều đường giữa hai bảng (vòng trong đồ thị vô hướng) → người chọn bỏ một quan hệ trong mỗi vòng.
     adjacent = {t: [] for t in tables}
     cycles = []
@@ -140,9 +174,11 @@ def to_markdown(source, result):
              "lấy rải trong bảng (tabledata.list, miễn phí). Số liệu trên mẫu, không phải toàn bảng.", ""]
     lines += ["| Bảng | Số dòng | GB | Sửa lần cuối | Khóa ứng viên |", "|---|---|---|---|---|"]
     for t, info in result["tables"].items():
+        single = ", ".join(result["relations"]["keys"].get(t, [])[:3])
+        pairs = ", ".join("(" + " + ".join(p) + ")" for p in info.get("composite_keys", []))
         lines.append(f"| {t} | {info['rows']:,} | {info['bytes'] / 1e9:.3f} | {info['modified'][:10]} | "
-                     f"{', '.join(result['relations']['keys'].get(t, [])[:3]) or '—'} |")
-    lines += ["", "## Quan hệ ứng viên (đoán theo tên cột `<bảng>_id`)", ""]
+                     f"{single or (pairs + ' — khóa nhiều cột' if pairs else '—')} |")
+    lines += ["", "## Quan hệ ứng viên (đoán theo tên cột `<bảng>_id` hoặc trùng tên khóa của bảng khác)", ""]
     for fk in result["relations"]["foreign_keys"]:
         lines.append(f"- {fk['from']} → {fk['to']}.{fk['to_key']}")
     if result["relations"]["cycles"]:
@@ -160,7 +196,9 @@ def to_markdown(source, result):
         lines += [f"### {t}", "", "| Cột | Kiểu | Null % | Khác nhau (mẫu) | Giá trị hay gặp / min–max |",
                   "|---|---|---|---|---|"]
         for c, ci in info["columns"].items():
-            if ci.get("top"):
+            if ci.get("masked"):
+                sample = "(ẩn: thông tin cá nhân)"
+            elif ci.get("top"):
                 sample = ", ".join(f"{v} ({n})" for v, n in ci["top"][:5])
             elif "min" in ci:
                 sample = f"{ci['min']} – {ci['max']}"
@@ -172,7 +210,9 @@ def to_markdown(source, result):
     return "\n".join(lines)
 
 
-def profile_bigquery(source_dataset, tables=None, sample=20_000, chunks=5, client=None, progress=print):
+def profile_bigquery(source_dataset, tables=None, sample=20_000, chunks=40, client=None, progress=print):
+    """chunks: số khúc mẫu rải đều trong bảng. Bảng thường xếp theo nhóm (vd. theo khu vực), ít khúc thì mẫu chỉ thấy
+    vài nhóm (5 khúc trên dữ liệu tội phạm Chicago: thấy 9/22 quận)."""
     from google.cloud import bigquery
 
     from .settings import bq_project
@@ -194,6 +234,9 @@ def profile_bigquery(source_dataset, tables=None, sample=20_000, chunks=5, clien
         out[name] = {"rows": t.num_rows, "bytes": t.num_bytes, "modified": t.modified.isoformat(),
                      "partitioning": str(t.time_partitioning) if t.time_partitioning else None,
                      "sampled": len(rows), "columns": cols}
+        if not any(ci.get("unique_in_sample") for ci in cols.values()):
+            plain = [f.name for f in t.schema if f.mode != "REPEATED" and f.field_type not in ("RECORD", "STRUCT")]
+            out[name]["composite_keys"] = composite_keys(rows, plain)
     return {"source": source_dataset, "profiled_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "sample_per_table": sample, "tables": out, "relations": analyze_tables(out)}
 

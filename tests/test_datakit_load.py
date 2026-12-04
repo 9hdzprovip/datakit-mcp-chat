@@ -209,6 +209,20 @@ class LoadSqlTest(unittest.TestCase):
                       sql)
         self.assertIn('WHERE "id" IS NULL', sql)
 
+    def test_composite_key(self):
+        data = minimal()
+        data["entities"]["orders"]["key"] = ["customer_id", "created_at"]
+        orders = spec.parse_model(data).entities["orders"]
+        self.assertIn('PRIMARY KEY ("customer_id", "created_at")', load.create_table_sql("shop", "orders", orders))
+        self.assertIn('"created_at" timestamptz NOT NULL', load.create_table_sql("shop", "orders", orders))
+        upsert = load.upsert_sql("shop", "orders", orders)
+        self.assertIn('ON CONFLICT ("customer_id", "created_at") DO UPDATE SET', upsert)
+        self.assertNotIn('"created_at" = EXCLUDED', upsert)
+        self.assertIn('"id" = EXCLUDED."id"', upsert)
+        check = load.check_sql("orders", orders)
+        self.assertIn('WHERE "customer_id" IS NULL OR "created_at" IS NULL', check)
+        self.assertIn('GROUP BY "customer_id", "created_at"', check)
+
     def test_indexes_for_joins_and_time(self):
         sqls = load.index_sqls("shop", self.model)
         self.assertEqual(len(sqls), 2)

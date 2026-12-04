@@ -105,11 +105,10 @@
           "null_pct": 0.0,
           "distinct_in_sample": 10,
           "unique_in_sample": true,
-          "min": "29.7604",
-          "max": "41.8369",
           "flags": [
             "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
-          ]
+          ],
+          "masked": true
         },
         "longitude": {
           "type": "FLOAT",
@@ -118,11 +117,10 @@
           "null_pct": 0.0,
           "distinct_in_sample": 10,
           "unique_in_sample": true,
-          "min": "-118.25",
-          "max": "-73.7834",
           "flags": [
             "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
-          ]
+          ],
+          "masked": true
         },
         "distribution_center_geom": {
           "type": "GEOGRAPHY",
@@ -134,7 +132,8 @@
           "flags": [
             "kiểu GEOGRAPHY chưa hỗ trợ",
             "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
-          ]
+          ],
+          "masked": true
         }
       }
     },
@@ -277,44 +276,11 @@
           "null_pct": 0.0,
           "distinct_in_sample": 9830,
           "unique_in_sample": false,
-          "top": [
-            [
-              "157.165.0.196",
-              3
-            ],
-            [
-              "178.38.47.74",
-              3
-            ],
-            [
-              "147.73.142.222",
-              2
-            ],
-            [
-              "68.47.210.252",
-              2
-            ],
-            [
-              "8.56.112.67",
-              2
-            ],
-            [
-              "63.161.32.241",
-              2
-            ],
-            [
-              "24.193.57.73",
-              2
-            ],
-            [
-              "158.203.52.112",
-              2
-            ]
-          ],
           "flags": [
             "giá trị giống địa chỉ IP → thông tin cá nhân",
             "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
-          ]
+          ],
+          "masked": true
         },
         "city": {
           "type": "STRING",
@@ -411,43 +377,10 @@
           "null_pct": 0.0,
           "distinct_in_sample": 4015,
           "unique_in_sample": false,
-          "top": [
-            [
-              "02675-031",
-              75
-            ],
-            [
-              "82590-300",
-              60
-            ],
-            [
-              "841001",
-              41
-            ],
-            [
-              "750000",
-              35
-            ],
-            [
-              "830002",
-              32
-            ],
-            [
-              "839000",
-              27
-            ],
-            [
-              "81020-490",
-              26
-            ],
-            [
-              "78200-000",
-              23
-            ]
-          ],
           "flags": [
             "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
-          ]
+          ],
+          "masked": true
         },
         "browser": {
           "type": "STRING",
@@ -1498,43 +1431,10 @@
           "null_pct": 0.0,
           "distinct_in_sample": 654,
           "unique_in_sample": false,
-          "top": [
-            [
-              "Michael",
-              233
-            ],
-            [
-              "David",
-              194
-            ],
-            [
-              "James",
-              144
-            ],
-            [
-              "Jennifer",
-              139
-            ],
-            [
-              "John",
-              135
-            ],
-            [
-              "Christopher",
-              127
-            ],
-            [
-              "Robert",
-              117
-            ],
-            [
-              "Daniel",
-              107
-            ]
-          ],
           "flags": [
             "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
-          ]
+          ],
+          "masked": true
         },
         "last_name": {
           "type": "STRING",
@@ -1543,43 +1443,10 @@
           "null_pct": 0.0,
           "distinct_in_sample": 993,
           "unique_in_sample": false,
-          "top": [
-            [
-              "Smith",
-              260
-            ],
-            [
-              "Johnson",
-              176
-            ],
-            [
-              "Williams",
-              141
-            ],
-            [
-              "Brown",
-              133
-            ],
-            [
-              "Miller",
-              108
-            ],
-            [
-              "Jones",
-              103
-            ],
-            [
-              "Taylor",
-              81
-            ],
-            [
-              "Davis",
-              80
-            ]
-          ],
           "flags": [
             "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
-          ]
+          ],
+          "masked": true
         },
         "email": {
           "type": "STRING",
@@ -1588,44 +1455,11 @@
           "null_pct": 0.0,
           "distinct_in_sample": 9752,
           "unique_in_sample": false,
-          "top": [
-            [
-              "jasonjohnson@example.com",
-              4
-            ],
-            [
-              "davidsmith@example.org",
-              4
-            ],
-            [
-              "jamessmith@example.com",
-              4
-            ],
-            [
-              "brianjones@example.org",
-              3
-            ],
-            [
-              "christophersmith@example.com",
-              3
-            ],
-            [
-              "jamessmith@example.net",
-              3
-            ],
-            [
-              "amymartinez@example.org",
-              3
-            ],
-            [
-              "christinemiller@example.net",
-              3
-            ]
-          ],
           "flags": [
             "giá trị giống email → thông tin cá nhân",
             "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
-          ]
+          ],
+          "masked": true
         },
         "age": {
           "type": "INTEGER",
@@ -1708,43 +1542,10 @@
           "null_pct": 0.0,
           "distinct_in_sample": 10000,
           "unique_in_sample": true,
-          "top": [
-            [
-              "12807 Reed Lock",
-              1
-            ],
-            [
-              "417 Casey Walk Suite 367",
-              1
-            ],
-            [
-              "4262 Reyes Hill",
-              1
-            ],
-            [
-              "1342 Thomas Plaza",
-              1
-            ],
-            [
-              "35402 John Highway",
-              1
-            ],
-            [
-              "997 James Mission",
-              1
-            ],
-            [
-              "0880 Thornton Forges Suite 063",
-              1
-            ],
-            [
-              "8058 Davis Estates Suite 168",
-              1
-            ]
-          ],
           "flags": [
             "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
-          ]
+          ],
+          "masked": true
         },
         "postal_code": {
           "type": "STRING",
@@ -1753,43 +1554,10 @@
           "null_pct": 0.0,
           "distinct_in_sample": 1578,
           "unique_in_sample": false,
-          "top": [
-            [
-              "25265-008",
-              79
-            ],
-            [
-              "25213-005",
-              73
-            ],
-            [
-              "90450-190",
-              54
-            ],
-            [
-              "24800",
-              54
-            ],
-            [
-              "210017",
-              43
-            ],
-            [
-              "325603",
-              40
-            ],
-            [
-              "210004",
-              39
-            ],
-            [
-              "215007",
-              39
-            ]
-          ],
           "flags": [
             "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
-          ]
+          ],
+          "masked": true
         },
         "city": {
           "type": "STRING",
@@ -1886,11 +1654,10 @@
           "null_pct": 0.0,
           "distinct_in_sample": 1581,
           "unique_in_sample": false,
-          "min": "-31.77818284",
-          "max": "64.86519412",
           "flags": [
             "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
-          ]
+          ],
+          "masked": true
         },
         "longitude": {
           "type": "FLOAT",
@@ -1899,11 +1666,10 @@
           "null_pct": 0.0,
           "distinct_in_sample": 1579,
           "unique_in_sample": false,
-          "min": "-149.9888737",
-          "max": "141.1300546",
           "flags": [
             "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
-          ]
+          ],
+          "masked": true
         },
         "traffic_source": {
           "type": "STRING",
@@ -1957,7 +1723,8 @@
           "flags": [
             "kiểu GEOGRAPHY chưa hỗ trợ",
             "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
-          ]
+          ],
+          "masked": true
         }
       }
     }

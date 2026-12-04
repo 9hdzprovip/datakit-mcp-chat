@@ -38,10 +38,14 @@ def table_sql(dataset, entity):
 
 
 def create_table_sql(dataset, entity, ent):
-    cols = [f"{q(c)} {PG_TYPES[t]}{' NOT NULL' if c == ent.key else ''}" for c, t in ent.columns.items()]
+    cols = [f"{q(c)} {PG_TYPES[t]}{' NOT NULL' if c in ent.key_columns else ''}" for c, t in ent.columns.items()]
     cols.append(f"{q(LOADED_AT)} timestamptz NOT NULL DEFAULT now()")
     return (f"CREATE TABLE IF NOT EXISTS {table_sql(dataset, entity)} (\n    " + ",\n    ".join(cols)
-            + f",\n    PRIMARY KEY ({q(ent.key)})\n)")
+            + f",\n    PRIMARY KEY ({_key_list(ent)})\n)")
+
+
+def _key_list(ent):
+    return ", ".join(q(c) for c in ent.key_columns)
 
 
 def staging_name(entity):
@@ -56,10 +60,11 @@ def staging_sql(entity, ent):
 def check_sql(entity, ent):
     """→ (số dòng, số khóa NULL, số khóa có nhiều bộ giá trị khác nhau)."""
     row = "ROW(" + ", ".join(q(c) for c in ent.columns) + ")"
-    stg, key = staging_name(entity), q(ent.key)
+    stg, key = staging_name(entity), _key_list(ent)
+    any_null = " OR ".join(f"{q(c)} IS NULL" for c in ent.key_columns)
     return (f"SELECT (SELECT COUNT(*) FROM {stg}), "
-            f"(SELECT COUNT(*) FROM {stg} WHERE {key} IS NULL), "
-            f"(SELECT COUNT(*) FROM (SELECT {key} FROM {stg} WHERE {key} IS NOT NULL "
+            f"(SELECT COUNT(*) FROM {stg} WHERE {any_null}), "
+            f"(SELECT COUNT(*) FROM (SELECT {key} FROM {stg} WHERE NOT ({any_null}) "
             f"GROUP BY {key} HAVING COUNT(DISTINCT {row}) > 1) c)")
 
 
@@ -73,10 +78,10 @@ def upsert_sql(dataset, entity, ent, null_strings=()):
     nulls = ", ".join(_literal(s) for s in null_strings)
     values = ", ".join(f"CASE WHEN {q(c)} IN ({nulls}) THEN NULL ELSE {q(c)} END" if nulls and t == "text" else q(c)
                        for c, t in ent.columns.items())
-    updates = [f"{q(c)} = EXCLUDED.{q(c)}" for c in ent.columns if c != ent.key]
+    updates = [f"{q(c)} = EXCLUDED.{q(c)}" for c in ent.columns if c not in ent.key_columns]
     updates.append(f"{q(LOADED_AT)} = now()")
     return (f"INSERT INTO {table_sql(dataset, entity)} ({cols}) SELECT DISTINCT {values} FROM {staging_name(entity)} "
-            f"ON CONFLICT ({q(ent.key)}) DO UPDATE SET " + ", ".join(updates))
+            f"ON CONFLICT ({_key_list(ent)}) DO UPDATE SET " + ", ".join(updates))
 
 
 def index_sqls(dataset, model):
@@ -94,7 +99,7 @@ def orphan_sql(dataset, model, rel):
     target = model.entities[rel.to]
     return (f"SELECT COUNT(*) FROM {table_sql(dataset, rel.from_entity)} a WHERE a.{q(rel.from_column)} IS NOT NULL "
             f"AND NOT EXISTS (SELECT 1 FROM {table_sql(dataset, rel.to)} b "
-            f"WHERE b.{q(target.key)} = a.{q(rel.from_column)})")
+            f"WHERE b.{q(target.key_columns[0])} = a.{q(rel.from_column)})")
 
 
 def log_ddl(dataset):

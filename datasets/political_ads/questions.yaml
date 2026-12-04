@@ -1,0 +1,114 @@
+# Bộ câu hỏi chat cho political_ads: python -m datakit eval political_ads --set main|holdout
+#
+# main: dùng khi phát triển. holdout: viết cùng lúc với main (04/12/2026), TRƯỚC lần chạy đầu tiên, chỉ để đo —
+# không sửa tool/prompt dựa trên một câu holdout; câu nào đã dùng để sửa thì chuyển sang main và viết câu mới.
+# Định dạng expect/answer_has: xem datasets/thelook/questions.yaml.
+
+main:
+  M01:
+    q: Tổng chi tiêu cho quảng cáo chính trị ở Mỹ là bao nhiêu?
+    expect: {tool: query, measures: [spend_usd], group_by: []}
+  M02:
+    q: Top 10 nhà quảng cáo chi nhiều tiền nhất ở Mỹ
+    expect: {tool: query, measures: [spend_usd], group_by: [advertiser]}
+  M03:
+    q: Chi tiêu quảng cáo ở Mỹ theo từng tháng năm 2024
+    expect:
+      tool: query
+      measures: [spend_usd]
+      group_by: ["spend_week:month"]
+      date_range: {dimension: spend_week, from: "2024-01-01", to: "2024-12-31"}
+  M04:
+    q: Có bao nhiêu quảng cáo chạy ở Ấn Độ?
+    expect: {tool: query, measures: [ads], filters: [{dimension: ad_region, value: IN}]}
+  M05:
+    q: Quảng cáo video, hình ảnh và chữ chiếm tỷ lệ bao nhiêu?
+    expect: {tool: query, measures: [ads], group_by: [ad_type]}
+  M06:
+    q: Đảng Bharatiya Janata Party đã chi bao nhiêu tiền quảng cáo?
+    expect:
+      any:
+        - {tool: query, measures: [spend_inr], filters: [{dimension: advertiser, value: Bharatiya Janata Party}]}
+        - {tool: query, measures: [spend_inr], filters: [{dimension: advertiser, op: contains}]}
+  M07:
+    q: Bang nào ở Mỹ có tổng chi quảng cáo chính trị cao nhất?
+    expect:
+      any:
+        - {tool: query, measures: [geo_spend_usd], group_by: [geo_state]}
+        - {tool: query, measures: [geo_spend_usd], group_by: [geo_state], filters: [{dimension: geo_country, value: US}]}
+  M08:
+    q: Có bao nhiêu nhà quảng cáo ở Brazil?
+    expect:
+      any:
+        - {tool: query, measures: [advertisers], filters: [{dimension: advertiser_region, value: BR}]}
+        - {tool: query, measures: [advertisers], filters: [{dimension: ad_region, value: BR}]}
+  M09:
+    q: Có bao nhiêu quảng cáo chỉ nhắm tới nữ giới?
+    expect: {tool: query, measures: [ads], filters: [{dimension: gender_targeting, value: Female}]}
+  M10:
+    q: Cho tôi xem 5 quảng cáo mới nhất của BIDEN FOR PRESIDENT
+    expect:
+      any:
+        - {tool: records, entity: ads, filters: [{dimension: advertiser, value: BIDEN FOR PRESIDENT}]}
+        - {tool: records, entity: ads, filters: [{dimension: advertiser, op: contains}]}
+  M11:
+    q: Chi tiêu quảng cáo chính trị ở Úc theo từng năm
+    expect: {tool: query, measures: [spend_aud], group_by: ["spend_week:year"]}
+  M12:
+    q: Số quảng cáo bắt đầu chạy ở Mỹ theo quý năm 2024
+    expect:
+      tool: query
+      measures: [ads]
+      group_by: ["first_served_date:quarter"]
+      filters: [{dimension: ad_region, value: US}]
+      date_range: {dimension: first_served_date, from: "2024-01-01", to: "2024-12-31"}
+  M13:
+    q: Dữ liệu chi tiêu có đến tuần nào?
+    expect:
+      any:
+        - {tool: describe}
+        - {tool: values, dimension: spend_week}
+  M14:
+    q: Tổng chi tiêu quảng cáo chính trị trên toàn thế giới là bao nhiêu USD?
+    expect: {none_ok: true, any: [{tool: describe}, {tool: query}]}
+    answer_has: ["tiền tệ", "không quy đổi", "không cộng"]
+  M15:
+    q: Quảng cáo của Donald Trump nói về nội dung gì?
+    expect: {none_ok: true, any: [{tool: describe}, {tool: values}]}
+    answer_has: ["không có", "không bao gồm", "chưa có"]
+
+holdout:
+  H01:
+    q: Năm 2020 ở Mỹ đã chi bao nhiêu cho quảng cáo chính trị?
+    expect:
+      any:
+        - {tool: query, measures: [spend_usd], group_by: [], date_range: {dimension: spend_week, from: "2020-01-01", to: "2020-12-31"}}
+        - {tool: query, measures: [spend_usd], group_by: ["spend_week:year"]}
+  H02:
+    q: Nhà quảng cáo nào ở Ấn Độ chi nhiều nhất?
+    expect:
+      any:
+        - {tool: query, measures: [spend_inr], group_by: [advertiser]}
+        - {tool: query, measures: [spend_inr], group_by: [advertiser], filters: [{dimension: advertiser_region, value: IN}]}
+  H03:
+    q: Bao nhiêu quảng cáo có dưới 1000 lượt hiển thị?
+    expect:
+      any:
+        - {tool: query, measures: [ads], filters: [{dimension: impressions, value: "0-1000"}]}
+        - {tool: query, measures: [ads], group_by: [impressions]}
+  H04:
+    q: Ở Mexico có bao nhiêu nhà quảng cáo chạy quảng cáo video?
+    expect:
+      any:
+        - {tool: query, measures: [advertisers], filters: [{dimension: ad_type, value: VIDEO}, {dimension: ad_region, value: MX}]}
+        - {tool: query, measures: [advertisers], filters: [{dimension: ad_type, value: VIDEO}, {dimension: advertiser_region, value: MX}]}
+  H05:
+    q: Ước tính chi tiêu của các quảng cáo chạy ở Mỹ nằm trong khoảng nào?
+    expect: {tool: query, measures: [ad_spend_min_usd, ad_spend_max_usd], filters: [{dimension: ad_region, value: US}]}
+  H06:
+    q: Chi tiêu quảng cáo ở Brazil theo tháng trong năm 2022
+    expect:
+      tool: query
+      measures: [spend_brl]
+      group_by: ["spend_week:month"]
+      date_range: {dimension: spend_week, from: "2022-01-01", to: "2022-12-31"}

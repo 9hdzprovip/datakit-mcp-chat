@@ -85,7 +85,7 @@ class FanoutTest(unittest.TestCase):
         """Số đơn theo danh mục: một đơn có nhiều danh mục → DISTINCT (nhóm, khóa đơn), không share_percent."""
         c = stats(["orders"], ["category"])
         self.assertIn("SELECT DISTINCT", c.sql)
-        self.assertIn('"t_orders"."id" AS "_k"', c.sql)
+        self.assertIn('"t_orders"."id" AS "_k0"', c.sql)
         self.assertIn('LEFT JOIN "ds_shop"."items" "t_items" ON "t_items"."order_id" = "t_orders"."id"', c.sql)
         self.assertEqual(c.share_columns, {})
         self.assertEqual(c.overlap, {"orders": True})
@@ -102,7 +102,7 @@ class FanoutTest(unittest.TestCase):
         c = stats(["statuses"], ["country"])
         self.assertIn('SELECT DISTINCT "t_customers"."country" AS "g0", "t_orders"."status" AS "v0"', c.sql)
         self.assertIn('COUNT("v0") AS "statuses"', c.sql)
-        self.assertNotIn('"_k"', c.sql)
+        self.assertNotIn('"_k0"', c.sql)
         c = stats(["statuses", "orders"], ["country"])     # có measure khác: giữ COUNT(DISTINCT)
         self.assertIn('COUNT(DISTINCT "v0")', c.sql)
 
@@ -244,3 +244,34 @@ class FilterTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CompositeKeyTest(unittest.TestCase):
+    """Entity khóa nhiều cột (vd. chi tiêu theo (khách, tuần)): fan-out phải DISTINCT theo mọi cột khóa."""
+
+    def setUp(self):
+        import copy
+        data = copy.deepcopy(MODEL)
+        data["entities"]["weekly"] = {"description": "chi tiêu tuần", "key": ["customer_id", "week"],
+                                      "columns": {"customer_id": "int", "week": "date", "spend": "float"}}
+        data["relationships"].append({"from": "weekly.customer_id", "to": "customers"})
+        data["measures"]["spend"] = {"entity": "weekly", "agg": "sum", "column": "spend", "description": "chi"}
+        data["dimensions"]["week"] = {"entity": "weekly", "column": "week", "type": "time", "grains": ["month"],
+                                      "description": "tuần"}
+        self.m = spec.parse_model(data)
+
+    def run_stats(self, measures, group_by):
+        return compile_stats(self.m, "shop", Request(measures, [GroupBy(g) for g in group_by], []))
+
+    def test_upward_is_plain(self):
+        c = self.run_stats(["spend"], ["country"])
+        self.assertNotIn("SELECT DISTINCT", c.sql)
+        self.assertEqual(c.share_columns, {"spend": "spend_share_percent"})
+
+    def test_fanout_dedupes_on_every_key_column(self):
+        """Chi tiêu theo trạng thái đơn: (khách, tuần) → khách → nhiều đơn → DISTINCT theo cả hai cột khóa."""
+        c = self.run_stats(["spend"], ["status"])
+        self.assertIn("SELECT DISTINCT", c.sql)
+        self.assertIn('"t_weekly"."customer_id" AS "_k0"', c.sql)
+        self.assertIn('"t_weekly"."week" AS "_k1"', c.sql)
+        self.assertEqual(c.overlap, {"spend": True})

@@ -3,7 +3,7 @@
 import unittest
 from datetime import datetime, timezone
 
-from datakit.profile import analyze_column, analyze_tables, to_markdown
+from datakit.profile import analyze_column, analyze_tables, composite_keys, to_markdown
 
 NOW = datetime(2026, 12, 4, tzinfo=timezone.utc)
 
@@ -23,6 +23,18 @@ class ColumnTest(unittest.TestCase):
         self.assertTrue(any("cá nhân" in f for f in flags("street_address", "STRING", ["1 Main St"])))
         self.assertFalse(any("cá nhân" in f for f in flags("category", "STRING", ["Jeans"])))
         self.assertFalse(any("cá nhân" in f for f in flags("ship_date", "DATE", [])))
+
+    def test_coordinates_by_name_and_value(self):
+        self.assertTrue(any("tọa độ" in f for f in flags("loc", "STRING", ["(41.88, -87.62)", "(41.9, -87.7)"])))
+        self.assertTrue(any("cá nhân" in f for f in flags("x_coordinate", "FLOAT", [1136074.0])))
+        self.assertFalse(any("tọa độ" in f for f in flags("price", "STRING", ["12.5", "13"])))
+
+    def test_personal_columns_have_no_sample_values(self):
+        info = analyze_column("street_address", "STRING", "NULLABLE", ["1 Main St", "2 Main St"], now=NOW)
+        self.assertTrue(info["masked"])
+        self.assertNotIn("top", info)
+        info = analyze_column("category", "STRING", "NULLABLE", ["Jeans"], now=NOW)
+        self.assertIn("top", info)
 
     def test_future_dates(self):
         values = [datetime(2026, 1, 1, tzinfo=timezone.utc), datetime(2026, 12, 10, tzinfo=timezone.utc)]
@@ -59,6 +71,20 @@ class TablesTest(unittest.TestCase):
         found = {(fk["from"], fk["to"], fk["to_key"]) for fk in rel["foreign_keys"]}
         self.assertIn(("orders.user_id", "users", "id"), found)
         self.assertIn(("order_items.order_id", "orders", "order_id"), found)
+
+    def test_foreign_key_by_matching_key_name(self):
+        """Bảng cha không đặt tên theo cột (advertiser_id → advertiser_stats): đoán theo tên khóa của bảng cha."""
+        tables = {"advertiser_stats": self.table(advertiser_id=("STRING", ["a", "b", "c"])),
+                  "creatives": self.table(ad_id=("STRING", ["x", "y", "z"]),
+                                          advertiser_id=("STRING", ["a", "a", "b"]))}
+        found = {(fk["from"], fk["to"]) for fk in analyze_tables(tables)["foreign_keys"]}
+        self.assertEqual(found, {("creatives.advertiser_id", "advertiser_stats")})
+
+    def test_composite_keys(self):
+        rows = [{"adv": "a", "week": 1, "spend": 5}, {"adv": "a", "week": 2, "spend": 5},
+                {"adv": "b", "week": 1, "spend": 7}]
+        self.assertEqual(composite_keys(rows, ["adv", "week", "spend"])[0], ["adv", "week"])
+        self.assertEqual(composite_keys([{"a": None, "b": 1}], ["a", "b"]), [])
 
     def test_cycle_lists_every_relation(self):
         """Dòng hàng → khách có 2 đường (trực tiếp và qua đơn): báo cả vòng để người chọn bỏ quan hệ nào."""

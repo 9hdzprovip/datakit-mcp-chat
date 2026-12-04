@@ -12,7 +12,7 @@ Lập lúc 2026-12-04T04:39:53+00:00, mẫu 10,000 dòng/bảng lấy rải tron
 | products | 29,120 | 0.004 | 2026-12-04 | id, sku |
 | users | 100,000 | 0.020 | 2026-12-04 | id, street_address |
 
-## Quan hệ ứng viên (đoán theo tên cột `<bảng>_id`)
+## Quan hệ ứng viên (đoán theo tên cột `<bảng>_id` hoặc trùng tên khóa của bảng khác)
 
 - events.user_id → users.id
 - inventory_items.product_id → products.id
@@ -67,9 +67,9 @@ Lập lúc 2026-12-04T04:39:53+00:00, mẫu 10,000 dòng/bảng lấy rải tron
 |---|---|---|---|---|
 | id | INTEGER | 0.0 | 10 | 8 (1), 10 (1), 6 (1), 3 (1), 7 (1) |
 | name | STRING | 0.0 | 10 | Mobile AL (1), Savannah GA (1), Port Authority of New York/New Jersey NY/NJ (1), Houston TX (1), Philadelphia PA (1) |
-| latitude | FLOAT | 0.0 | 10 | 29.7604 – 41.8369 |
-| longitude | FLOAT | 0.0 | 10 | -118.25 – -73.7834 |
-| distribution_center_geom | GEOGRAPHY | 0.0 | 10 |  |
+| latitude | FLOAT | 0.0 | 10 | (ẩn: thông tin cá nhân) |
+| longitude | FLOAT | 0.0 | 10 | (ẩn: thông tin cá nhân) |
+| distribution_center_geom | GEOGRAPHY | 0.0 | 10 | (ẩn: thông tin cá nhân) |
 
 ### events
 
@@ -80,10 +80,10 @@ Lập lúc 2026-12-04T04:39:53+00:00, mẫu 10,000 dòng/bảng lấy rải tron
 | sequence_number | INTEGER | 0.0 | 8 | 3 (3976), 1 (2322), 5 (1033), 7 (830), 4 (648) |
 | session_id | STRING | 0.0 | 9830 | 365a2d85-31d4-4173-8d77-2ea49807ec0e (3), 3d9e2615-cb61-41e8-94c4-a95a3085f48d (3), 91028ef6-b502-44a3-8dde-719763db0f54 |
 | created_at | TIMESTAMP | 0.0 | 9995 | 2019-01-02 03:08:00+00:00 – 2026-12-07 22:22:43.746127+00:00 |
-| ip_address | STRING | 0.0 | 9830 | 157.165.0.196 (3), 178.38.47.74 (3), 147.73.142.222 (2), 68.47.210.252 (2), 8.56.112.67 (2) |
+| ip_address | STRING | 0.0 | 9830 | (ẩn: thông tin cá nhân) |
 | city | STRING | 0.0 | 2220 | Seoul (266), Beijing (212), Shanghai (203), Houston (190), San Antonio (158) |
 | state | STRING | 0.0 | 108 | Texas (1474), England (550), California (477), Shanghai (438), São Paulo (399) |
-| postal_code | STRING | 0.0 | 4015 | 02675-031 (75), 82590-300 (60), 841001 (41), 750000 (35), 830002 (32) |
+| postal_code | STRING | 0.0 | 4015 | (ẩn: thông tin cá nhân) |
 | browser | STRING | 0.0 | 5 | Chrome (5009), Safari (2029), Firefox (2020), Other (473), IE (469) |
 | traffic_source | STRING | 0.0 | 5 | Email (4438), Adwords (2997), YouTube (1039), Facebook (1028), Organic (498) |
 | uri | STRING | 0.0 | 2024 | /cancel (3976), /purchase (2024), /department/women/category/maternity/brand/motherhoodmaternity (24), /department/women |
@@ -155,18 +155,18 @@ Lập lúc 2026-12-04T04:39:53+00:00, mẫu 10,000 dòng/bảng lấy rải tron
 | Cột | Kiểu | Null % | Khác nhau (mẫu) | Giá trị hay gặp / min–max |
 |---|---|---|---|---|
 | id | INTEGER | 0.0 | 10000 | 4 – 99996 |
-| first_name | STRING | 0.0 | 654 | Michael (233), David (194), James (144), Jennifer (139), John (135) |
-| last_name | STRING | 0.0 | 993 | Smith (260), Johnson (176), Williams (141), Brown (133), Miller (108) |
-| email | STRING | 0.0 | 9752 | jasonjohnson@example.com (4), davidsmith@example.org (4), jamessmith@example.com (4), brianjones@example.org (3), christ |
+| first_name | STRING | 0.0 | 654 | (ẩn: thông tin cá nhân) |
+| last_name | STRING | 0.0 | 993 | (ẩn: thông tin cá nhân) |
+| email | STRING | 0.0 | 9752 | (ẩn: thông tin cá nhân) |
 | age | INTEGER | 0.0 | 59 | 12 – 70 |
 | gender | STRING | 0.0 | 2 | M (5074), F (4926) |
 | state | STRING | 0.0 | 28 | Jiangsu (1770), Florida (1528), Île-de-France (1232), Rio de Janeiro (924), Zhejiang (768) |
-| street_address | STRING | 0.0 | 10000 | 12807 Reed Lock (1), 417 Casey Walk Suite 367 (1), 4262 Reyes Hill (1), 1342 Thomas Plaza (1), 35402 John Highway (1) |
-| postal_code | STRING | 0.0 | 1578 | 25265-008 (79), 25213-005 (73), 90450-190 (54), 24800 (54), 210017 (43) |
+| street_address | STRING | 0.0 | 10000 | (ẩn: thông tin cá nhân) |
+| postal_code | STRING | 0.0 | 1578 | (ẩn: thông tin cá nhân) |
 | city | STRING | 0.0 | 1082 | Manaus (322), Paris (274), Rio de Janeiro (236), null (223), Duque de Caxias (178) |
 | country | STRING | 0.0 | 10 | Brasil (2846), China (2538), United States (1807), France (1232), Spain (856) |
-| latitude | FLOAT | 0.0 | 1581 | -31.77818284 – 64.86519412 |
-| longitude | FLOAT | 0.0 | 1579 | -149.9888737 – 141.1300546 |
+| latitude | FLOAT | 0.0 | 1581 | (ẩn: thông tin cá nhân) |
+| longitude | FLOAT | 0.0 | 1579 | (ẩn: thông tin cá nhân) |
 | traffic_source | STRING | 0.0 | 5 | Search (6934), Organic (1499), Facebook (607), Email (538), Display (422) |
 | created_at | TIMESTAMP | 0.0 | 9981 | 2019-01-02 14:01:00+00:00 – 2026-12-03 19:39:45.353375+00:00 |
-| user_geom | GEOGRAPHY | 0.0 | 1581 |  |
+| user_geom | GEOGRAPHY | 0.0 | 1581 | (ẩn: thông tin cá nhân) |

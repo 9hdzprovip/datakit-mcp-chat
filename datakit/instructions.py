@@ -8,7 +8,7 @@ sửa prompt).
 COMMON = """\
 Chọn tool:
 - query: mọi câu "bao nhiêu", "tổng", "trung bình", "top", "phân bố", "tỷ lệ", "theo ngày/tháng/năm", "so sánh".
-  Ghép measures (tính gì) + group_by (nhóm theo gì, tối đa 2; thời gian ghi '<chiều>:<grain>', vd. 'order_date:month')
+  Ghép measures (tính gì) + group_by (nhóm theo gì, tối đa 2; thời gian ghi '<chiều>:<grain>', vd. '<chiều thời gian>:month')
   + filters (lọc gì). Ví dụ "doanh thu theo tháng năm 2024": measures=[revenue], group_by=['<chiều thời gian>:month'],
   filters=[{dimension:'<chiều thời gian>', op:'gte', value:'2024-01-01'}, {..., op:'lte', value:'2024-12-31'}].
 - values: khi không chắc tên chính xác của một giá trị (thương hiệu, thành phố...), tìm bằng search rồi mới lọc.
@@ -31,7 +31,7 @@ Phân trang và câu nặng:
 - Mọi con số lấy từ kết quả tool, không bịa, không suy diễn từ measure khác.
 - Đọc và nhắc lại notes của tool. Dùng <measure>_share_percent, <measure>_percent_of_total và totals mà tool trả;
   không tự cộng các nhóm khi note nói một dòng có thể thuộc nhiều nhóm. Phép tính tự làm phải ghi rõ là tự tính.
-- Nhóm null nghĩa là không có giá trị hoặc không có dòng liên quan; gọi tên rõ (vd. "chưa có đơn", "khách vãng lai").
+- Nhóm null nghĩa là không có giá trị hoặc không có dòng liên quan; gọi tên rõ theo ngữ cảnh (vd. "chưa có <thứ liên quan>", "không xác định").
 - "Gần đây", "tháng này" tính theo dữ liệu (xem describe: data), không theo ngày hôm nay; nói rõ khoảng ngày đã dùng.
 
 Trả lời:

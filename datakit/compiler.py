@@ -115,10 +115,13 @@ class _JoinTree:
             if direction == "down":
                 self.fanout = True
             if nxt not in self.joined:
+                # Đích của quan hệ luôn có khóa một cột (spec kiểm).
                 if direction == "up":   # current có khóa ngoại trỏ lên nxt
-                    on = f"{alias(nxt)}.{q(self.m.entities[nxt].key)} = {alias(current)}.{q(r.from_column)}"
+                    key = self.m.entities[nxt].key_columns[0]
+                    on = f"{alias(nxt)}.{q(key)} = {alias(current)}.{q(r.from_column)}"
                 else:                   # nxt có khóa ngoại trỏ lên current
-                    on = f"{alias(nxt)}.{q(r.from_column)} = {alias(current)}.{q(self.m.entities[current].key)}"
+                    key = self.m.entities[current].key_columns[0]
+                    on = f"{alias(nxt)}.{q(r.from_column)} = {alias(current)}.{q(key)}"
                 self.joins.append(f"LEFT JOIN {q(schema_name(self.dataset))}.{q(nxt)} {alias(nxt)} ON {on}")
                 self.joined.add(nxt)
             current = nxt
@@ -345,7 +348,8 @@ def _entity_query(m, dataset, base, measures, groups, filters):
     # hash thay vì sắp xếp từng nhóm như COUNT(DISTINCT) (số phiên theo loại sự kiện, 2,4 triệu dòng: 16 → ~2 s).
     distinct_only = len(measures) == 1 and m.measures[measures[0][1]].agg == "count_distinct"
     if not distinct_only:
-        select.append(f"{alias(base)}.{q(m.entities[base].key)} AS {q('_k')}")
+        for j, col in enumerate(m.entities[base].key_columns):
+            select.append(f"{alias(base)}.{q(col)} AS {q(f'_k{j}')}")
     aggs = []
     for idx, name in measures:
         value, cond, owner = _measure_parts(m, name, idx)
@@ -438,7 +442,8 @@ def compile_stats(m, dataset, req: Request) -> Compiled:
         out_measures.append(f"{q(name)}")
         # Đếm giá trị khác nhau của cột không phải khóa (vd. số phiên theo loại sự kiện): một giá trị nằm được ở
         # nhiều nhóm dù không có fan-out.
-        distinct_overlap = ms.agg == "count_distinct" and measure_column(m, ms) != (ms.entity, m.entities[ms.entity].key)
+        distinct_overlap = ms.agg == "count_distinct" and \
+            [measure_column(m, ms)] != [(ms.entity, c) for c in m.entities[ms.entity].key_columns]
         overlap[name] = fanout[name] or (bool(groups) and distinct_overlap)
         if groups and ms.agg in ADDITIVE and not fanout[name]:
             col = f"{name}_share_percent"
@@ -488,7 +493,7 @@ _REQUEST_KEYS = {"measures", "group_by", "filters", "sort", "limit", "offset"}
 
 
 def parse_request(data) -> Request:
-    """{'measures': [...], 'group_by': ['category', 'order_date:month'], 'filters': [{dimension, op, value}], ...}"""
+    """{'measures': [...], 'group_by': ['<chiều>', '<chiều thời gian>:month'], 'filters': [{dimension, op, value}], ...}"""
     if not isinstance(data, dict):
         raise CompileError("yêu cầu phải là object")
     extra = set(data) - _REQUEST_KEYS

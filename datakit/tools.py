@@ -211,11 +211,11 @@ def build_tools(dataset, model=None):
                 keys.need(owner)
                 where.append(sql)
                 params += p
-            key = f"{alias(entity)}.{q(ent.key)}"
-            where = [f"{key} IN (SELECT {key} {keys.from_sql()} WHERE {' AND '.join(where)})"]
+            key = ", ".join(f"{alias(entity)}.{q(c)}" for c in ent.key_columns)
+            where = [f"({key}) IN (SELECT {key} {keys.from_sql()} WHERE {' AND '.join(where)})"]
         if sort_by is None:
             time_cols = [c for c in visible if ent.columns[c] in ("date", "timestamp")]
-            sort_expr = f"{alias(entity)}.{q(time_cols[0] if time_cols else ent.key)}"
+            sort_expr = f"{alias(entity)}.{q(time_cols[0] if time_cols else ent.key_columns[0])}"
         elif sort_by in visible:
             sort_expr = f"{alias(entity)}.{q(sort_by)}"
         elif sort_by in m.dimensions and m.dimensions[sort_by].entity == entity:
@@ -228,7 +228,7 @@ def build_tools(dataset, model=None):
         sql = (f"SELECT {', '.join(select)}, COUNT(*) OVER () AS {q('_total')} {display.from_sql()}"
                + (f" WHERE {where[0]}" if where else "")
                + f" ORDER BY {sort_expr} {'DESC' if sort == 'desc' else 'ASC'} NULLS LAST, "
-                 f"{alias(entity)}.{q(ent.key)} LIMIT %s OFFSET %s")
+                 + ", ".join(f"{alias(entity)}.{q(c)}" for c in ent.key_columns) + " LIMIT %s OFFSET %s")
         rows = db.run(dataset, sql, params + [limit, offset])
         total = rows[0]["_total"] if rows else 0
         for r in rows:

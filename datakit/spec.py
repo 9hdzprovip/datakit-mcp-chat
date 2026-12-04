@@ -46,9 +46,13 @@ class Entity(_Strict):
     """Một bảng có khóa chính. Chỉ các cột liệt kê ở đây được nạp về; cột cá nhân thì không liệt kê."""
 
     description: str
-    key: str
+    key: str | list[str]        # một cột, hoặc nhiều cột khi không cột nào duy nhất (vd. [<mã đối tượng>, <tuần>])
     columns: dict[str, ColumnType]
     hidden: list[str] = []      # nạp về (vd. để join) nhưng không bao giờ trả cho mô hình
+
+    @property
+    def key_columns(self):
+        return [self.key] if isinstance(self.key, str) else list(self.key)
 
 
 class Condition(_Strict):
@@ -196,8 +200,13 @@ def _check_entities(m, errors):
         for col in e.columns:
             if not IDENT.match(col):
                 errors.append(f"entity '{name}': tên cột '{col}' không hợp lệ")
-        if e.key not in e.columns:
-            errors.append(f"entity '{name}': khóa '{e.key}' không có trong columns")
+        if not e.key_columns:
+            errors.append(f"entity '{name}': khóa rỗng")
+        if len(set(e.key_columns)) != len(e.key_columns):
+            errors.append(f"entity '{name}': khóa có cột lặp")
+        for col in e.key_columns:
+            if col not in e.columns:
+                errors.append(f"entity '{name}': khóa '{col}' không có trong columns")
         for col in e.hidden:
             if col not in e.columns:
                 errors.append(f"entity '{name}': cột ẩn '{col}' không có trong columns")
@@ -228,7 +237,10 @@ def _check_relationships(m, errors):
         if src_type is None:
             errors.append(f"{label}: cột '{col}' không có trong entity '{src}'")
             continue
-        key_type = _column_type(m, r.to, m.entities[r.to].key)
+        if len(m.entities[r.to].key_columns) != 1:
+            errors.append(f"{label}: '{r.to}' có khóa nhiều cột; quan hệ chỉ trỏ được tới entity khóa một cột")
+            continue
+        key_type = _column_type(m, r.to, m.entities[r.to].key_columns[0])
         if key_type is not None and src_type != key_type:
             errors.append(f"{label}: kiểu '{src_type}' khác kiểu khóa của '{r.to}' ('{key_type}')")
         # Giữa hai entity chỉ được có một đường nối: compiler tự join, nhiều đường thì không biết chọn đường nào.

@@ -1,0 +1,381 @@
+# Semantic model của google_political_ads: báo cáo minh bạch quảng cáo chính trị/bầu cử của Google (dữ liệu thật,
+# cập nhật hằng ngày). Xem datasets/political_ads/status.md cho các quyết định.
+#
+# Không nạp: advertiser_declared_stats (cột bị lệch nhãn), advertiser_geo_spend (thiếu bang ở 1,8% dòng),
+# ad_url (đường dẫn, trùng ad_id), advertiser_name ở bảng theo tuần (đã có ở advertisers), các cột tiền EUR và tiền tệ
+# EU (BGN, CZK, DKK, HUF, PLN, RON, SEK) toàn 0 trên mẫu, cột luôn trống (elections, ad_campaigns_list,
+# creative_stats.spend_usd, election_cycle).
+#
+# Tiền: mỗi nước báo bằng tiền tệ của nước đó (spend_usd chỉ cho Mỹ) → mỗi tiền tệ một measure, không cộng với nhau.
+
+name: political_ads
+title: Quảng cáo chính trị trên Google (báo cáo minh bạch)
+description: >
+  Quảng cáo chính trị/bầu cử chạy trên Google (Search, YouTube, mạng hiển thị) từ 2018, theo báo cáo minh bạch
+  của Google. Gồm nhà quảng cáo, từng quảng cáo (định dạng, nước, thời gian chạy, nhắm mục tiêu, khoảng lượt hiển
+  thị và khoảng chi tiêu), chi tiêu theo tuần của từng nhà quảng cáo và tổng chi tiêu theo vùng địa lý. Chi tiêu báo
+  bằng tiền tệ của nước nơi quảng cáo chạy (Mỹ: USD, Ấn Độ: INR, Brazil: BRL...); KHÔNG cộng các tiền tệ với nhau.
+  Chi tiêu và lượt hiển thị của từng quảng cáo chỉ là khoảng (vd. 100–200 USD, "1000-2000" lượt): tổng cận dưới và
+  cận trên cho biết giá trị thật nằm giữa hai số; chi tiêu chính xác lấy theo tuần (spend_*). Mốc thời gian: chi
+  tiêu theo tuần dùng spend_week (tuần bắt đầu Chủ nhật, từ 27/05/2018); số quảng cáo dùng ngày bắt đầu chạy
+  (first_served_date). Khoảng chi tiêu USD của từng quảng cáo chỉ có nghĩa với quảng cáo chạy ở Mỹ (nước khác nguồn
+  ghi 0–100 USD cho mọi quảng cáo). Một số nhà quảng cáo khác nhau trùng tên; nhóm theo tên sẽ gộp họ lại.
+language: vi
+
+entities:
+  advertisers:
+    description: nhà quảng cáo
+    key: advertiser_id
+    columns:
+      advertiser_id: text
+      advertiser_name: text
+      regions: text
+    hidden: [advertiser_id]
+  ads:
+    description: quảng cáo
+    key: ad_id
+    columns:
+      ad_id: text
+      advertiser_id: text
+      ad_type: text
+      regions: text
+      first_served_timestamp: timestamp
+      last_served_timestamp: timestamp
+      num_of_days: int
+      impressions: text
+      age_targeting: text
+      gender_targeting: text
+      geo_targeting_included: text
+      geo_targeting_excluded: text
+      is_funded_by_google_ad_grants: bool
+      spend_range_min_usd: int
+      spend_range_max_usd: int
+    hidden: [advertiser_id]
+  weekly_spend:
+    description: chi tiêu một tuần của một nhà quảng cáo
+    key: [advertiser_id, week_start_date]
+    columns:
+      advertiser_id: text
+      week_start_date: date
+      spend_usd: int
+      spend_inr: int
+      spend_brl: int
+      spend_ars: int
+      spend_aud: int
+      spend_mxn: int
+      spend_gbp: int
+      spend_ils: int
+      spend_nzd: int
+      spend_twd: int
+      spend_zar: int
+      spend_clp: int
+    hidden: [advertiser_id]
+  geo_spend:
+    description: tổng chi tiêu của một vùng địa lý
+    key: [country, country_subdivision_secondary]
+    columns:
+      country: text
+      country_subdivision_primary: text
+      country_subdivision_secondary: text
+      spend_usd: int
+      spend_inr: int
+      spend_brl: int
+      spend_ars: int
+      spend_aud: int
+      spend_mxn: int
+      spend_gbp: int
+      spend_ils: int
+      spend_nzd: int
+      spend_twd: int
+      spend_zar: int
+      spend_clp: int
+
+relationships:
+  - {from: ads.advertiser_id, to: advertisers}
+  - {from: weekly_spend.advertiser_id, to: advertisers}
+
+measures:
+  ads:
+    entity: ads
+    agg: count
+    description: số quảng cáo
+  advertisers:
+    entity: advertisers
+    agg: count
+    description: số nhà quảng cáo
+  ad_spend_min_usd:
+    entity: ads
+    agg: sum
+    column: spend_range_min_usd
+    where:
+      - {column: regions, op: in, value: [US, "GB, US"]}
+    description: tổng cận dưới chi tiêu của các quảng cáo chạy ở Mỹ (USD); chi tiêu thật ≥ số này
+    format: money
+  ad_spend_max_usd:
+    entity: ads
+    agg: sum
+    column: spend_range_max_usd
+    where:
+      - {column: regions, op: in, value: [US, "GB, US"]}
+    description: tổng cận trên chi tiêu của các quảng cáo chạy ở Mỹ (USD); chi tiêu thật ≤ số này
+    format: money
+  avg_days_running:
+    entity: ads
+    agg: avg
+    column: num_of_days
+    description: số ngày chạy trung bình của một quảng cáo
+    format: decimal
+  spend_usd:
+    entity: weekly_spend
+    agg: sum
+    column: spend_usd
+    description: chi tiêu quảng cáo chính trị ở Mỹ, tính bằng USD (theo tuần, chính xác)
+    format: money
+  spend_inr:
+    entity: weekly_spend
+    agg: sum
+    column: spend_inr
+    description: chi tiêu quảng cáo chính trị ở Ấn Độ, tính bằng rupee Ấn Độ (INR) (theo tuần, chính xác)
+    format: money
+  spend_brl:
+    entity: weekly_spend
+    agg: sum
+    column: spend_brl
+    description: chi tiêu quảng cáo chính trị ở Brazil, tính bằng real Brazil (BRL) (theo tuần, chính xác)
+    format: money
+  spend_ars:
+    entity: weekly_spend
+    agg: sum
+    column: spend_ars
+    description: chi tiêu quảng cáo chính trị ở Argentina, tính bằng peso Argentina (ARS) (theo tuần, chính xác)
+    format: money
+  spend_aud:
+    entity: weekly_spend
+    agg: sum
+    column: spend_aud
+    description: chi tiêu quảng cáo chính trị ở Úc, tính bằng đô la Úc (AUD) (theo tuần, chính xác)
+    format: money
+  spend_mxn:
+    entity: weekly_spend
+    agg: sum
+    column: spend_mxn
+    description: chi tiêu quảng cáo chính trị ở Mexico, tính bằng peso Mexico (MXN) (theo tuần, chính xác)
+    format: money
+  spend_gbp:
+    entity: weekly_spend
+    agg: sum
+    column: spend_gbp
+    description: chi tiêu quảng cáo chính trị ở Anh, tính bằng bảng Anh (GBP) (theo tuần, chính xác)
+    format: money
+  spend_ils:
+    entity: weekly_spend
+    agg: sum
+    column: spend_ils
+    description: chi tiêu quảng cáo chính trị ở Israel, tính bằng shekel Israel (ILS) (theo tuần, chính xác)
+    format: money
+  spend_nzd:
+    entity: weekly_spend
+    agg: sum
+    column: spend_nzd
+    description: chi tiêu quảng cáo chính trị ở New Zealand, tính bằng đô la New Zealand (NZD) (theo tuần, chính xác)
+    format: money
+  spend_twd:
+    entity: weekly_spend
+    agg: sum
+    column: spend_twd
+    description: chi tiêu quảng cáo chính trị ở Đài Loan, tính bằng đô la Đài Loan (TWD) (theo tuần, chính xác)
+    format: money
+  spend_zar:
+    entity: weekly_spend
+    agg: sum
+    column: spend_zar
+    description: chi tiêu quảng cáo chính trị ở Nam Phi, tính bằng rand Nam Phi (ZAR) (theo tuần, chính xác)
+    format: money
+  spend_clp:
+    entity: weekly_spend
+    agg: sum
+    column: spend_clp
+    description: chi tiêu quảng cáo chính trị ở Chile, tính bằng peso Chile (CLP) (theo tuần, chính xác)
+    format: money
+  geo_spend_usd:
+    entity: geo_spend
+    agg: sum
+    column: spend_usd
+    description: tổng chi tiêu từ trước tới nay theo vùng địa lý ở Mỹ, tính bằng USD
+    format: money
+  geo_spend_inr:
+    entity: geo_spend
+    agg: sum
+    column: spend_inr
+    description: tổng chi tiêu từ trước tới nay theo vùng địa lý ở Ấn Độ, tính bằng rupee Ấn Độ (INR)
+    format: money
+  geo_spend_brl:
+    entity: geo_spend
+    agg: sum
+    column: spend_brl
+    description: tổng chi tiêu từ trước tới nay theo vùng địa lý ở Brazil, tính bằng real Brazil (BRL)
+    format: money
+  geo_spend_ars:
+    entity: geo_spend
+    agg: sum
+    column: spend_ars
+    description: tổng chi tiêu từ trước tới nay theo vùng địa lý ở Argentina, tính bằng peso Argentina (ARS)
+    format: money
+  geo_spend_aud:
+    entity: geo_spend
+    agg: sum
+    column: spend_aud
+    description: tổng chi tiêu từ trước tới nay theo vùng địa lý ở Úc, tính bằng đô la Úc (AUD)
+    format: money
+  geo_spend_mxn:
+    entity: geo_spend
+    agg: sum
+    column: spend_mxn
+    description: tổng chi tiêu từ trước tới nay theo vùng địa lý ở Mexico, tính bằng peso Mexico (MXN)
+    format: money
+  geo_spend_gbp:
+    entity: geo_spend
+    agg: sum
+    column: spend_gbp
+    description: tổng chi tiêu từ trước tới nay theo vùng địa lý ở Anh, tính bằng bảng Anh (GBP)
+    format: money
+  geo_spend_ils:
+    entity: geo_spend
+    agg: sum
+    column: spend_ils
+    description: tổng chi tiêu từ trước tới nay theo vùng địa lý ở Israel, tính bằng shekel Israel (ILS)
+    format: money
+  geo_spend_nzd:
+    entity: geo_spend
+    agg: sum
+    column: spend_nzd
+    description: tổng chi tiêu từ trước tới nay theo vùng địa lý ở New Zealand, tính bằng đô la New Zealand (NZD)
+    format: money
+  geo_spend_twd:
+    entity: geo_spend
+    agg: sum
+    column: spend_twd
+    description: tổng chi tiêu từ trước tới nay theo vùng địa lý ở Đài Loan, tính bằng đô la Đài Loan (TWD)
+    format: money
+  geo_spend_zar:
+    entity: geo_spend
+    agg: sum
+    column: spend_zar
+    description: tổng chi tiêu từ trước tới nay theo vùng địa lý ở Nam Phi, tính bằng rand Nam Phi (ZAR)
+    format: money
+  geo_spend_clp:
+    entity: geo_spend
+    agg: sum
+    column: spend_clp
+    description: tổng chi tiêu từ trước tới nay theo vùng địa lý ở Chile, tính bằng peso Chile (CLP)
+    format: money
+
+dimensions:
+  advertiser:
+    entity: advertisers
+    column: advertiser_name
+    type: category
+    searchable: true
+    description: tên nhà quảng cáo (tên đăng ký, thường viết hoa), vd. BIDEN FOR PRESIDENT, Bharatiya Janata Party
+  advertiser_region:
+    entity: advertisers
+    column: regions
+    type: category
+    description: nước nhà quảng cáo được xác minh để chạy quảng cáo chính trị (mã nước), vd. US, IN, BR
+  ad_type:
+    entity: ads
+    column: ad_type
+    type: category
+    description: định dạng quảng cáo (VIDEO, IMAGE, TEXT)
+  ad_region:
+    entity: ads
+    column: regions
+    type: category
+    description: nước quảng cáo chạy (mã nước), vd. US, IN, AU, AR, BR
+  impressions:
+    entity: ads
+    column: impressions
+    type: category
+    description: khoảng lượt hiển thị của quảng cáo, vd. "0-1000", "1000-2000", "10000-15000"
+  age_targeting:
+    entity: ads
+    column: age_targeting
+    type: category
+    searchable: true
+    description: nhóm tuổi được nhắm (danh sách), vd. "18-24, 25-34, 35-44"; trống khi không nhắm theo tuổi
+  gender_targeting:
+    entity: ads
+    column: gender_targeting
+    type: category
+    description: giới tính được nhắm, vd. "Female", "Male", "Male, Female, Unknown gender"; trống khi không nhắm
+  geo_targeting:
+    entity: ads
+    column: geo_targeting_included
+    type: category
+    searchable: true
+    description: vùng được nhắm tới (danh sách tên, tiếng Anh), vd. "United States", "Georgia,United States"
+  geo_excluded:
+    entity: ads
+    column: geo_targeting_excluded
+    type: category
+    searchable: true
+    description: vùng bị loại trừ (danh sách tên, tiếng Anh); thường trống
+  ad_grants:
+    entity: ads
+    column: is_funded_by_google_ad_grants
+    type: boolean
+    description: quảng cáo được tài trợ bởi chương trình Google Ad Grants (cho tổ chức phi lợi nhuận)
+  first_served_date:
+    entity: ads
+    column: first_served_timestamp
+    type: time
+    grains: [day, week, month, quarter, year]
+    description: ngày quảng cáo bắt đầu chạy
+  last_served_date:
+    entity: ads
+    column: last_served_timestamp
+    type: time
+    grains: [day, week, month, quarter, year]
+    description: ngày quảng cáo chạy lần cuối
+  spend_week:
+    entity: weekly_spend
+    column: week_start_date
+    type: time
+    grains: [week, month, quarter, year]
+    description: tuần chi tiêu (ngày đầu tuần, Chủ nhật)
+  geo_country:
+    entity: geo_spend
+    column: country
+    type: category
+    description: nước (mã nước) trong bảng chi tiêu theo vùng, vd. US, IN, BR
+  geo_state:
+    entity: geo_spend
+    column: country_subdivision_primary
+    type: category
+    searchable: true
+    description: bang/tỉnh (mã), vd. US-CA, US-TX; trống = quảng cáo nhắm cả nước
+  geo_area:
+    entity: geo_spend
+    column: country_subdivision_secondary
+    type: category
+    searchable: true
+    description: "vùng chi tiết: ở Mỹ là khu bầu cử quốc hội (vd. WI-4 (2022 redistricting)), nước khác là tỉnh/vùng (vd. Buenos Aires Province); dòng tên nước (vd. United States) là chi tiêu nhắm cả nước"
+
+default_time: spend_week
+split_by: ad_region
+
+not_available:
+  - nội dung quảng cáo (chữ, hình, video), từ khóa
+  - số lượt hiển thị chính xác (chỉ có khoảng), chi tiêu chính xác của từng quảng cáo (chỉ có khoảng)
+  - chi tiêu theo bang của từng nhà quảng cáo
+  - quảng cáo ở EU (Google ngừng quảng cáo chính trị ở EU; số EUR đều bằng 0)
+  - tổng chi tiêu gộp nhiều nước (mỗi nước một tiền tệ, không quy đổi)
+  - đảng phái, ứng viên, cuộc bầu cử mà quảng cáo ủng hộ
+
+synonyms:
+  ads: [quảng cáo, mẫu quảng cáo, creative]
+  advertisers: [nhà quảng cáo, advertiser, bên chạy quảng cáo]
+  spend_usd: [chi tiêu, tiền quảng cáo, ngân sách, chi phí]
+  advertiser: [nhà quảng cáo, chiến dịch, ứng viên]
+  ad_type: [định dạng, loại quảng cáo]
+  ad_region: [nước, quốc gia]

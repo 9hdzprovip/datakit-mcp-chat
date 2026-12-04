@@ -1,0 +1,13 @@
+# Lấy dữ liệu ở đâu. Chỉ các cột khai báo trong model.yaml được đọc từ nguồn.
+# 4 bảng (metadata 04/12/2026): creative_stats 1,64 triệu dòng 3,24 GB (chỉ đọc ~20 cột), advertiser_stats 23 nghìn,
+# advertiser_weekly_spend 328 nghìn, geo_spend 1,3 nghìn. Không có `where` → tabledata.list, 0 byte tính tiền.
+# Nguồn cập nhật hằng ngày → mọi đối chiếu số dùng snapshot đã tải.
+
+connector: bigquery
+dataset: bigquery-public-data.google_political_ads
+max_bytes_billed: 4000000000   # 4 GB, chỉ dùng nếu sau này thêm where (creative_stats quét trọn ~3,24 GB)
+tables:
+  advertisers: {table: advertiser_stats}
+  ads: {table: creative_stats}
+  weekly_spend: {table: advertiser_weekly_spend}
+  geo_spend: {table: geo_spend}

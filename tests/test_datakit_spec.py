@@ -46,6 +46,12 @@ class MinimalModelTest(unittest.TestCase):
         self.assertEqual(m.relationships[0].from_entity, "orders")
         self.assertEqual(m.relationships[0].from_column, "customer_id")
         self.assertEqual(m.dimensions["age_group"].bins, [18.0, 30.0])
+        self.assertEqual(m.entities["orders"].key_columns, ["id"])
+
+    def test_composite_key(self):
+        data = minimal()
+        data["entities"]["orders"]["key"] = ["customer_id", "created_at"]
+        self.assertEqual(spec.parse_model(data).entities["orders"].key_columns, ["customer_id", "created_at"])
 
 
 class InvalidModelTest(unittest.TestCase):
@@ -132,6 +138,12 @@ class InvalidModelTest(unittest.TestCase):
             d["relationships"] += [{"from": "payments.order_id", "to": "orders"},
                                    {"from": "payments.customer_id", "to": "customers"}]
         self.assert_error(add_payments, "đường nối thứ hai")
+
+    def test_composite_key_columns_must_exist(self):
+        self.assert_error(lambda d: d["entities"]["orders"].update(key=["id", "week"]), "khóa 'week'")
+
+    def test_relationship_cannot_target_composite_key(self):
+        self.assert_error(lambda d: d["entities"]["customers"].update(key=["id", "country"]), "khóa nhiều cột")
 
     def test_duplicate_relationship(self):
         self.assert_error(lambda d: d["relationships"].append(dict(d["relationships"][0])), "đường nối thứ hai")
@@ -287,10 +299,16 @@ class TheLookTest(unittest.TestCase):
             self.assertNotIn(col, users)
 
     def test_core_does_not_mention_thelook(self):
-        """Lõi datakit không được biết tên bảng/cột của dataset cụ thể (mọi thứ riêng nằm trong datasets/)."""
-        m = spec.load_model("thelook")
-        names = {m.name, *m.entities}
-        names |= {c for e in m.entities.values() for c in e.columns if "_" in c}
+        """Lõi datakit không được biết tên bảng/cột/measure/dimension của dataset cụ thể (mọi thứ riêng nằm trong
+        datasets/). Tên một từ thường gặp (vd. 'category') chỉ bị bắt khi là tên dataset/entity; tên có '_' luôn bị bắt."""
+        names = set()
+        for folder in sorted((ROOT / "datasets").iterdir()):
+            if not (folder / "model.yaml").exists():
+                continue
+            m = spec.load_model(folder.name)
+            names |= {m.name, *m.entities}
+            names |= {c for e in m.entities.values() for c in e.columns if "_" in c}
+            names |= {n for n in (*m.measures, *m.dimensions) if "_" in n}
         pattern = re.compile(r"\b(" + "|".join(map(re.escape, sorted(names))) + r")\b")
         for path in (ROOT / "datakit").rglob("*.py"):
             found = pattern.findall(path.read_text(encoding="utf-8"))

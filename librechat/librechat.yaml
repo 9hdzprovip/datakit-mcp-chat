@@ -64,6 +64,7 @@ mcpSettings:
   allowedDomains:
     - "ads-mcp"
     - "thelook-mcp"
+    - "political-ads-mcp"
 
 mcpServers:
   dac-ads:
@@ -75,5 +76,11 @@ mcpServers:
   thelook:
     type: streamable-http
     url: http://thelook-mcp:8000/mcp
+    timeout: 60000
+    serverInstructions: true
+  # google_political_ads (quảng cáo chính trị), cùng datakit.
+  political_ads:
+    type: streamable-http
+    url: http://political-ads-mcp:8000/mcp
     timeout: 60000
     serverInstructions: true
