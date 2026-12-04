@@ -89,7 +89,7 @@ class FanoutTest(unittest.TestCase):
         self.assertIn('LEFT JOIN "ds_shop"."items" "t_items" ON "t_items"."order_id" = "t_orders"."id"', c.sql)
         self.assertEqual(c.share_columns, {})
         self.assertEqual(c.overlap, {"orders": True})
-        self.assertTrue(any("orders: một dòng có thể thuộc nhiều nhóm" in n for n in c.notes))
+        self.assertTrue(any(n.startswith("orders: một đơn") for n in c.notes))
 
     def test_filter_on_child_counts_each_parent_once(self):
         """Số khách từng mua danh mục X: lọc ở phía "nhiều" nhưng vẫn đếm mỗi khách một lần."""

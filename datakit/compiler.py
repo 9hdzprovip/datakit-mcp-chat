@@ -473,12 +473,11 @@ def compile_stats(m, dataset, req: Request) -> Compiled:
         params += [req.limit, req.offset]
 
     notes = []
-    if groups:
-        notes.append("Nhóm null: không có giá trị, hoặc không có dòng liên quan (vd. khách chưa có đơn nào).")
-    if any(overlap.values()):
-        names = ", ".join(n for n, v in overlap.items() if v)
-        notes.append(f"{names}: một dòng có thể thuộc nhiều nhóm (vd. một đơn có sản phẩm của nhiều danh mục), "
-                     "nên không cộng các nhóm với nhau; tổng thật xem totals.")
+    for name, is_overlap in overlap.items():
+        if is_overlap:
+            what = m.entities[m.measures[name].entity].description
+            notes.append(f"{name}: một {what} (hoặc một giá trị được đếm) có thể thuộc nhiều nhóm, nên không cộng "
+                         "các nhóm với nhau; tổng thật xem totals.")
     return Compiled(sql=sql, params=params, group_columns=[g.dimension for g in req.group_by],
                     measure_columns=list(req.measures), share_columns=share_columns, overlap=overlap, notes=notes)
 

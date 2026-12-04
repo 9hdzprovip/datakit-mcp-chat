@@ -1,0 +1,100 @@
+# Bộ câu hỏi chat cho thelook: python -m datakit eval thelook --set main|holdout
+#
+# main: dùng khi phát triển. holdout: viết cùng lúc với main (04/12/2026), TRƯỚC lần chạy đầu tiên, chỉ để đo —
+# không sửa tool/prompt dựa trên một câu holdout; câu nào đã dùng để sửa thì chuyển sang main và viết câu mới.
+#
+# expect: lời gọi tool kỳ vọng (một trong các call của câu trả lời phải khớp).
+#   tool; measures (phải có đủ các measure này); group_by (đúng tập chiều; 'x:month' khớp cả 'x' vì grain
+#   mặc định là month); filters (mỗi filter phải có; op/value tùy chọn); date_range {dimension, from, to} (bộ lọc
+#   ngày tương đương, gte/gt/lt/lte đều được); entity (records).
+#   any: [expect, ...] = khớp một trong các phương án. none_ok: true = không gọi tool cũng được.
+# answer_has: câu trả lời phải chứa một trong các cụm này (không phân biệt hoa thường).
+
+main:
+  M01:
+    q: Tổng doanh thu của shop là bao nhiêu?
+    expect: {tool: query, measures: [revenue], group_by: []}
+  M02:
+    q: Top 5 danh mục có doanh thu cao nhất
+    expect: {tool: query, measures: [revenue], group_by: [category]}
+  M03:
+    q: Doanh thu theo từng tháng trong năm 2025
+    expect:
+      tool: query
+      measures: [revenue]
+      group_by: ["order_date:month"]
+      date_range: {dimension: order_date, from: "2025-01-01", to: "2025-12-31"}
+  M04:
+    q: Có bao nhiêu khách hàng ở Brazil?
+    expect: {tool: query, measures: [customers], filters: [{dimension: country, value: Brasil}]}
+  M05:
+    q: Lợi nhuận gộp của hàng nam so với hàng nữ
+    expect: {tool: query, measures: [profit], group_by: [department]}
+  M06:
+    q: Tỷ lệ hàng bị hoàn theo từng danh mục
+    expect: {tool: query, measures: [returned_items, items], group_by: [category]}
+  M07:
+    q: Mỗi kho hàng còn tồn bao nhiêu món?
+    expect: {tool: query, measures: [units_in_stock], group_by: [distribution_center]}
+  M08:
+    q: Khách hàng biết đến shop chủ yếu qua kênh nào?
+    expect: {tool: query, measures: [customers], group_by: [traffic_source]}
+  M09:
+    q: Số phiên truy cập web theo trình duyệt
+    expect: {tool: query, measures: [sessions], group_by: [browser]}
+  M10:
+    q: Cho tôi xem 5 đơn hàng bị hoàn gần đây nhất
+    expect: {tool: records, entity: orders, filters: [{dimension: order_status, value: Returned}]}
+  M11:
+    q: Thương hiệu Levi's bán được bao nhiêu tiền?
+    expect:
+      any:
+        - {tool: query, measures: [revenue], filters: [{dimension: brand, value: "Levi's"}]}
+        - {tool: query, measures: [revenue], filters: [{dimension: brand, op: contains}]}
+  M12:
+    q: Nhóm tuổi nào đặt nhiều đơn nhất?
+    expect: {tool: query, measures: [orders], group_by: [age_group]}
+  M13:
+    q: Doanh thu theo quý năm 2024 của khách ở Mỹ
+    expect:
+      tool: query
+      measures: [revenue]
+      group_by: ["order_date:quarter"]
+      filters: [{dimension: country, value: United States}]
+      date_range: {dimension: order_date, from: "2024-01-01", to: "2024-12-31"}
+  M14:
+    q: Dữ liệu đơn hàng có đến ngày nào?
+    expect:
+      any:
+        - {tool: describe}
+        - {tool: values, dimension: order_date}
+  M15:
+    q: Chi phí quảng cáo tháng trước là bao nhiêu?
+    expect: {none_ok: true, any: [{tool: describe}]}
+    answer_has: ["không có", "không bao gồm", "chưa có"]
+
+holdout:
+  H01:
+    q: Mỗi năm shop có bao nhiêu đơn hàng?
+    expect: {tool: query, measures: [orders], group_by: ["order_date:year"]}
+  H02:
+    q: Giá bán trung bình một món hàng ở Pháp là bao nhiêu?
+    expect: {tool: query, measures: [avg_item_price], filters: [{dimension: country, value: France}]}
+  H03:
+    q: Danh mục nào lãi ít nhất?
+    expect: {tool: query, measures: [profit], group_by: [category]}
+  H04:
+    q: Có bao nhiêu khách nữ từng mua đồ Jeans?
+    expect:
+      tool: query
+      measures: [customers]
+      filters: [{dimension: gender, value: F}, {dimension: category, value: Jeans}]
+  H05:
+    q: Có bao nhiêu lượt mua hàng trên web đến từ Facebook?
+    expect:
+      any:
+        - {tool: query, measures: [purchase_events], filters: [{dimension: visit_traffic_source, value: Facebook}]}
+        - {tool: query, measures: [purchase_events], filters: [{dimension: traffic_source, value: Facebook}]}
+  H06:
+    q: Giá trị hàng tồn của từng kho
+    expect: {tool: query, measures: [stock_value], group_by: [distribution_center]}

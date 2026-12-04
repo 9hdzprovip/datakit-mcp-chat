@@ -5,6 +5,8 @@
   python -m datakit snapshot <dataset> [--execute]  # tải về Parquet; bảng có where cần --execute (tính tiền)
   python -m datakit load <dataset> [--snapshot DIR] [--replace]   # nạp snapshot (mặc định: mới nhất) vào PostgreSQL
   python -m datakit reconcile <dataset>             # so compiler với SQL viết tay (datasets/<tên>/reconcile.yaml)
+  python -m datakit serve <dataset> [--http] [--host H] [--port P]   # MCP server (stdio, hoặc HTTP cho LibreChat)
+  python -m datakit eval <dataset> [--set main|holdout] [--only M01,M02] [--output F]   # chat thật qua LibreChat
 """
 
 import argparse
@@ -65,13 +67,14 @@ def cmd_load(args):
     from . import load
     from .settings import pg_conninfo
 
-    model, _ = _load_spec(args.dataset)
+    model, source = _load_spec(args.dataset)
     path = args.snapshot or snap.latest_snapshot(args.dataset)
     if path is None:
         print("Chưa có snapshot nào; chạy `python -m datakit snapshot <dataset>` trước.", file=sys.stderr)
         return 1
     print(f"Nạp {path} vào schema {load.schema_name(args.dataset)} ({'replace' if args.replace else 'upsert'})")
-    result = load.load(args.dataset, model, path, pg_conninfo(), replace=args.replace)
+    result = load.load(args.dataset, model, path, pg_conninfo(), replace=args.replace,
+                       null_strings=source.null_strings)
     print(f"Xong load_id={result['load_id']} trong {result['seconds']} giây.")
     bad = {k: v for k, v in result["orphans"].items() if v}
     if bad:
@@ -94,6 +97,31 @@ def cmd_reconcile(args):
     return 0 if ok == len(results) else 1
 
 
+def cmd_serve(args):
+    from .server import serve
+
+    spec.load_model(args.dataset)       # báo lỗi spec trước khi mở kênh stdio
+    serve(args.dataset, http=args.http, host=args.host, port=args.port)
+    return 0
+
+
+def cmd_eval(args):
+    import json
+    from pathlib import Path
+
+    from . import evaluate
+
+    only = {c.strip() for c in args.only.split(",")} if args.only else None
+    results = evaluate.run(args.dataset, args.set, only, provider=args.provider, model_name=args.model)
+    ok = sum(r["ok"] for r in results)
+    flagged = sum(bool(r["unverified_numbers"]) for r in results)
+    print(f"{ok}/{len(results)} đạt; {flagged} câu có số không thấy trong kết quả tool (xem lại: tự tính hay bịa)")
+    if args.output:
+        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.output).write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m datakit", description="Bộ công cụ chatbot dữ liệu tổng quát")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -101,12 +129,25 @@ def main(argv=None):
                               ("estimate", cmd_estimate, "ước lượng byte (dry run)"),
                               ("snapshot", cmd_snapshot, "tải nguồn về Parquet"),
                               ("load", cmd_load, "nạp snapshot vào PostgreSQL"),
-                              ("reconcile", cmd_reconcile, "so compiler với SQL viết tay")):
+                              ("reconcile", cmd_reconcile, "so compiler với SQL viết tay"),
+                              ("serve", cmd_serve, "chạy MCP server cho dataset"),
+                              ("eval", cmd_eval, "chạy bộ câu hỏi chat qua LibreChat và chấm")):
         p = sub.add_parser(name, help=help_)
         p.add_argument("dataset")
         p.set_defaults(func=func)
         if name == "snapshot":
             p.add_argument("--execute", action="store_true", help="cho phép chạy query tính tiền (bảng có where)")
+        if name == "serve":
+            import os
+            p.add_argument("--http", action="store_true", help="Streamable HTTP (/mcp) thay vì stdio")
+            p.add_argument("--host", default=os.environ.get("MCP_HOST", "127.0.0.1"))
+            p.add_argument("--port", type=int, default=int(os.environ.get("MCP_PORT", "8000")))
+        if name == "eval":
+            p.add_argument("--set", choices=("main", "holdout"), default="main")
+            p.add_argument("--only", help="chỉ chạy các mã này, cách nhau bằng dấu phẩy")
+            p.add_argument("--output", help="ghi kết quả đầy đủ ra file JSON")
+            p.add_argument("--provider", default="DeepSeek")
+            p.add_argument("--model", default="deepseek-flash")
         if name == "load":
             p.add_argument("--snapshot", help="thư mục snapshot (mặc định: mới nhất)")
             p.add_argument("--replace", action="store_true", help="xóa bảng cũ rồi nạp lại từ đầu")

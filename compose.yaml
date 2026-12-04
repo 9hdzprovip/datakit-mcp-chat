@@ -45,6 +45,25 @@ services:
     ports:
       - "127.0.0.1:8000:8000"   # để thử bằng MCP Inspector trên máy
 
+  # datakit: MCP server tổng quát cho một dataset mô tả trong datasets/<tên>/ (tuần 6, xem docs/week06/plan.md).
+  thelook-mcp:
+    profiles: ["chat"]
+    build:
+      context: .
+      dockerfile: datakit/Dockerfile
+    container_name: dac-thelook-mcp
+    restart: unless-stopped
+    environment:
+      DATASET: thelook
+      MCP_ALLOWED_HOSTS: thelook-mcp
+      PGHOST: ${MCP_PGHOST:-postgres}
+      PGPORT: ${MCP_PGPORT:-5432}
+      PGDATABASE: ads_local
+      PGUSER: ${MCP_PGUSER:-ads_user}
+      PGPASSWORD: ${MCP_PGPASSWORD:-${POSTGRES_PASSWORD}}
+    ports:
+      - "127.0.0.1:8001:8000"   # thử bằng MCP Inspector trên máy
+
   mongodb:
     profiles: ["chat"]
     image: mongo:8
@@ -72,7 +91,7 @@ services:
     image: ghcr.io/danny-avila/librechat:latest
     container_name: dac-librechat
     restart: unless-stopped
-    depends_on: [mongodb, meilisearch, ads-mcp]
+    depends_on: [mongodb, meilisearch, ads-mcp, thelook-mcp]
     env_file:
       - path: librechat/.env    # khóa bí mật và API key mô hình, xem librechat/.env.example
         required: false

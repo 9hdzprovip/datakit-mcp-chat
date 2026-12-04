@@ -63,10 +63,17 @@ endpoints:
 mcpSettings:
   allowedDomains:
     - "ads-mcp"
+    - "thelook-mcp"
 
 mcpServers:
   dac-ads:
     type: streamable-http
     url: http://ads-mcp:8000/mcp
+    timeout: 60000
+    serverInstructions: true
+  # datakit (tuần 6): cùng bộ tool cho mọi dataset, ở đây là thelook_ecommerce.
+  thelook:
+    type: streamable-http
+    url: http://thelook-mcp:8000/mcp
     timeout: 60000
     serverInstructions: true

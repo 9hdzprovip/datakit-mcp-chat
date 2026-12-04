@@ -63,11 +63,19 @@ def check_sql(entity, ent):
             f"GROUP BY {key} HAVING COUNT(DISTINCT {row}) > 1) c)")
 
 
-def upsert_sql(dataset, entity, ent):
+def _literal(text):
+    return "'" + text.replace("'", "''") + "'"
+
+
+def upsert_sql(dataset, entity, ent, null_strings=()):
+    """null_strings: chuỗi nguồn dùng thay cho NULL (source.yaml), đổi thành NULL ở các cột chữ."""
     cols = ", ".join(q(c) for c in ent.columns)
+    nulls = ", ".join(_literal(s) for s in null_strings)
+    values = ", ".join(f"CASE WHEN {q(c)} IN ({nulls}) THEN NULL ELSE {q(c)} END" if nulls and t == "text" else q(c)
+                       for c, t in ent.columns.items())
     updates = [f"{q(c)} = EXCLUDED.{q(c)}" for c in ent.columns if c != ent.key]
     updates.append(f"{q(LOADED_AT)} = now()")
-    return (f"INSERT INTO {table_sql(dataset, entity)} ({cols}) SELECT DISTINCT {cols} FROM {staging_name(entity)} "
+    return (f"INSERT INTO {table_sql(dataset, entity)} ({cols}) SELECT DISTINCT {values} FROM {staging_name(entity)} "
             f"ON CONFLICT ({q(ent.key)}) DO UPDATE SET " + ", ".join(updates))
 
 
@@ -104,6 +112,24 @@ def log_ddl(dataset):
 )"""
 
 
+def grant_sqls(dataset, model, role):
+    """Quyền chỉ đọc cho tài khoản của MCP: schema + mọi bảng của dataset (cấp lại sau mỗi lần nạp vì --replace
+    tạo lại bảng)."""
+    schema = q(schema_name(dataset))
+    tables = ", ".join(table_sql(dataset, t) for t in [*model.entities, "load_log"])
+    return [f"GRANT USAGE ON SCHEMA {schema} TO {q(role)}", f"GRANT SELECT ON {tables} TO {q(role)}"]
+
+
+def reader_role():
+    """Tài khoản chỉ đọc của MCP: DATAKIT_READER_ROLE, không thì MCP_PGUSER (vd. ads_reader)."""
+    import os
+
+    from .settings import load_env
+
+    load_env()
+    return os.environ.get("DATAKIT_READER_ROLE") or os.environ.get("MCP_PGUSER")
+
+
 def batch_to_csv(batch):
     """pyarrow.RecordBatch → CSV cho COPY: giá trị bọc ngoặc kép, NULL để trống không ngoặc (phân biệt với '')."""
     import pyarrow.csv as pacsv
@@ -120,7 +146,7 @@ def _existing_columns(cur, dataset, entity):
     return [r[0] for r in cur.fetchall()]
 
 
-def _load_entity(cur, dataset, entity, ent, parquet_path):
+def _load_entity(cur, dataset, entity, ent, parquet_path, null_strings=()):
     import pyarrow.parquet as pq
 
     existing = _existing_columns(cur, dataset, entity)
@@ -139,11 +165,11 @@ def _load_entity(cur, dataset, entity, ent, parquet_path):
     if null_keys or conflicts:
         raise DataConflict(f"{entity}: {null_keys} dòng khóa NULL, {conflicts} khóa có nhiều dòng khác nhau; "
                            "không tự chọn dòng nào, kiểm tra nguồn")
-    cur.execute(upsert_sql(dataset, entity, ent))
+    cur.execute(upsert_sql(dataset, entity, ent, null_strings))
     return {"snapshot_rows": total, "upserted": cur.rowcount}
 
 
-def load(dataset, model, snapshot_dir, conninfo, replace=False, progress=print):
+def load(dataset, model, snapshot_dir, conninfo, replace=False, progress=print, null_strings=()):
     """Nạp một snapshot. Dữ liệu nạp trong một transaction: lỗi giữa chừng thì không bảng nào bị đổi."""
     import psycopg
 
@@ -169,7 +195,8 @@ def load(dataset, model, snapshot_dir, conninfo, replace=False, progress=print):
                         cur.execute(f"DROP TABLE IF EXISTS {table_sql(dataset, entity)} CASCADE")
                 for entity, ent in model.entities.items():
                     progress(f"  nạp {entity} ...")
-                    rows[entity] = _load_entity(cur, dataset, entity, ent, snapshot_dir / f"{entity}.parquet")
+                    rows[entity] = _load_entity(cur, dataset, entity, ent, snapshot_dir / f"{entity}.parquet",
+                                                null_strings)
                     progress(f"    {rows[entity]['snapshot_rows']:,} dòng snapshot, "
                              f"{rows[entity]['upserted']:,} dòng ghi")
                 for sql in index_sqls(dataset, model):
@@ -182,9 +209,18 @@ def load(dataset, model, snapshot_dir, conninfo, replace=False, progress=print):
             log_conn.execute(
                 f"UPDATE {table_sql(dataset, 'load_log')} SET status = 'success', finished_at = now(), "
                 "rows = %s, orphans = %s WHERE load_id = %s", (json.dumps(rows), json.dumps(orphans), load_id))
+            role = reader_role()
+            granted = None
+            if role and log_conn.execute("SELECT current_user <> %s AND EXISTS (SELECT 1 FROM pg_roles "
+                                         "WHERE rolname = %s)", (role, role)).fetchone()[0]:
+                for sql in grant_sqls(dataset, model, role):
+                    log_conn.execute(sql)
+                granted = role
+                progress(f"  cấp quyền chỉ đọc cho {role}")
         except BaseException as exc:
             log_conn.execute(
                 f"UPDATE {table_sql(dataset, 'load_log')} SET status = 'failed', finished_at = now(), "
                 "error_message = %s WHERE load_id = %s", (f"{type(exc).__name__}: {exc}"[:2000], load_id))
             raise
-    return {"load_id": load_id, "rows": rows, "orphans": orphans, "seconds": round(time.perf_counter() - started, 1)}
+    return {"load_id": load_id, "rows": rows, "orphans": orphans, "granted": granted,
+            "seconds": round(time.perf_counter() - started, 1)}

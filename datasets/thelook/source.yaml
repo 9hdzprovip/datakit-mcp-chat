@@ -4,6 +4,8 @@
 connector: bigquery
 dataset: bigquery-public-data.thelook_ecommerce
 max_bytes_billed: 1000000000   # 1 GB, dư so với 0,5 GB của cả 7 bảng
+# Nguồn ghi chữ "null" thay cho trống (users.city 927 dòng, events.city 22.563 dòng, snapshot 04/12/2026).
+null_strings: ["null"]
 tables:
   users: {table: users}
   orders: {table: orders}

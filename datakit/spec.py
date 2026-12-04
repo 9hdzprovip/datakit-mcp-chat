@@ -134,6 +134,7 @@ class Source(_Strict):
     dataset: str                        # vd. bigquery-public-data.thelook_ecommerce
     max_bytes_billed: int = Field(gt=0)
     tables: dict[str, SourceTable]
+    null_strings: list[str] = []        # chuỗi nguồn dùng thay cho NULL (vd. "null"): đổi thành NULL khi nạp
 
 
 # --- Kiểm tra tham chiếu chéo -------------------------------------------------------------------------------
