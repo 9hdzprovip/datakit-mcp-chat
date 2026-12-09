@@ -28,6 +28,15 @@ class BashTest(unittest.TestCase):
         self.assertEqual(decision("git add .env.example"), "allow")
         self.assertEqual(decision("git status && git add datakit/ tests/"), "allow")
 
+    def test_docker_volume_deletion_needs_approval(self):
+        self.assertEqual(decision("docker compose --profile chat down -v"), "ask")
+        self.assertEqual(decision("docker compose down --volumes"), "ask")
+        self.assertEqual(decision("docker volume rm 2026-hn-leducchinh_postgres_data"), "ask")
+        self.assertEqual(decision("docker system prune -a --volumes"), "ask")
+        self.assertEqual(decision("docker compose --profile chat up -d --build thelook-mcp"), "allow")
+        self.assertEqual(decision("docker compose down"), "allow")
+        self.assertEqual(decision("docker volume ls"), "allow")
+
     def test_text_is_not_a_command(self):
         """Chặn nhầm đã gặp thật: nội dung heredoc/chuỗi nhắc tới `git add .env` hay --execute không phải lệnh."""
         self.assertEqual(decision("cat > x.md <<'EOF'\nhook chặn `git add` file `.env`, dùng --execute\nEOF\nls"),

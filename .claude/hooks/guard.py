@@ -7,6 +7,7 @@ riêng bước chạy test thì gọi Python của .venv. Chạy tay để thử
 Luật (lý do ghi ở .claude/rules/):
 - Bash có `--execute` hoặc `bq query` (không --dry_run) → hỏi người (query BigQuery tính tiền).
 - `git add`/`git commit` đụng tới file .env (trừ .env.example) → chặn hẳn.
+- Lệnh Docker xóa volume (`compose down -v`, `volume rm/prune`, `system prune --volumes`) → hỏi người (mất dữ liệu).
 - Sửa file trong mcp_server/ hoặc crawler/ (code ads) → hỏi người.
 - Sửa/ghi file .env → hỏi người.
 - Sau khi sửa datakit/*.py → chạy test "lõi không nhắc tên dataset"; lỗi thì báo lại cho Claude.
@@ -56,6 +57,17 @@ def words(segment):
     return [w.strip("'\"") for w in segment.split()]
 
 
+def deletes_docker_volume(w):
+    if w[:1] != ["docker"]:
+        return False
+    rest = w[1:]
+    if rest[:1] == ["compose"] and "down" in rest and ("-v" in rest or "--volumes" in rest):
+        return True
+    if rest[:1] == ["volume"] and len(rest) > 1 and rest[1] in ("rm", "prune"):
+        return True
+    return rest[:2] == ["system", "prune"] and "--volumes" in rest
+
+
 def check_bash(command):
     for seg in segments(command):
         bare = QUOTED.sub("''", seg)            # cờ nằm trong chuỗi (vd. echo "--execute") không phải cờ thật
@@ -63,6 +75,9 @@ def check_bash(command):
             return pre_decision("ask", "Lệnh này chạy query BigQuery TÍNH TIỀN (luật cost-safety). Chỉ đồng ý khi đã "
                                        "xem dry run/estimate và người dùng đã duyệt số GB.")
         w = words(seg)
+        if deletes_docker_volume(w):
+            return pre_decision("ask", "Lệnh này XÓA volume Docker (dữ liệu PostgreSQL/LibreChat; nạp lại mất hàng giờ — "
+                                       "luật docker-local). Chỉ đồng ý khi người dùng yêu cầu rõ.")
         if w[:1] == ["git"] and "add" in w[1:3]:
             for token in w[2:]:
                 if is_env_file(token):

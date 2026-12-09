@@ -162,9 +162,39 @@ khi phân tích → dùng để sửa thì chuyển sang main, viết câu holdo
 
 Test: 262 unit test.
 
+## Scope của measure + eval lần 3 (09/12)
+
+**Nhu cầu** (4 câu trượt lần 2): người dùng nói "ở Mỹ" → mô hình lọc nước quảng cáo vào measure chi tiêu vốn chỉ thuộc
+một nước: thừa, chậm (đi qua bảng 1,6 triệu dòng), đổi nghĩa. **Thiết kế** (skill `datakit-extend`): measure khai báo
+`scope: {<chiều>: <giá trị>}`; compiler bỏ bộ lọc eq/in trùng scope cho measure đó và ghi chú; tool nói rõ phạm vi
+trong mô tả measure; bộ chấm dùng cùng hàm `scope_redundant`; `reconcile` tự kiểm mỗi khai báo (không lọc = có lọc)
+và có `--timeout` (mặc định 120 s/câu, quá giờ báo "QUÁ GIỜ" thay vì treo). Model cũ không đổi gì.
+
+**Kiểm**: 268 unit test; thelook reconcile 12/12; political_ads 10/11 câu SQL tay (câu nặng "chi USD theo định dạng"
+quá giờ, không liên quan) + 1 câu mới cho scope khớp; 36 phép kiểm scope: 3 lệch → **bắt được khai báo sai** (nhà
+quảng cáo "GB, US" chi cả USD và GBP) → bỏ 3 khai báo đó. MCP: `spend_usd` lọc US 21,6 s → 0,1 s.
+
+**Eval lần 3** (deepseek-flash; H01/H06 đã chuyển sang main, H07/H08 viết mới trước khi chạy):
+
+| | Lần 2 | Lần 2 chấm lại bằng bộ chấm mới | Lần 3 |
+|---|---|---|---|
+| main | 13/15 | 15/15 | 17/17 |
+| holdout | 4/6 | 6/6 | 6/6 |
+| câu mô hình lọc nước vào measure chi tiêu (main+holdout) | 8 | | 2 |
+| thời gian TB/câu (main / holdout) | 19,6 / 13,2 s | | 11,2 / 10,0 s |
+
+Điểm tăng chủ yếu do bộ chấm (số trả lời lần 2 vốn đã đúng). Cải thiện thật: nhanh hơn ~40% (main), mô hình ít lọc
+thừa hơn, và nghĩa câu trả lời được bảo đảm khi mô hình vẫn lọc. `answer_sql`: không thiếu giá trị nào ở cả 23 câu.
+
+## Bộ công cụ AI cho mọi phần việc (09/12, theo yêu cầu mentor)
+
+Bảng phần việc → skill/agent/rule ở `docs/week06/ai-kit.md`. Thêm: skills `crawl-data`, `mcp-tool`, `librechat-tune`,
+`local-deploy`; agents `mcp-tester`, `stack-doctor`; rule `docker-local`; hook hỏi duyệt lệnh xóa volume Docker (test);
+script `scripts/mcp_smoke.py` (gọi thật tool MCP qua HTTP, không tốn token). Đã dùng thật: `local-deploy` (build 2
+service datakit, 4 phép kiểm đạt), `crawl-data` bước 1 (pilot 1.000 dòng, 0 byte), `mcp_smoke` trên cả 3 server.
+
 ## Việc tiếp theo
 
-- Sửa lỗi bộ lọc thừa ở tool (tổng quát, không sửa prompt), chấm lại; xoay vòng holdout H01/H06.
 - Dọn phát hiện dữ liệu political_ads còn mở (`datasets/political_ads/status.md`): cận trên khoảng chi "≥ 3 triệu USD"
   = 0, nguồn chỉ giữ 7 năm, tên chỉ khác hoa/thường, giá trị danh sách ở nhắm giới tính/tuổi.
 - Đo bộ công cụ trên dataset 3 trong phiên mới: chỉ gõ `/dataset-onboard <tên> <nguồn>`, đếm số lần phải hướng dẫn

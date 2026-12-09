@@ -1,8 +1,22 @@
 # Bộ công cụ AI: từ một dataset mới tới một chatbot
 
 Mục tiêu (mentor, tuần 6): xây skills, agents, workflows, rules để từ một dataset BigQuery khác dựng được một chatbot
-hỏi đáp số liệu mới (MCP + LibreChat) với ít hướng dẫn tay nhất. Nguyên tắc: thứ gì thiết kế ra cũng phải được
-chứng minh là dùng được trên việc thật, không chỉ viết ra.
+hỏi đáp số liệu mới (MCP + LibreChat) với ít hướng dẫn tay nhất. Mở rộng (09/12): bộ công cụ cho MỌI phần việc của
+dự án — crawl data, viết tool MCP, cải tiến LibreChat, deploy và test local. Nguyên tắc: thứ gì thiết kế ra cũng
+phải được chứng minh là dùng được trên việc thật, không chỉ viết ra.
+
+## Bản đồ: phần việc → công cụ
+
+| Phần việc | Skill (quy trình) | Agent (người kiểm độc lập) | Rule / hook (luật) |
+|---|---|---|---|
+| Crawl dữ liệu ads từ BigQuery | `crawl-data` | — | `cost-safety`; hook hỏi duyệt `--execute`, `bq query` |
+| Dựng chatbot cho dataset mới | `dataset-onboard` | `model-reviewer`, `data-auditor`, `reconcile-writer` | `privacy`, `datakit-core` |
+| Viết/sửa tool MCP | `mcp-tool`, `datakit-extend` | `mcp-tester` | hook hỏi khi sửa code ads; hook chạy test rò tên sau khi sửa lõi |
+| Cải tiến chatbot trên LibreChat | `librechat-tune`, `dataset-eval` | `eval-analyst` | `eval-integrity` |
+| Deploy và test local (Docker) | `local-deploy` | `stack-doctor` | `docker-local`; hook hỏi duyệt lệnh xóa volume |
+
+Script dùng chung mới: `scripts/mcp_smoke.py` gọi thật tool của MCP server qua HTTP (không tốn token): dùng ở bước kiểm
+của `local-deploy` và bởi agent `mcp-tester`.
 
 ## Tổng quan
 
@@ -114,3 +128,17 @@ của phiên xây bộ công cụ):
 3. Đếm: số lần phải hướng dẫn tay NGOÀI các điểm dừng (mục tiêu 0), số lần hook chặn/hỏi, thời gian từng bước,
    reconcile khớp, điểm main/holdout.
 4. Mỗi lần phải hướng dẫn tay → một mục sửa skill/agent/engine (như 8 mục đã sửa sau dataset 2).
+
+## Bằng chứng dùng thật các công cụ mới (09/12)
+
+| Công cụ | Dùng vào việc | Kết quả |
+|---|---|---|
+| skill `local-deploy` | build lại `thelook-mcp`, `political-ads-mcp` sau khi thêm `scope` (2 lần) | 4 phép kiểm đạt cả 2 lần; `spend_usd` lọc US qua MCP 21,6 s → 0,1 s |
+| agent `mcp-tester` | kiểm political_ads sau khi thêm `scope` (33 case + 6 lời gọi dò, ~5 phút, không tốn token chat) | không số nào sai; tìm **3 lỗi thật** unit test và eval đều không bắt: (1) lọc trùng scope + nhóm theo đúng chiều đó hiện các nước khác với số 0 (27 s); (2) ghi chú scope sai khi có 2 measure; (3) lọc chiều boolean bằng giá trị sai → lỗi trống. Đã tự tái hiện, sửa kèm test, deploy lại: (1) còn 1 dòng, 5,4 s |
+| `reconcile` kiểm `scope` | 36 khai báo scope political_ads | **bắt 3 khai báo sai** (nhà quảng cáo "GB, US" chi cả USD lẫn GBP) → bỏ |
+| skill `crawl-data` bước 1 | pilot 1.000 dòng | 304 dòng trong phạm vi, 0 byte tính tiền |
+| hook (luật mới) | lệnh xóa volume Docker | test: `down -v`, `volume rm`, `system prune --volumes` → hỏi; `down`, `up --build` → cho qua |
+
+Chưa dùng thật: `stack-doctor` (chưa có sự cố), `librechat-tune` (bước đo trước/sau đã làm qua `dataset-eval`),
+`mcp-tool` cho server ads. Phát hiện còn để sau của `mcp-tester`: lọc `ne` trên chiều scope chậm (21 s), lọc không
+khớp gì không có gợi ý (giá trị phân biệt hoa thường), lỗi pydantic kèm link thừa, tiền trả dạng `9512887000.0`.
