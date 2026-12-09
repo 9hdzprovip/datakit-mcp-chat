@@ -102,6 +102,7 @@ test, chạy lại reconcile của MỌI dataset); lỗi SQL tay → sửa SQL t
 - `compose.yaml`: chép khối service `thelook-mcp`, đổi tên service/container, `DATASET`, `MCP_ALLOWED_HOSTS` và cổng
   máy (8002, 8003...); thêm vào `depends_on` của librechat.
 - `librechat/librechat.yaml`: thêm tên service vào `mcpSettings.allowedDomains`, thêm mục `mcpServers.<tên>`.
+- `scripts/mcp_smoke.py` (`SERVERS`) và bảng service của skill `local-deploy`: thêm server mới với cổng máy.
 - `docker compose --profile chat up -d --build <service>` rồi `docker restart dac-librechat`; kiểm log LibreChat có
   `[MCP][<tên>] Tools: describe, query, records, values`.
 
@@ -121,7 +122,9 @@ chuyển sang main và viết câu holdout mới. Báo người dùng điểm ma
 
 ### 9. Kết thúc
 
-Cập nhật status.md (mọi bước ✅) và ghi tóm tắt vào `docs/<tuần hiện tại>/progress.md` (tiếng Việt). Chạy
+Cập nhật status.md (mọi bước ✅) và ghi tóm tắt vào `docs/<tuần hiện tại>/progress.md` (tiếng Việt). Viết trang mô tả
+`datasets/<tên>/README.md` cho người dùng (mẫu: `datasets/sf_bikeshare/README.md`) và thêm một dòng vào bảng ở
+`docs/guides/chatbot.md`. Chạy
 `python -m unittest discover -s tests`. Commit trên nhánh làm việc (không commit lên main; hỏi trước khi push).
 
 ## Quy tắc luôn giữ

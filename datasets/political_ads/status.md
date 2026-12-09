@@ -100,7 +100,9 @@ Nguồn: `bigquery-public-data.google_political_ads`. Bắt đầu 04/12/2026 (d
 ## Phát hiện của agent model-reviewer (04/12, soát bản model có cài 2 lỗi)
 
 - Bắt được cả 2 lỗi cài sẵn. Phát hiện thật: profile.md/json còn tên người ở cột tên nhà quảng cáo (vi phạm
-  `privacy.md`) → **đã che tay** 7 cột tên ở mọi bảng. Bản commit d10ded9 vẫn còn tên trong lịch sử (chưa push).
+  `privacy.md`) → **đã che tay** 7 cột tên ở mọi bảng. Bản commit d10ded9 vẫn còn tên trong lịch sử; đã push lên
+  GitHub ngày 09/12 (nhánh `feat/week06-datakit`). Người dùng chọn để nguyên, không viết lại lịch sử: tên nhà
+  quảng cáo là dữ liệu công khai của Google.
 - Gợi ý chưa làm: từ đồng nghĩa "chi tiêu/ngân sách" chỉ trỏ `spend_usd` (câu "chi tiêu ở Brazil" có thể chọn USD);
   "chiến dịch/ứng viên" là từ đồng nghĩa của `advertiser` nhưng mâu thuẫn `not_available`; `default_time` =
   `spend_week` nhưng bảng nặng (`ads`) không nối tới được nên gợi ý chia khi quá giờ không dùng được; thiếu measure
