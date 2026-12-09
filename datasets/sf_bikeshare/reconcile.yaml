@@ -1,0 +1,130 @@
+# Đối chiếu compiler với SQL viết tay: python -m datakit reconcile sf_bikeshare
+# {schema} = schema PostgreSQL của dataset. SQL tay viết độc lập theo model.yaml, không chép từ compiler.
+# Quy ước: LEFT JOIN (dòng không có liên kết vào nhóm null), bỏ nhóm mà mọi measure đều rỗng, thời gian của
+# start_date (timestamptz) cắt theo ngày UTC, lọc lte ngày d = < d + 1 ngày, derived tính bằng số thực.
+#
+# Kiểu model KHÔNG có (không viết câu): đếm qua fan-out / nhóm theo chiều ở phía "nhiều" (quan hệ duy nhất là
+# stations → regions, nhiều-một: nhóm/lọc trạm theo khu vực là đi lên bảng cha, không fan-out); entity khóa nhiều
+# cột (mọi khóa một cột); measure có `where` (không measure nào có điều kiện); hai entity gốc ghép theo nhóm chung
+# (trips và stations không nối với nhau, không có chiều chung → chỉ ghép được khi không nhóm).
+
+cases:
+  - label: số chuyến theo năm 2015–2017 (nhóm năm + lọc ngày, timestamptz cắt UTC)
+    request:
+      measures: [trips]
+      group_by: ["trip_start:year"]
+      filters: [{dimension: trip_start, op: gte, value: "2015-01-01"}, {dimension: trip_start, op: lte, value: "2017-12-31"}]
+      limit: 100
+    sql: |
+      SELECT date_trunc('year', start_date AT TIME ZONE 'UTC')::date, COUNT(*)
+      FROM {schema}.trips
+      WHERE start_date >= '2015-01-01 00:00+00' AND start_date < '2018-01-01 00:00+00'
+      GROUP BY 1
+
+  - label: thời lượng trung bình và tổng giờ theo tháng quý 1/2018 (derived + lọc ngày)
+    request:
+      measures: [avg_trip_minutes, total_ride_hours]
+      group_by: ["trip_start:month"]
+      filters: [{dimension: trip_start, op: gte, value: "2018-01-01"}, {dimension: trip_start, op: lte, value: "2018-03-31"}]
+      limit: 100
+    sql: |
+      SELECT date_trunc('month', start_date AT TIME ZONE 'UTC')::date,
+             SUM(duration_sec)::numeric / COUNT(*) / 60,
+             SUM(duration_sec)::numeric / 3600
+      FROM {schema}.trips
+      WHERE start_date >= '2018-01-01 00:00+00' AND start_date < '2018-04-01 00:00+00'
+      GROUP BY 1
+
+  - label: số chuyến theo tuần tháng 3/2014 (week, nhãn thứ Hai, kiểm bằng isodow)
+    request:
+      measures: [trips]
+      group_by: ["trip_start:week"]
+      filters: [{dimension: trip_start, op: gte, value: "2014-03-01"}, {dimension: trip_start, op: lte, value: "2014-03-31"}]
+      limit: 100
+    sql: |
+      SELECT d - (EXTRACT(isodow FROM d)::int - 1), COUNT(*)
+      FROM (SELECT (start_date AT TIME ZONE 'UTC')::date d FROM {schema}.trips
+            WHERE start_date >= '2014-03-01 00:00+00' AND start_date < '2014-04-01 00:00+00') t
+      GROUP BY 1
+
+  - label: số xe khác nhau theo loại người dùng 2017+ và năm (count_distinct, có nhóm null của 2013–2016)
+    request: {measures: [bikes], group_by: [user_type, "trip_start:year"], limit: 100}
+    sql: |
+      SELECT subscriber_type, date_trunc('year', start_date AT TIME ZONE 'UTC')::date, COUNT(DISTINCT bike_number)
+      FROM {schema}.trips GROUP BY 1, 2
+
+  - label: số chuyến và tổng giây theo nhóm thời lượng (bucket)
+    request: {measures: [trips, total_ride_seconds], group_by: [trip_duration], limit: 100}
+    sql: |
+      SELECT CASE WHEN duration_sec < 300 THEN '< 300'
+                  WHEN duration_sec < 600 THEN '300–599'
+                  WHEN duration_sec < 1200 THEN '600–1199'
+                  WHEN duration_sec < 1800 THEN '1200–1799'
+                  WHEN duration_sec < 3600 THEN '1800–3599'
+                  WHEN duration_sec < 86400 THEN '3600–86399'
+                  ELSE '86400+' END,
+             COUNT(*), SUM(duration_sec)
+      FROM {schema}.trips GROUP BY 1
+
+  - label: số chuyến và phút trung bình theo trạm xuất phát chứa "caltrain" (contains, searchable)
+    request:
+      measures: [trips, avg_trip_minutes]
+      group_by: [start_station]
+      filters: [{dimension: start_station, op: contains, value: caltrain}]
+      limit: 100
+    sql: |
+      SELECT start_station_name, COUNT(*), SUM(duration_sec)::numeric / COUNT(*) / 60
+      FROM {schema}.trips WHERE start_station_name ILIKE '%caltrain%' GROUP BY 1
+
+  - label: số chuyến theo hai chiều loại người dùng (2017+ × 2013–2016)
+    request: {measures: [trips], group_by: [user_type, user_type_2013_2016], limit: 100}
+    sql: |
+      SELECT subscriber_type, c_subscription_type, COUNT(*) FROM {schema}.trips GROUP BY 1, 2
+
+  - label: số chuyến theo giới tính, bỏ chuyến Bike Share for All = Yes (ne giữ dòng null)
+    request:
+      measures: [trips]
+      group_by: [gender]
+      filters: [{dimension: bike_share_for_all, op: ne, value: "Yes"}]
+      limit: 100
+    sql: |
+      SELECT member_gender, COUNT(*) FROM {schema}.trips
+      WHERE bike_share_for_all_trip IS DISTINCT FROM 'Yes' GROUP BY 1
+
+  - label: số chuyến kết thúc ở hai trạm, khách lẻ 2013–2016 không tính (in + not_in giữ null)
+    request:
+      measures: [trips]
+      group_by: [end_station]
+      filters:
+        - {dimension: end_station, op: in, value: ["Embarcadero at Vallejo", "Steuart at Market"]}
+        - {dimension: user_type_2013_2016, op: not_in, value: ["Customer"]}
+      limit: 100
+    sql: |
+      SELECT end_station_name, COUNT(*) FROM {schema}.trips
+      WHERE end_station_name IN ('Embarcadero at Vallejo', 'Steuart at Market')
+        AND (c_subscription_type IS NULL OR c_subscription_type <> 'Customer')
+      GROUP BY 1
+
+  - label: số trạm, chỗ để xe, chỗ trung bình theo khu vực (đi lên bảng cha, trạm không có khu vực vào nhóm null)
+    request: {measures: [stations, docks, avg_docks_per_station], group_by: [region], limit: 100}
+    sql: |
+      SELECT r.name, COUNT(*), SUM(s.capacity), AVG(s.capacity)
+      FROM {schema}.stations s LEFT JOIN {schema}.regions r ON r.region_id = s.region_id
+      GROUP BY 1
+
+  - label: số trạm và chỗ để xe theo có máy bán vé, chỉ khu vực San Francisco (lọc ở bảng cha)
+    request:
+      measures: [stations, docks]
+      group_by: [has_kiosk]
+      filters: [{dimension: region, op: eq, value: San Francisco}]
+      limit: 100
+    sql: |
+      SELECT s.has_kiosk, COUNT(*), SUM(s.capacity)
+      FROM {schema}.stations s JOIN {schema}.regions r ON r.region_id = s.region_id
+      WHERE r.name = 'San Francisco'
+      GROUP BY 1
+
+  - label: số chuyến và số trạm hiện nay (hai entity gốc, không nhóm)
+    request: {measures: [trips, stations]}
+    sql: |
+      SELECT (SELECT COUNT(*) FROM {schema}.trips), (SELECT COUNT(*) FROM {schema}.stations)

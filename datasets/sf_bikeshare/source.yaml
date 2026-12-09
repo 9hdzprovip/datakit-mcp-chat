@@ -1,0 +1,12 @@
+# Lấy dữ liệu ở đâu. Chỉ các cột khai báo trong model.yaml được đọc từ nguồn.
+# Metadata 09/12/2026: bikeshare_trips 1,95 triệu dòng 0,39 GB (sửa lần cuối 09/09/2026, dữ liệu tới 30/04/2018),
+# bikeshare_station_info 472 dòng, bikeshare_regions 6 dòng. Không có `where` → tabledata.list, 0 byte tính tiền.
+
+connector: bigquery
+dataset: bigquery-public-data.san_francisco_bikeshare
+max_bytes_billed: 1000000000   # 1 GB, chỉ dùng nếu sau này thêm where (bikeshare_trips quét trọn ~0,39 GB)
+null_strings: ["nan", "nil"]   # subscriber_type ghi 'nan' cho chuyến 2013–2016; zip_code (không nạp) ghi 'nil'
+tables:
+  trips: {table: bikeshare_trips}
+  stations: {table: bikeshare_station_info}
+  regions: {table: bikeshare_regions}

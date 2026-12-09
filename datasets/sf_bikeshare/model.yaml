@@ -1,0 +1,219 @@
+# Semantic model của san_francisco_bikeshare: xe đạp công cộng vùng Vịnh San Francisco (Bay Area Bike Share
+# 2013–2016, Ford GoBike 2017–04/2018).
+#
+# Hai thời kỳ ghi khác nhau:
+# - Loại người dùng: 2013–2016 nằm ở c_subscription_type (subscriber_type = 'nan'), từ 2017 nằm ở subscriber_type.
+# - Giới tính, chương trình Bike Share for All chỉ có từ 2017.
+# - MÃ TRẠM BỊ DÙNG LẠI giữa hai thời kỳ (mã 55 năm 2015 khác mã 55 năm 2017) và bảng trạm (station_info) là
+#   danh sách trạm HIỆN NAY (2026) → không nối chuyến đi với trạm theo mã; chuyến đi dùng tên trạm.
+#
+# Không nạp: zip_code (mã bưu chính người đi), member_birth_year (năm sinh), tọa độ trạm và GEOGRAPHY (kiểu chưa hỗ
+# trợ, không cần cho câu hỏi số liệu), start/end_station_id (mã bị dùng lại), end_date (chỉ cần thời lượng).
+# Bỏ bảng bikeshare_station_status: ảnh chụp tức thời số xe/chỗ trống của hệ thống hiện nay, đổi từng phút.
+# Cột trống 100% trong station_info (rental_methods, external_id, eightd_has_key_dispenser) không nạp.
+
+name: sf_bikeshare
+title: Xe đạp công cộng vùng Vịnh San Francisco (2013–2018)
+description: >
+  Các chuyến xe đạp công cộng ở vùng Vịnh San Francisco từ 29/08/2013 đến 30/04/2018 (Bay Area Bike Share
+  2013–2016, Ford GoBike từ 2017), cùng danh sách trạm hiện nay và khu vực (thành phố) của trạm. Mốc thời gian
+  mặc định là lúc bắt đầu chuyến; giờ ghi theo giờ địa phương. Dữ liệu có hai đoạn: 29/08/2013–31/08/2016 và
+  28/06/2017–30/04/2018; KHÔNG có chuyến nào từ 01/09/2016 đến 27/06/2017 (so sánh năm 2016, 2017 với các năm
+  khác là so năm thiếu tháng). Chuyến đi và
+  trạm KHÔNG nối với nhau (mã trạm bị dùng lại giữa các thời kỳ, bảng trạm là trạm hiện nay): hỏi về chuyến đi
+  thì lọc/nhóm theo tên trạm của chuyến; số trạm, số chỗ để xe, khu vực là của mạng lưới hiện nay (bảng trạm
+  chụp ngày 09/12/2026). Loại người dùng (Subscriber/Customer) nằm ở hai chiều: chuyến 2013–2016 dùng
+  user_type_2013_2016, từ 2017 dùng user_type; câu hỏi phủ cả hai thời kỳ cần nhóm theo cả hai chiều rồi cộng.
+language: vi
+
+entities:
+  trips:
+    description: chuyến đi
+    key: trip_id
+    columns:
+      trip_id: text
+      start_date: timestamp
+      duration_sec: int
+      start_station_name: text
+      end_station_name: text
+      bike_number: int
+      subscriber_type: text
+      c_subscription_type: text
+      member_gender: text
+      bike_share_for_all_trip: text
+  stations:
+    description: trạm xe (mạng lưới hiện nay)
+    key: station_id
+    columns:
+      station_id: text
+      name: text
+      region_id: int
+      capacity: int
+      has_kiosk: bool
+    hidden: [region_id]
+  regions:
+    description: khu vực (thành phố)
+    key: region_id
+    columns:
+      region_id: int
+      name: text
+
+relationships:
+  - {from: stations.region_id, to: regions}
+
+measures:
+  trips:
+    entity: trips
+    agg: count
+    description: số chuyến đi
+  total_ride_seconds:
+    entity: trips
+    agg: sum
+    column: duration_sec
+    description: tổng thời lượng các chuyến (giây)
+  total_ride_hours:
+    entity: trips
+    agg: derived
+    formula: "total_ride_seconds / 3600"
+    description: >
+      tổng thời lượng các chuyến (giờ). 2013–2015 có 296 chuyến ≥ 24 giờ (7–12% tổng giờ mỗi năm), từ 2016 nguồn
+      không có chuyến ≥ 24 giờ; so giữa các năm thì lọc trip_duration dưới 86400
+    format: decimal
+  avg_trip_minutes:
+    entity: trips
+    agg: derived
+    formula: "total_ride_seconds / trips / 60"
+    description: >
+      thời lượng trung bình một chuyến (phút), tính MỌI chuyến kể cả chuyến dài bất thường (nhiều giờ/ngày).
+      Chuyến ≥ 24 giờ chỉ có ở 2013–2015 (đẩy TB năm 2014 lên ~2 phút); so giữa các năm thì lọc trip_duration
+      dưới 86400
+    format: decimal
+  bikes:
+    entity: trips
+    agg: count_distinct
+    column: bike_number
+    description: >
+      số xe khác nhau đã được dùng (theo số hiệu xe). 698/700 số hiệu của 2013–2016 được cấp lại cho xe từ 2017,
+      nên hỏi toàn kỳ thì đếm riêng từng đoạn (đến 31/08/2016, từ 28/06/2017) rồi cộng
+  stations:
+    entity: stations
+    agg: count
+    description: số trạm (mạng lưới hiện nay), gồm 13 trạm có 0 chỗ để xe (chưa hoạt động)
+  docks:
+    entity: stations
+    agg: sum
+    column: capacity
+    description: tổng số chỗ để xe ở các trạm (mạng lưới hiện nay)
+  avg_docks_per_station:
+    entity: stations
+    agg: avg
+    column: capacity
+    description: số chỗ để xe trung bình một trạm (mạng lưới hiện nay), tính cả 13 trạm có 0 chỗ
+    format: decimal
+
+dimensions:
+  trip_start:
+    entity: trips
+    column: start_date
+    type: time
+    grains: [day, week, month, quarter, year]
+    description: >
+      lúc bắt đầu chuyến (giờ địa phương), 29/08/2013 – 31/08/2016 và 28/06/2017 – 30/04/2018 (giữa hai đoạn
+      không có dữ liệu; tháng 08/2013 và 06/2017 chỉ có 3 ngày)
+  start_station:
+    entity: trips
+    column: start_station_name
+    type: category
+    searchable: true
+    description: >
+      tên trạm bắt đầu chuyến. Tên đổi kiểu viết giữa hai đoạn: 2013–2016 "A at B" (vd. "Steuart at Market",
+      "San Francisco Caltrain (Townsend at 4th)"), từ 2017 "A St at B St" (vd. "Steuart St at Market St",
+      "San Francisco Caltrain (Townsend St at 4th St)"); chỉ 4 tên dùng chung. Hỏi một trạm qua nhiều năm thì tra
+      values rồi lọc in mọi biến thể. Tên chép đúng từ values (có tên chứa hai dấu cách liền nhau).
+  end_station:
+    entity: trips
+    column: end_station_name
+    type: category
+    searchable: true
+    description: >
+      tên trạm kết thúc chuyến, cùng tập tên với start_station (vd. "Embarcadero at Vallejo"); tên cũng đổi kiểu
+      viết giữa hai đoạn như start_station
+  user_type:
+    entity: trips
+    column: subscriber_type
+    type: category
+    description: >
+      loại người dùng của chuyến từ 28/06/2017: Subscriber (thành viên năm/tháng), Customer (vé lẻ/vé ngày).
+      Trống với chuyến 2013–2016 (xem user_type_2013_2016).
+  user_type_2013_2016:
+    entity: trips
+    column: c_subscription_type
+    type: category
+    description: loại người dùng của chuyến 29/08/2013–31/08/2016 (Subscriber/Customer); trống từ 2017 (xem user_type)
+  gender:
+    entity: trips
+    column: member_gender
+    type: category
+    description: giới tính người đi do họ tự khai (Male, Female, Other); chỉ có từ 28/06/2017, trống ~10%
+  bike_share_for_all:
+    entity: trips
+    column: bike_share_for_all_trip
+    type: category
+    description: >
+      chuyến thuộc chương trình Bike Share for All (vé giảm giá cho người thu nhập thấp): Yes/No; chỉ ghi từ
+      01/01/2018, trống trước đó
+  trip_duration:
+    entity: trips
+    column: duration_sec
+    type: bucket
+    bins: [300, 600, 1200, 1800, 3600, 86400]
+    description: thời lượng chuyến theo giây (300 = 5 phút, 1800 = 30 phút, 3600 = 1 giờ, 86400 = 1 ngày)
+  current_station:
+    entity: stations
+    column: name
+    type: category
+    searchable: true
+    description: >
+      tên trạm của mạng lưới hiện nay (2026), vd. "Lafayette Park (Laguna St at Washington St)"; KHÔNG dùng cho
+      chuyến đi (chuyến dùng start_station/end_station)
+  has_kiosk:
+    entity: stations
+    column: has_kiosk
+    type: boolean
+    description: trạm có máy bán vé hay không
+  region:
+    entity: regions
+    column: name
+    type: category
+    description: >
+      khu vực (thành phố) của trạm: San Francisco, Oakland, San Jose, Berkeley, Emeryville; "8D" là mã nội bộ không
+      có trạm nào; 9 trạm không có khu vực
+
+default_time: trip_start
+
+not_available:
+  - dữ liệu chuyến đi sau 30/04/2018 và từ 01/09/2016 đến 27/06/2017
+  - giờ trong ngày, thứ trong tuần của chuyến (chỉ nhóm được theo ngày/tuần/tháng/quý/năm)
+  - khu vực/thành phố của chuyến đi (chuyến không nối được với trạm; chỉ có tên trạm)
+  - tuổi, năm sinh, mã bưu chính của người đi (không nạp vì là thông tin cá nhân)
+  - quãng đường, tọa độ, tuyến đường
+  - giá vé, doanh thu
+  - số xe đang có / chỗ trống ở trạm lúc này
+  - thời tiết
+
+synonyms:
+  trips: [chuyến, chuyến đi, lượt thuê, lượt đi]
+  avg_trip_minutes: [thời gian đi trung bình, chuyến dài bao lâu]
+  total_ride_hours: [tổng thời gian sử dụng, tổng giờ đạp xe]
+  bikes: [số xe đạp]
+  user_type: [loại người dùng, thành viên, khách lẻ, subscriber, customer]
+  user_type_2013_2016: [loại người dùng, thành viên, khách lẻ, subscriber, customer]
+  gender: [giới tính, nam, nữ]
+  bike_share_for_all: [vé giảm giá, thu nhập thấp]
+  region: [thành phố, khu vực]
+  stations: [số trạm]
+  trip_duration: [thời lượng chuyến, chuyến dài, chuyến ngắn]
+  trip_start: [ngày, tháng, năm, thời gian]
+  start_station: [trạm xuất phát, điểm đi]
+  end_station: [trạm đến, điểm đến]
+  docks: [chỗ để xe, ụ xe, sức chứa]

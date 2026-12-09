@@ -1,0 +1,1153 @@
+{
+  "source": "bigquery-public-data.san_francisco_bikeshare",
+  "profiled_at": "2026-12-09T07:11:01+00:00",
+  "sample_per_table": 20000,
+  "tables": {
+    "bikeshare_regions": {
+      "rows": 6,
+      "bytes": 108,
+      "modified": "2022-04-01T14:01:15.337000+00:00",
+      "partitioning": null,
+      "sampled": 6,
+      "columns": {
+        "region_id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "REQUIRED",
+          "null_pct": 0.0,
+          "distinct_in_sample": 6,
+          "unique_in_sample": true,
+          "min": "3",
+          "max": "23",
+          "top": [
+            [
+              3,
+              1
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              12,
+              1
+            ],
+            [
+              13,
+              1
+            ],
+            [
+              14,
+              1
+            ],
+            [
+              23,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "REQUIRED",
+          "null_pct": 0.0,
+          "distinct_in_sample": 6,
+          "unique_in_sample": true,
+          "top": [
+            [
+              "San Francisco",
+              1
+            ],
+            [
+              "San Jose",
+              1
+            ],
+            [
+              "Oakland",
+              1
+            ],
+            [
+              "Emeryville",
+              1
+            ],
+            [
+              "Berkeley",
+              1
+            ],
+            [
+              "8D",
+              1
+            ]
+          ],
+          "flags": []
+        }
+      }
+    },
+    "bikeshare_station_info": {
+      "rows": 472,
+      "bytes": 52779,
+      "modified": "2026-12-09T00:00:20.873000+00:00",
+      "partitioning": null,
+      "sampled": 440,
+      "columns": {
+        "station_id": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "REQUIRED",
+          "null_pct": 0.0,
+          "distinct_in_sample": 440,
+          "unique_in_sample": true,
+          "top": [
+            [
+              "523",
+              1
+            ],
+            [
+              "501",
+              1
+            ],
+            [
+              "504",
+              1
+            ],
+            [
+              "539",
+              1
+            ],
+            [
+              "535",
+              1
+            ],
+            [
+              "505",
+              1
+            ],
+            [
+              "544",
+              1
+            ],
+            [
+              "546",
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "REQUIRED",
+          "null_pct": 0.0,
+          "distinct_in_sample": 440,
+          "unique_in_sample": true,
+          "top": [
+            [
+              "Lafayette Park (Laguna St at Washington St)",
+              1
+            ],
+            [
+              "Balboa Park (San Jose Ave at Sgt. John V. Young Ln",
+              1
+            ],
+            [
+              "Onondaga Ave at Alemany Blvd",
+              1
+            ],
+            [
+              "North Point St at Divisadero St",
+              1
+            ],
+            [
+              "Filbert St at Fillmore St",
+              1
+            ],
+            [
+              "Geneva Ave at Moscow St",
+              1
+            ],
+            [
+              "Allyne Park (Green St at Gough St)",
+              1
+            ],
+            [
+              "13th St at Webster St",
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "short_name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 440,
+          "unique_in_sample": true,
+          "top": [
+            [
+              "SF-E21",
+              1
+            ],
+            [
+              "SF-Y16",
+              1
+            ],
+            [
+              "SF-AA17",
+              1
+            ],
+            [
+              "SF-A18",
+              1
+            ],
+            [
+              "SF-C19",
+              1
+            ],
+            [
+              "SF-CC18",
+              1
+            ],
+            [
+              "SF-C21",
+              1
+            ],
+            [
+              "OK-L6-2",
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "lat": {
+          "type": "FLOAT",
+          "model_type": "float",
+          "mode": "REQUIRED",
+          "null_pct": 0.0,
+          "distinct_in_sample": 440,
+          "unique_in_sample": true,
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ],
+          "masked": true
+        },
+        "lon": {
+          "type": "FLOAT",
+          "model_type": "float",
+          "mode": "REQUIRED",
+          "null_pct": 0.0,
+          "distinct_in_sample": 440,
+          "unique_in_sample": true,
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ],
+          "masked": true
+        },
+        "region_id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 2.0,
+          "distinct_in_sample": 5,
+          "unique_in_sample": false,
+          "min": "3",
+          "max": "14",
+          "top": [
+            [
+              3,
+              235
+            ],
+            [
+              5,
+              77
+            ],
+            [
+              12,
+              75
+            ],
+            [
+              14,
+              34
+            ],
+            [
+              13,
+              10
+            ]
+          ],
+          "flags": []
+        },
+        "rental_methods": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 100.0,
+          "distinct_in_sample": 0,
+          "unique_in_sample": false,
+          "top": [],
+          "flags": []
+        },
+        "capacity": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 26,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "40",
+          "top": [
+            [
+              19,
+              122
+            ],
+            [
+              23,
+              98
+            ],
+            [
+              27,
+              71
+            ],
+            [
+              15,
+              55
+            ],
+            [
+              31,
+              28
+            ],
+            [
+              0,
+              13
+            ],
+            [
+              35,
+              13
+            ],
+            [
+              11,
+              4
+            ]
+          ],
+          "flags": []
+        },
+        "external_id": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 100.0,
+          "distinct_in_sample": 0,
+          "unique_in_sample": false,
+          "top": [],
+          "flags": []
+        },
+        "eightd_has_key_dispenser": {
+          "type": "BOOLEAN",
+          "model_type": "bool",
+          "mode": "NULLABLE",
+          "null_pct": 100.0,
+          "distinct_in_sample": 0,
+          "unique_in_sample": false,
+          "flags": []
+        },
+        "has_kiosk": {
+          "type": "BOOLEAN",
+          "model_type": "bool",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "top": [
+            [
+              true,
+              434
+            ],
+            [
+              false,
+              6
+            ]
+          ],
+          "flags": []
+        },
+        "station_geom": {
+          "type": "GEOGRAPHY",
+          "model_type": null,
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 440,
+          "unique_in_sample": true,
+          "flags": [
+            "kiểu GEOGRAPHY chưa hỗ trợ",
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ],
+          "masked": true
+        }
+      }
+    },
+    "bikeshare_station_status": {
+      "rows": 661,
+      "bytes": 56498,
+      "modified": "2026-12-09T00:00:19.899000+00:00",
+      "partitioning": null,
+      "sampled": 640,
+      "columns": {
+        "station_id": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "REQUIRED",
+          "null_pct": 0.0,
+          "distinct_in_sample": 640,
+          "unique_in_sample": true,
+          "top": [
+            [
+              "1880193329986742724",
+              1
+            ],
+            [
+              "2127330451353517020",
+              1
+            ],
+            [
+              "534d8e3d-3814-48c9-b25e-1d2b8205fcd9",
+              1
+            ],
+            [
+              "caadcda3-bbdb-4cc5-825a-7e3d79ea921e",
+              1
+            ],
+            [
+              "ddc82a89-0b7e-41a7-ba69-05e3776d13cf",
+              1
+            ],
+            [
+              "4d2b40cb-88e2-4371-8532-b1e52e797c8c",
+              1
+            ],
+            [
+              "72266876-876c-41a9-a1d7-c4b4306b42c3",
+              1
+            ],
+            [
+              "d6ebe802-3db6-4106-b3c7-4791c801a91f",
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "num_bikes_available": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "REQUIRED",
+          "null_pct": 0.0,
+          "distinct_in_sample": 34,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "40",
+          "top": [
+            [
+              0,
+              78
+            ],
+            [
+              3,
+              58
+            ],
+            [
+              2,
+              55
+            ],
+            [
+              1,
+              53
+            ],
+            [
+              7,
+              40
+            ],
+            [
+              5,
+              39
+            ],
+            [
+              6,
+              31
+            ],
+            [
+              9,
+              31
+            ]
+          ],
+          "flags": []
+        },
+        "num_bikes_disabled": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 8,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "7",
+          "top": [
+            [
+              0,
+              323
+            ],
+            [
+              1,
+              175
+            ],
+            [
+              2,
+              87
+            ],
+            [
+              3,
+              36
+            ],
+            [
+              4,
+              9
+            ],
+            [
+              5,
+              5
+            ],
+            [
+              6,
+              3
+            ],
+            [
+              7,
+              2
+            ]
+          ],
+          "flags": []
+        },
+        "num_docks_available": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "REQUIRED",
+          "null_pct": 0.0,
+          "distinct_in_sample": 34,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "200",
+          "top": [
+            [
+              17,
+              42
+            ],
+            [
+              7,
+              38
+            ],
+            [
+              9,
+              35
+            ],
+            [
+              14,
+              35
+            ],
+            [
+              6,
+              31
+            ],
+            [
+              18,
+              30
+            ],
+            [
+              19,
+              28
+            ],
+            [
+              13,
+              27
+            ]
+          ],
+          "flags": []
+        },
+        "num_docks_disabled": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 4,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "3",
+          "top": [
+            [
+              0,
+              616
+            ],
+            [
+              1,
+              22
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "is_installed": {
+          "type": "BOOLEAN",
+          "model_type": "bool",
+          "mode": "REQUIRED",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "top": [
+            [
+              true,
+              640
+            ]
+          ],
+          "flags": []
+        },
+        "is_renting": {
+          "type": "BOOLEAN",
+          "model_type": "bool",
+          "mode": "REQUIRED",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "top": [
+            [
+              true,
+              639
+            ],
+            [
+              false,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "is_returning": {
+          "type": "BOOLEAN",
+          "model_type": "bool",
+          "mode": "REQUIRED",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "top": [
+            [
+              true,
+              639
+            ],
+            [
+              false,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "last_reported": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "REQUIRED",
+          "null_pct": 0.0,
+          "distinct_in_sample": 155,
+          "unique_in_sample": false,
+          "min": "1790021535",
+          "max": "1796774349",
+          "top": null,
+          "flags": []
+        },
+        "num_ebikes_available": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 28,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "34",
+          "top": [
+            [
+              0,
+              167
+            ],
+            [
+              1,
+              86
+            ],
+            [
+              2,
+              85
+            ],
+            [
+              3,
+              66
+            ],
+            [
+              4,
+              53
+            ],
+            [
+              5,
+              32
+            ],
+            [
+              7,
+              26
+            ],
+            [
+              6,
+              25
+            ]
+          ],
+          "flags": []
+        },
+        "eightd_has_available_keys": {
+          "type": "BOOLEAN",
+          "model_type": "bool",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "top": [
+            [
+              false,
+              640
+            ]
+          ],
+          "flags": []
+        }
+      }
+    },
+    "bikeshare_trips": {
+      "rows": 1947417,
+      "bytes": 386509709,
+      "modified": "2026-09-09T00:24:51.205000+00:00",
+      "partitioning": null,
+      "sampled": 20000,
+      "columns": {
+        "trip_id": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "REQUIRED",
+          "null_pct": 0.0,
+          "distinct_in_sample": 20000,
+          "unique_in_sample": true,
+          "top": [
+            [
+              "201708091121331810",
+              1
+            ],
+            [
+              "201804030829081020",
+              1
+            ],
+            [
+              "201803261642393539",
+              1
+            ],
+            [
+              "20180430170417146",
+              1
+            ],
+            [
+              "201708152357422491",
+              1
+            ],
+            [
+              "201708242325001279",
+              1
+            ],
+            [
+              "20180305162341197",
+              1
+            ],
+            [
+              "201804021747291020",
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "duration_sec": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2781,
+          "unique_in_sample": false,
+          "min": "60",
+          "max": "83836",
+          "top": null,
+          "flags": []
+        },
+        "start_date": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 19630,
+          "unique_in_sample": false,
+          "min": "2013-08-29 12:11:00+00:00",
+          "max": "2018-04-30 21:08:05+00:00",
+          "flags": []
+        },
+        "start_station_name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 254,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "San Francisco Caltrain (Townsend at 4th)",
+              2518
+            ],
+            [
+              "San Francisco Caltrain 2 (330 Townsend)",
+              1247
+            ],
+            [
+              "Steuart at Market",
+              1095
+            ],
+            [
+              "Embarcadero at Sansome",
+              792
+            ],
+            [
+              "Harry Bridges Plaza (Ferry Building)",
+              784
+            ],
+            [
+              "Temporary Transbay Terminal (Howard at Beale)",
+              738
+            ],
+            [
+              "Ryland Park",
+              692
+            ],
+            [
+              "2nd St at Folsom St",
+              650
+            ]
+          ],
+          "flags": []
+        },
+        "start_station_id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 229,
+          "unique_in_sample": false,
+          "min": "3",
+          "max": "343",
+          "top": null,
+          "flags": []
+        },
+        "end_date": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 19452,
+          "unique_in_sample": false,
+          "min": "2013-08-29 12:33:00+00:00",
+          "max": "2018-04-30 21:12:35+00:00",
+          "flags": []
+        },
+        "end_station_name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 95,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Embarcadero at Vallejo",
+              5763
+            ],
+            [
+              "Yerba Buena Center of the Arts (3rd @ Howard)",
+              5248
+            ],
+            [
+              "San Francisco Caltrain (Townsend St at 4th St)",
+              3276
+            ],
+            [
+              "San Fernando at 7th St",
+              1471
+            ],
+            [
+              "San Fernando St at 4th St",
+              1082
+            ],
+            [
+              "10th St at Fallon St",
+              735
+            ],
+            [
+              "11th St at Bryant St",
+              376
+            ],
+            [
+              "San Francisco Caltrain (Townsend at 4th)",
+              313
+            ]
+          ],
+          "flags": []
+        },
+        "end_station_id": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 95,
+          "unique_in_sample": false,
+          "min": "2",
+          "max": "341",
+          "top": null,
+          "flags": []
+        },
+        "bike_number": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2937,
+          "unique_in_sample": false,
+          "min": "9",
+          "max": "4072",
+          "top": null,
+          "flags": []
+        },
+        "zip_code": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 40.1,
+          "distinct_in_sample": 1228,
+          "unique_in_sample": false,
+          "flags": [
+            "chuỗi thay cho trống {'nil': 327} → cân nhắc null_strings trong source.yaml",
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ],
+          "masked": true
+        },
+        "subscriber_type": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 3,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "nan",
+              12133
+            ],
+            [
+              "Subscriber",
+              7114
+            ],
+            [
+              "Customer",
+              753
+            ]
+          ],
+          "flags": [
+            "chuỗi thay cho trống {'nan': 12133} → cân nhắc null_strings trong source.yaml"
+          ]
+        },
+        "c_subscription_type": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 39.3,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Subscriber",
+              9417
+            ],
+            [
+              "Customer",
+              2716
+            ]
+          ],
+          "flags": []
+        },
+        "start_station_latitude": {
+          "type": "FLOAT",
+          "model_type": "float",
+          "mode": "NULLABLE",
+          "null_pct": 60.7,
+          "distinct_in_sample": 217,
+          "unique_in_sample": false,
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ],
+          "masked": true
+        },
+        "start_station_longitude": {
+          "type": "FLOAT",
+          "model_type": "float",
+          "mode": "NULLABLE",
+          "null_pct": 60.7,
+          "distinct_in_sample": 217,
+          "unique_in_sample": false,
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ],
+          "masked": true
+        },
+        "end_station_latitude": {
+          "type": "FLOAT",
+          "model_type": "float",
+          "mode": "NULLABLE",
+          "null_pct": 60.7,
+          "distinct_in_sample": 68,
+          "unique_in_sample": false,
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ],
+          "masked": true
+        },
+        "end_station_longitude": {
+          "type": "FLOAT",
+          "model_type": "float",
+          "mode": "NULLABLE",
+          "null_pct": 60.7,
+          "distinct_in_sample": 68,
+          "unique_in_sample": false,
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ],
+          "masked": true
+        },
+        "member_birth_year": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 63.3,
+          "distinct_in_sample": 58,
+          "unique_in_sample": false,
+          "flags": [
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ],
+          "masked": true
+        },
+        "member_gender": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 63.3,
+          "distinct_in_sample": 3,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Male",
+              5606
+            ],
+            [
+              "Female",
+              1654
+            ],
+            [
+              "Other",
+              83
+            ]
+          ],
+          "flags": []
+        },
+        "bike_share_for_all_trip": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 79.3,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "No",
+              2573
+            ],
+            [
+              "Yes",
+              1566
+            ]
+          ],
+          "flags": []
+        },
+        "start_station_geom": {
+          "type": "GEOGRAPHY",
+          "model_type": null,
+          "mode": "NULLABLE",
+          "null_pct": 60.7,
+          "distinct_in_sample": 217,
+          "unique_in_sample": false,
+          "flags": [
+            "kiểu GEOGRAPHY chưa hỗ trợ",
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ],
+          "masked": true
+        },
+        "end_station_geom": {
+          "type": "GEOGRAPHY",
+          "model_type": null,
+          "mode": "NULLABLE",
+          "null_pct": 60.7,
+          "distinct_in_sample": 68,
+          "unique_in_sample": false,
+          "flags": [
+            "kiểu GEOGRAPHY chưa hỗ trợ",
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ],
+          "masked": true
+        }
+      }
+    }
+  },
+  "relations": {
+    "keys": {
+      "bikeshare_regions": [
+        "region_id",
+        "name"
+      ],
+      "bikeshare_station_info": [
+        "station_id",
+        "name",
+        "short_name",
+        "lat",
+        "lon",
+        "station_geom"
+      ],
+      "bikeshare_station_status": [
+        "station_id"
+      ],
+      "bikeshare_trips": [
+        "trip_id"
+      ]
+    },
+    "foreign_keys": [
+      {
+        "from": "bikeshare_station_info.region_id",
+        "to": "bikeshare_regions",
+        "to_key": "region_id"
+      }
+    ],
+    "cycles": []
+  }
+}

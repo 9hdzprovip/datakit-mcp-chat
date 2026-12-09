@@ -6,7 +6,7 @@ Dùng cho agent mcp-tester và skill local-deploy (kiểm sau khi build lại co
     python scripts/mcp_smoke.py --server ads --call data_info '{}'
     python scripts/mcp_smoke.py --server thelook --cases cases.json --output data/mcp_smoke/thelook.json
 
---server: ads (8000), thelook (8001), political_ads (8002) — cổng máy trong compose.yaml; hoặc --url tùy ý.
+--server: ads (8000), thelook (8001), political_ads (8002), sf_bikeshare (8003) — cổng máy trong compose.yaml; hoặc --url tùy ý.
 --cases: file JSON [{"tool": ..., "args": {...}, "expect": "ok" | "error"}]; expect bỏ trống = "ok".
 Mã thoát 1 nếu có lời gọi trái kỳ vọng hoặc chậm hơn --slow giây.
 """
@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from chat_app.mcp_client import call_tool, server_info  # noqa: E402
 
 SERVERS = {"ads": "http://127.0.0.1:8000/mcp", "thelook": "http://127.0.0.1:8001/mcp",
-           "political_ads": "http://127.0.0.1:8002/mcp"}
+           "political_ads": "http://127.0.0.1:8002/mcp", "sf_bikeshare": "http://127.0.0.1:8003/mcp"}
 # Lời gọi khói mặc định: tool không cần tham số, chỉ đọc mô tả dữ liệu.
 SMOKE = {"data_info": {}, "describe": {}}
 

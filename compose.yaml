@@ -82,6 +82,24 @@ services:
     ports:
       - "127.0.0.1:8002:8000"
 
+  sf-bikeshare-mcp:
+    profiles: ["chat"]
+    build:
+      context: .
+      dockerfile: datakit/Dockerfile
+    container_name: dac-sf-bikeshare-mcp
+    restart: unless-stopped
+    environment:
+      DATASET: sf_bikeshare
+      MCP_ALLOWED_HOSTS: sf-bikeshare-mcp
+      PGHOST: ${MCP_PGHOST:-postgres}
+      PGPORT: ${MCP_PGPORT:-5432}
+      PGDATABASE: ads_local
+      PGUSER: ${MCP_PGUSER:-ads_user}
+      PGPASSWORD: ${MCP_PGPASSWORD:-${POSTGRES_PASSWORD}}
+    ports:
+      - "127.0.0.1:8003:8000"
+
   mongodb:
     profiles: ["chat"]
     image: mongo:8
@@ -109,7 +127,7 @@ services:
     image: ghcr.io/danny-avila/librechat:latest
     container_name: dac-librechat
     restart: unless-stopped
-    depends_on: [mongodb, meilisearch, ads-mcp, thelook-mcp, political-ads-mcp]
+    depends_on: [mongodb, meilisearch, ads-mcp, thelook-mcp, political-ads-mcp, sf-bikeshare-mcp]
     env_file:
       - path: librechat/.env    # khóa bí mật và API key mô hình, xem librechat/.env.example
         required: false

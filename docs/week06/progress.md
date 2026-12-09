@@ -193,12 +193,27 @@ Bảng phần việc → skill/agent/rule ở `docs/week06/ai-kit.md`. Thêm: sk
 script `scripts/mcp_smoke.py` (gọi thật tool MCP qua HTTP, không tốn token). Đã dùng thật: `local-deploy` (build 2
 service datakit, 4 phép kiểm đạt), `crawl-data` bước 1 (pilot 1.000 dòng, 0 byte), `mcp_smoke` trên cả 3 server.
 
+## Dataset 3: `san_francisco_bikeshare` qua `/dataset-onboard` (09/12)
+
+Chạy trong phiên mới chỉ bằng `/dataset-onboard sf_bikeshare bigquery-public-data.san_francisco_bikeshare`, đúng việc
+"đo bộ công cụ trên dataset 3". Người dùng chỉ trả lời ở điểm dừng bước 2 (4 câu, đều chọn phương án đề xuất); không
+phải hướng dẫn tay lần nào. Chi tiết: `datasets/sf_bikeshare/status.md`.
+
+- 3 bảng: chuyến đi (1,95 triệu dòng), trạm hiện nay (472), khu vực (6); bỏ trạng thái trạm (ảnh chụp tức thời).
+  0 byte tính tiền; tải + nạp ~10 phút.
+- Đặc điểm khó của dataset: hai thời kỳ ghi khác nhau (29/08/2013–31/08/2016 và 28/06/2017–30/04/2018, giữa là
+  khoảng trống). Mã trạm và số hiệu xe bị dùng lại, tên trạm đổi kiểu viết, loại người dùng nằm ở hai cột → chuyến
+  không nối với bảng trạm; mọi đặc điểm ghi vào mô tả model. Không phải sửa lõi datakit.
+- Reconcile 12/12 khớp. Eval lần 1 (deepseek-flash): main 16/16, holdout 6/6, 5–11 s/câu; mô hình tự nêu khoảng
+  trống dữ liệu và các tên trạm khác nhau trong câu trả lời.
+- Chỗ bộ công cụ cần sửa: profile không phát hiện mã bị dùng lại giữa các thời kỳ; snapshot bị ngắt để lại `.partial`
+  rỗng, không làm tiếp; `mcp_smoke.py` liệt kê server cứng; bộ chấm coi số tự cộng là "không thấy trong tool".
+- Engine chưa có (để sau): nhóm theo giờ trong ngày / thứ trong tuần, ghép hai cột thành một chiều, ánh xạ tên chuẩn.
+
 ## Việc tiếp theo
 
 - Dọn phát hiện dữ liệu political_ads còn mở (`datasets/political_ads/status.md`): cận trên khoảng chi "≥ 3 triệu USD"
   = 0, nguồn chỉ giữ 7 năm, tên chỉ khác hoa/thường, giá trị danh sách ở nhắm giới tính/tuổi.
-- Đo bộ công cụ trên dataset 3 trong phiên mới: chỉ gõ `/dataset-onboard <tên> <nguồn>`, đếm số lần phải hướng dẫn
-  tay ngoài các điểm dừng.
 - Ý tưởng (09/12): bước tùy chọn tìm kiểu câu hỏi 4 tool không trả lời được (tăng trưởng kỳ trước, phễu, cohort,
   thời lượng, trung vị) → kiểu chung thêm vào lõi; kiểu riêng khai báo trong YAML (`analyses:`), bắt buộc kèm
   reconcile + câu eval. Thử trước với phễu trên `thelook.events`.
