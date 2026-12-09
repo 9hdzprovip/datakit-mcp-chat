@@ -35,6 +35,19 @@ class GradeTest(unittest.TestCase):
                                                       {"dimension": "gender", "op": "eq", "value": "F"}])
         self.assertFalse(ev.grade(M, [extra], exp), "lọc thêm giới tính làm đổi nghĩa câu hỏi")
 
+    def test_filter_redundant_by_scope_is_not_extra(self):
+        """Bộ lọc trùng scope của measure được hỏi không đổi nghĩa → không coi là thừa; trái scope thì vẫn thừa."""
+        import copy
+        raw = copy.deepcopy(spec.read_yaml(spec.dataset_dir("thelook") / "model.yaml"))
+        raw["measures"]["revenue"]["scope"] = {"country": "Brasil"}
+        m = spec.parse_model(raw)
+        exp = {"tool": "query", "measures": ["revenue"], "group_by": []}
+        same = call(measures=["revenue", "orders"], filters=[{"dimension": "country", "op": "eq", "value": "Brasil"}])
+        self.assertTrue(ev.grade(m, [same], exp))
+        other = call(measures=["revenue"], filters=[{"dimension": "country", "op": "eq", "value": "Japan"}])
+        self.assertFalse(ev.grade(m, [other], exp))
+        self.assertFalse(ev.grade(M, [same], exp), "không khai báo scope thì vẫn là bộ lọc thừa")
+
     def test_group_by_dimension_counts_as_single_value_filter(self):
         """Nhóm theo kênh rồi đọc dòng Facebook cũng trả lời đúng câu "lượt mua từ Facebook"."""
         exp = {"tool": "query", "measures": ["purchase_events"],

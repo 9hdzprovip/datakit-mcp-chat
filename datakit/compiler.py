@@ -238,6 +238,10 @@ def filter_sql(m, f):
         sql = {"gte": f"{col} >= {start}", "gt": f"{col} >= {end}", "lt": f"{col} < {start}",
                "lte": f"{col} < {end}", "eq": f"({col} >= {start} AND {col} < {end})"}[f.op]
         return sql, [day] * sql.count("%s"), d.entity
+    if d.type == "boolean" and f.op in ("eq", "ne", "in", "not_in"):
+        values = f.value if isinstance(f.value, (list, tuple)) else [f.value]
+        if any(not isinstance(v, bool) for v in values):
+            raise CompileError(f"chiều '{f.dimension}' (boolean): value là true hoặc false")
     if col_type == "text" and f.op in ("eq", "in", "ne", "not_in"):
         values = f.value if isinstance(f.value, (list, tuple)) else [f.value]
         if any(not isinstance(v, str) for v in values):
@@ -399,7 +403,8 @@ def _entity_query(m, dataset, base, measures, groups, filters):
     return sql, params, tree.fanout
 
 
-def compile_stats(m, dataset, req: Request) -> Compiled:
+def compile_stats(m, dataset, req: Request, apply_scope=True) -> Compiled:
+    """apply_scope=False: giữ cả bộ lọc trùng scope của measure (để `reconcile` kiểm khai báo scope)."""
     if not req.measures:
         raise CompileError("cần ít nhất một measure")
     if len(req.group_by) > 2:
@@ -419,8 +424,16 @@ def compile_stats(m, dataset, req: Request) -> Compiled:
         by_entity.setdefault(m.measures[name].entity, []).append((idx, name))
 
     parts, params, fanout = [], [], {}
+    dropped = {}            # chỉ số bộ lọc → measure (gốc) không áp bộ lọc đó vì trùng scope
+    grouped = {g.dimension for g in req.group_by}   # nhóm theo đúng chiều đó: giữ bộ lọc, không thì hiện nhóm trái lọc
     for base, measures in by_entity.items():
-        sql, p, fo = _entity_query(m, dataset, base, measures, groups, filters)
+        keep = []
+        for i, (f, f_sql) in enumerate(zip(req.filters, filters)):
+            if apply_scope and f.dimension not in grouped and all(scope_redundant(m, name, f) for _, name in measures):
+                dropped.setdefault(i, []).extend(name for _, name in measures)
+            else:
+                keep.append(f_sql)
+        sql, p, fo = _entity_query(m, dataset, base, measures, groups, keep)
         parts.append((sql, measures))
         params += p
         for _, name in measures:
@@ -499,7 +512,8 @@ def compile_stats(m, dataset, req: Request) -> Compiled:
             what = m.entities[m.measures[name].entity].description
             notes.append(f"{name}: một {what} (hoặc một giá trị được đếm) có thể thuộc nhiều nhóm, nên không cộng "
                          "các nhóm với nhau; tổng thật xem totals.")
-    notes += _downward_notes(m, req)
+    notes += _scope_notes(m, req, dropped)
+    notes += _downward_notes(m, req, {(n, req.filters[i].dimension) for i, names in dropped.items() for n in names})
     return Compiled(sql=sql, params=params, group_columns=[g.dimension for g in req.group_by],
                     measure_columns=list(req.measures), share_columns=share_columns, overlap=overlap, notes=notes)
 
@@ -513,9 +527,44 @@ def _downward_child(m, base, entity):
     return child
 
 
-def _downward_notes(m, req):
+def _same_value(a, b):
+    if isinstance(a, bool) or isinstance(b, bool):
+        return str(a).lower() == str(b).lower()
+    return str(a) == str(b)
+
+
+def scope_redundant(m, measure, f):
+    """Bộ lọc f thừa với measure: measure khai báo scope {chiều: v} và f là eq v hoặc in [..., v, ...]."""
+    ms = m.measures.get(measure)
+    if ms is None or f.dimension not in ms.scope:
+        return False
+    v = ms.scope[f.dimension]
+    if f.op == "eq":
+        return not isinstance(f.value, (list, tuple)) and _same_value(f.value, v)
+    if f.op == "in":
+        return isinstance(f.value, (list, tuple)) and any(_same_value(x, v) for x in f.value)
+    return False
+
+
+def _show(f):
+    return f"'{f.dimension}' {f.op} {f.value}" if f.value is not None else f"'{f.dimension}' {f.op}"
+
+
+def _scope_notes(m, req, dropped):
+    notes = []
+    for i, names in dropped.items():
+        f = req.filters[i]
+        each = ", ".join(f"{n} (chỉ gồm '{f.dimension}' = {m.measures[n].scope[f.dimension]})"
+                         for n in dict.fromkeys(names))
+        notes.append(f"{each}: bộ lọc {_show(f)} trùng phạm vi sẵn có nên không áp dụng; kết quả như không lọc "
+                     "theo chiều này.")
+    return notes
+
+
+def _downward_notes(m, req, skip=frozenset()):
     """Lọc/nhóm theo chiều của entity "con" đổi nghĩa measure của entity "cha": tính mọi cha có ít nhất một con thỏa
-    điều kiện (vd. tổng của cả <cha>, không chỉ phần gắn với <con> đó). Ghi rõ để mô hình không đọc nhầm."""
+    điều kiện (vd. tổng của cả <cha>, không chỉ phần gắn với <con> đó). Ghi rõ để mô hình không đọc nhầm.
+    skip: {(measure, chiều)} — bộ lọc đã bỏ vì trùng scope, không ghi chú."""
     by_base = {}
     for name in req.measures:
         by_base.setdefault(m.measures[name].entity, []).append(name)
@@ -526,14 +575,21 @@ def _downward_notes(m, req):
                            ("nhóm", dict.fromkeys(g.dimension for g in req.group_by))):
             for dim in dims:
                 child = _downward_child(m, base, m.dimensions[dim].entity)
-                if child is None:
+                shown = [n for n in names if kind == "nhóm" or not _skipped(m, n, dim, skip)]
+                if child is None or not shown:
                     continue
                 c = m.entities[child].description
                 what = (f"tính TOÀN BỘ mỗi {parent} có ít nhất một {c} thỏa điều kiện" if kind == "lọc" else
                         f"mỗi {parent} được tính trọn vào mọi nhóm mà nó có ít nhất một {c}")
-                notes.append(f"{', '.join(names)}: {kind} theo '{dim}' (thuộc {c}; một {parent} có nhiều {c}) nên "
+                notes.append(f"{', '.join(shown)}: {kind} theo '{dim}' (thuộc {c}; một {parent} có nhiều {c}) nên "
                              f"{what}, không phải chỉ phần gắn với {c} đó.")
     return notes
+
+
+def _skipped(m, name, dim, skip):
+    """Measure (cả derived: mọi thành phần) không áp bộ lọc theo dim vì trùng scope."""
+    parts = expand_measures(m, [name])
+    return all((p, dim) in skip for p in parts)
 
 
 # --- Đọc yêu cầu từ dict (tool MCP, file reconcile.yaml) ---------------------------------------------------------

@@ -33,7 +33,11 @@ entities:
 relationships:                      # luôn nhiều → một; mỗi cặp entity chỉ MỘT đường
   - {from: <entity con>.<khóa ngoại>, to: <entity cha>}
 measures:
-  <tên>: {entity, agg: count|count_distinct|sum|avg|min|max|derived, column, where, description, format}
+  <tên>: {entity, agg: count|count_distinct|sum|avg|min|max|derived, column, where, description, format, scope}
+                                    # scope: {<chiều category/boolean>: <giá trị>} khi MỌI dòng của measure đã thuộc
+                                    # giá trị đó (vd. measure một tiền tệ chỉ có ở một nước). Người dùng nói "ở <nước>"
+                                    # thì mô hình hay lọc thêm; có scope, compiler bỏ bộ lọc trùng (nhanh, không đổi
+                                    # nghĩa). `reconcile` tự kiểm có lọc = không lọc; không dùng cho derived.
 dimensions:
   <tên>: {entity, column, type: category|boolean|bucket|time, description, bins, grains, week_start, searchable}
                                     # week_start: sunday khi cột tuần bắt đầu Chủ nhật (mặc định thứ Hai);

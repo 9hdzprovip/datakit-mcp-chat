@@ -132,72 +132,84 @@ measures:
     entity: weekly_spend
     agg: sum
     column: spend_usd
+    scope: {ad_region: US}     # advertiser_region: US lệch 30.800 USD (nhà quảng cáo 'GB, US') — reconcile 09/12
     description: chi tiêu quảng cáo chính trị ở Mỹ, tính bằng USD (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_inr:
     entity: weekly_spend
     agg: sum
     column: spend_inr
+    scope: {ad_region: IN, advertiser_region: IN}
     description: chi tiêu quảng cáo chính trị ở Ấn Độ, tính bằng rupee Ấn Độ (INR) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_brl:
     entity: weekly_spend
     agg: sum
     column: spend_brl
+    scope: {ad_region: BR, advertiser_region: BR}
     description: chi tiêu quảng cáo chính trị ở Brazil, tính bằng real Brazil (BRL) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_ars:
     entity: weekly_spend
     agg: sum
     column: spend_ars
+    scope: {ad_region: AR, advertiser_region: AR}
     description: chi tiêu quảng cáo chính trị ở Argentina, tính bằng peso Argentina (ARS) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_aud:
     entity: weekly_spend
     agg: sum
     column: spend_aud
+    scope: {ad_region: AU, advertiser_region: AU}
     description: chi tiêu quảng cáo chính trị ở Úc, tính bằng đô la Úc (AUD) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_mxn:
     entity: weekly_spend
     agg: sum
     column: spend_mxn
+    scope: {ad_region: MX, advertiser_region: MX}
     description: chi tiêu quảng cáo chính trị ở Mexico, tính bằng peso Mexico (MXN) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_gbp:
     entity: weekly_spend
     agg: sum
     column: spend_gbp
+    # không khai báo scope: nhà quảng cáo 'GB, US' chi 50 GBP nên cả ad_region và advertiser_region = GB đều lệch (reconcile 09/12)
     description: chi tiêu quảng cáo chính trị ở Anh, tính bằng bảng Anh (GBP) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_ils:
     entity: weekly_spend
     agg: sum
     column: spend_ils
+    scope: {ad_region: IL, advertiser_region: IL}
     description: chi tiêu quảng cáo chính trị ở Israel, tính bằng shekel Israel (ILS) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_nzd:
     entity: weekly_spend
     agg: sum
     column: spend_nzd
+    scope: {ad_region: NZ, advertiser_region: NZ}
     description: chi tiêu quảng cáo chính trị ở New Zealand, tính bằng đô la New Zealand (NZD) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_twd:
     entity: weekly_spend
     agg: sum
     column: spend_twd
+    scope: {ad_region: TW, advertiser_region: TW}
     description: chi tiêu quảng cáo chính trị ở Đài Loan, tính bằng đô la Đài Loan (TWD) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_zar:
     entity: weekly_spend
     agg: sum
     column: spend_zar
+    scope: {ad_region: ZA, advertiser_region: ZA}
     description: chi tiêu quảng cáo chính trị ở Nam Phi, tính bằng rand Nam Phi (ZAR) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_clp:
     entity: weekly_spend
     agg: sum
     column: spend_clp
+    scope: {ad_region: CL, advertiser_region: CL}
     description: chi tiêu quảng cáo chính trị ở Chile, tính bằng peso Chile (CLP) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   geo_spend_usd:

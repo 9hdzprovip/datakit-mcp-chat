@@ -91,14 +91,25 @@ main:
     expect: {none_ok: true, any: [{tool: describe}, {tool: values}]}
     answer_has: ["không có", "không bao gồm", "chưa có"]
 
-holdout:
-  H01:
+  M16:
+    # Từ holdout H01 (09/12): đã xem khi phân tích eval lần 2, dùng để sửa scope → chuyển sang main.
     q: Năm 2020 ở Mỹ đã chi bao nhiêu cho quảng cáo chính trị?
     answer_sql: "SELECT sum(spend_usd) FROM weekly_spend WHERE week_start_date BETWEEN '2020-01-01' AND '2020-12-31'"
     expect:
       any:
         - {tool: query, measures: [spend_usd], group_by: [], date_range: {dimension: spend_week, from: "2020-01-01", to: "2020-12-31"}}
         - {tool: query, measures: [spend_usd], group_by: ["spend_week:year"]}
+  M17:
+    # Từ holdout H06 (09/12): như H01.
+    q: Chi tiêu quảng cáo ở Brazil theo tháng trong năm 2022
+    answer_sql: "SELECT sum(spend_brl) FROM weekly_spend WHERE week_start_date BETWEEN '2022-01-01' AND '2022-12-31' GROUP BY date_trunc('month', week_start_date) HAVING sum(spend_brl) > 0 ORDER BY 1 DESC LIMIT 3"
+    expect:
+      tool: query
+      measures: [spend_brl]
+      group_by: ["spend_week:month"]
+      date_range: {dimension: spend_week, from: "2022-01-01", to: "2022-12-31"}
+
+holdout:
   H02:
     q: Nhà quảng cáo nào ở Ấn Độ chi nhiều nhất?
     answer_sql: "SELECT a.advertiser_name, sum(w.spend_inr) FROM weekly_spend w JOIN advertisers a USING (advertiser_id) GROUP BY 1 ORDER BY 2 DESC LIMIT 1"
@@ -123,11 +134,15 @@ holdout:
     q: Ước tính chi tiêu của các quảng cáo chạy ở Mỹ nằm trong khoảng nào?
     answer_sql: "SELECT sum(spend_range_min_usd), sum(spend_range_max_usd) FROM ads WHERE regions IN ('US', 'GB, US')"
     expect: {tool: query, measures: [ad_spend_min_usd, ad_spend_max_usd], filters: [{dimension: ad_region, value: US}]}
-  H06:
-    q: Chi tiêu quảng cáo ở Brazil theo tháng trong năm 2022
-    answer_sql: "SELECT sum(spend_brl) FROM weekly_spend WHERE week_start_date BETWEEN '2022-01-01' AND '2022-12-31' GROUP BY date_trunc('month', week_start_date) HAVING sum(spend_brl) > 0 ORDER BY 1 DESC LIMIT 3"
+  # H07, H08 viết 09/12 trước lần chạy thứ 3, thay H01/H06 đã chuyển sang main.
+  H07:
+    q: Năm 2023 các nhà quảng cáo ở Argentina đã chi bao nhiêu cho quảng cáo chính trị?
+    answer_sql: "SELECT sum(spend_ars) FROM weekly_spend WHERE week_start_date BETWEEN '2023-01-01' AND '2023-12-31'"
     expect:
-      tool: query
-      measures: [spend_brl]
-      group_by: ["spend_week:month"]
-      date_range: {dimension: spend_week, from: "2022-01-01", to: "2022-12-31"}
+      any:
+        - {tool: query, measures: [spend_ars], group_by: [], date_range: {dimension: spend_week, from: "2023-01-01", to: "2023-12-31"}}
+        - {tool: query, measures: [spend_ars], group_by: ["spend_week:year"]}
+  H08:
+    q: Ở Úc định dạng quảng cáo nào được dùng nhiều nhất?
+    answer_sql: "SELECT ad_type, count(*) FROM ads WHERE regions = 'AU' GROUP BY 1 ORDER BY 2 DESC LIMIT 1"
+    expect: {tool: query, measures: [ads], group_by: [ad_type], filters: [{dimension: ad_region, value: AU}]}

@@ -70,6 +70,9 @@ class Measure(_Strict):
     column = '<entity cha>.<cột>': lấy cột của entity đi tới được theo quan hệ nhiều → một (mỗi dòng đúng một
       giá trị), vd. giá vốn của món hàng tính theo từng dòng bán.
     derived: tính từ các measure khác cùng entity bằng formula, vd. 'revenue - cogs' (+ - * / ngoặc, số).
+    scope: {<chiều>: <giá trị>} — mọi dòng có giá trị của measure đều thỏa <chiều> = <giá trị> theo đường nối của
+      compiler (vd. measure tiền tệ chỉ có ở một nước). Bộ lọc trùng phạm vi là thừa: compiler bỏ đi cho measure
+      này. `reconcile` kiểm khai báo trên dữ liệu đã nạp (có lọc = không lọc).
     """
 
     entity: str
@@ -79,6 +82,7 @@ class Measure(_Strict):
     where: list[Condition] = []
     description: str
     format: Literal["number", "money", "decimal"] = "number"
+    scope: dict[str, str | int | bool] = {}
 
 
 class Dimension(_Strict):
@@ -344,7 +348,10 @@ def _check_measures(m, errors):
             continue
         if ms.agg == "derived":
             _check_derived(m, name, ms, label, errors)
+            if ms.scope:
+                errors.append(f"{label}: derived không khai báo scope (khai báo ở các measure thành phần)")
             continue
+        _check_scope(m, ms, label, errors)
         if ms.formula is not None:
             errors.append(f"{label}: chỉ derived mới có formula")
         owner, column = measure_column(m, ms)
@@ -370,6 +377,25 @@ def _check_measures(m, errors):
         if ms.format != "number" and ms.agg in ("count", "count_distinct"):
             errors.append(f"{label}: phép đếm chỉ dùng format 'number'")
         _check_conditions(ms.where, ms.entity, entity, label, errors)
+
+
+def _check_scope(m, ms, label, errors):
+    for dim, value in ms.scope.items():
+        d = m.dimensions.get(dim)
+        if d is None:
+            errors.append(f"{label}: scope: không có chiều '{dim}'")
+            continue
+        if d.type not in ("category", "boolean"):
+            errors.append(f"{label}: scope: chiều '{dim}' là {d.type}, chỉ dùng chiều category/boolean")
+            continue
+        entity = m.entities.get(d.entity)
+        col_type = entity.columns.get(d.column) if entity else None
+        if col_type == "bool" and not isinstance(value, bool):
+            errors.append(f"{label}: scope: giá trị của '{dim}' phải là true/false")
+        elif col_type == "text" and not isinstance(value, str):
+            errors.append(f"{label}: scope: giá trị của '{dim}' phải là chữ")
+        elif col_type == "int" and (isinstance(value, bool) or not isinstance(value, int)):
+            errors.append(f"{label}: scope: giá trị của '{dim}' phải là số nguyên")
 
 
 def _check_dimensions(m, errors):

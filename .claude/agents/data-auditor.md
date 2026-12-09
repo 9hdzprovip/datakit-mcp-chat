@@ -24,6 +24,8 @@ trần = tên entity, timeout 60 s; thêm `--limit N` nếu cần). Bảng lớn
    trong khi nhóm khác đa dạng → giá trị giữ chỗ, measure vô nghĩa ở nhóm đó.
 2. **Đơn vị lẫn lộn**: nhiều cột cùng nghĩa khác đơn vị (tiền tệ, kg/lb...): kiểm cột nào có dữ liệu ở nhóm nào.
    Nếu mỗi nhóm chỉ dùng một cột → không được cộng các cột; measure nên ghi rõ phạm vi.
+   Measure chỉ có dữ liệu ở đúng một giá trị của một dimension category (vd. tiền một nước) → đề xuất
+   `scope: {<dimension>: <giá trị>}` (người dùng nói "ở <giá trị>" thì bộ lọc thừa được bỏ; `reconcile` tự kiểm).
 3. **Thời gian**: min/max mỗi cột ngày; ngày tương lai; ngày quá sớm bất thường; cột "tuần" bắt đầu thứ mấy; hai
    bảng có quan hệ và cùng có cột ngày → lệch nhau bao nhiêu (phân vị 1/50/99%), bao nhiêu % khác tháng.
 4. **Null và giá trị lạ** của mọi dimension: tỷ lệ null, chuỗi rỗng, chữ "null"/"N/A", giá trị gộp nhiều thứ

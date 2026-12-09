@@ -55,6 +55,14 @@ def model():
     return spec.parse_model(MODEL)
 
 
+def scoped_model():
+    """Như MODEL nhưng 'customers' khai báo mọi dòng đều thuộc category = Jeans (giả định để thử scope)."""
+    import copy
+    raw = copy.deepcopy(MODEL)
+    raw["measures"]["customers"]["scope"] = {"category": "Jeans"}
+    return spec.parse_model(raw)
+
+
 def stats(measures, group_by=(), filters=(), **kw):
     groups = [GroupBy(*g) if isinstance(g, tuple) else GroupBy(g) for g in group_by]
     return compile_stats(model(), "shop", Request(list(measures), groups, [Filter(*f) for f in filters], **kw))
@@ -109,6 +117,67 @@ class FanoutTest(unittest.TestCase):
         self.assertNotIn("nhiều nhóm", notes)
         # Lọc đi lên (thuộc tính của cha) không đổi nghĩa → không ghi chú.
         self.assertEqual(stats(["revenue"], filters=[("country", "eq", "VN")]).notes, [])
+
+    def test_scope_filter_is_dropped_for_scoped_measure_only(self):
+        """Measure khai báo scope {chiều: giá trị}: bộ lọc eq/in trùng phạm vi là thừa → không áp cho measure đó
+        (không join xuống phía "nhiều"), vẫn áp cho measure khác trong cùng câu; có ghi chú."""
+        m = scoped_model()
+        c = compile_stats(m, "shop", Request(["customers"], [], [Filter("category", "eq", "Jeans")]))
+        self.assertNotIn("t_products", c.sql)
+        self.assertEqual(c.params, [])
+        self.assertTrue(any("trùng phạm vi" in n and "category" in n for n in c.notes))
+        self.assertFalse(any("có ít nhất một" in n for n in c.notes))
+        both = compile_stats(m, "shop", Request(["customers", "orders"], [], [Filter("category", "in",
+                                                                                      ["Jeans", "Shoes"])]))
+        self.assertEqual(both.sql.count('"t_products"."category"'), 1, "chỉ câu con của orders còn lọc")
+        self.assertEqual(both.params, [["Jeans", "Shoes"]])
+        off = compile_stats(m, "shop", Request(["customers"], [], [Filter("category", "eq", "Jeans")]),
+                            apply_scope=False)
+        self.assertIn('"t_products"."category"', off.sql)
+
+    def test_scope_filter_kept_when_grouping_by_same_dimension(self):
+        """Lọc trùng scope + nhóm theo đúng chiều đó: giữ bộ lọc, không thì hiện các nhóm trái bộ lọc (giá trị 0)."""
+        c = compile_stats(scoped_model(), "shop", Request(["customers"], [GroupBy("category")],
+                                                          [Filter("category", "eq", "Jeans")]))
+        self.assertIn('"t_products"."category" = %s', c.sql)
+        self.assertFalse(any("trùng phạm vi" in n for n in c.notes))
+
+    def test_scope_note_names_each_measure_scope(self):
+        import copy
+        raw = copy.deepcopy(MODEL)
+        raw["measures"]["customers"]["scope"] = {"category": "Jeans"}
+        raw["measures"]["avg_age"]["scope"] = {"category": "Shoes"}
+        c = compile_stats(spec.parse_model(raw), "shop",
+                          Request(["customers", "avg_age"], [], [Filter("category", "in", ["Jeans", "Shoes"])]))
+        note = next(n for n in c.notes if "trùng phạm vi" in n)
+        self.assertIn("customers (chỉ gồm 'category' = Jeans)", note)
+        self.assertIn("avg_age (chỉ gồm 'category' = Shoes)", note)
+
+    def test_reconcile_checks_scope_with_filter_really_applied(self):
+        """reconcile.check_scopes: câu 'có lọc' phải chạy bộ lọc thật (không bị bỏ vì scope); lệch → LỆCH."""
+        from unittest import mock
+
+        from datakit import reconcile
+        m = scoped_model()
+        for second, ok in ((10, True), (7, False)):
+            with self.subTest(ok=ok):
+                conn = mock.Mock()
+                conn.execute.side_effect = [mock.Mock(fetchall=lambda: [(10,)]),
+                                            mock.Mock(fetchall=lambda s=second: [(s,)])]
+                res = reconcile.check_scopes(m, "shop", conn, progress=lambda *_: None)
+                self.assertEqual([r["ok"] for r in res], [ok])
+                sqls = [c.args[0] for c in conn.execute.call_args_list]
+                self.assertNotIn("t_products", sqls[0])
+                self.assertIn('"t_products"."category"', sqls[1])
+
+    def test_scope_helpers(self):
+        from datakit.compiler import scope_redundant
+        m = scoped_model()
+        self.assertTrue(scope_redundant(m, "customers", Filter("category", "eq", "Jeans")))
+        self.assertTrue(scope_redundant(m, "customers", Filter("category", "in", ["Shoes", "Jeans"])))
+        self.assertFalse(scope_redundant(m, "customers", Filter("category", "eq", "Shoes")))
+        self.assertFalse(scope_redundant(m, "customers", Filter("category", "contains", "Jeans")))
+        self.assertFalse(scope_redundant(m, "orders", Filter("category", "eq", "Jeans")))
 
     def test_group_on_child_says_parent_counted_in_each_group(self):
         c = stats(["orders"], ["category"])
@@ -234,6 +303,19 @@ class DimensionTest(unittest.TestCase):
 class FilterTest(unittest.TestCase):
     def f(self, dim, op, value=None):
         return filter_sql(model(), Filter(dim, op, value))
+
+    def test_boolean_filter_needs_true_false(self):
+        """Giá trị không phải true/false trước đây để PostgreSQL báo lỗi → MCP chỉ trả lỗi trống."""
+        import copy
+        raw = copy.deepcopy(MODEL)
+        raw["entities"]["customers"]["columns"]["vip"] = "bool"
+        raw["dimensions"]["vip"] = {"entity": "customers", "column": "vip", "type": "boolean", "description": "vip"}
+        m = spec.parse_model(raw)
+        self.assertEqual(filter_sql(m, Filter("vip", "eq", True))[1], [True])
+        for bad in (1, "maybe", "' OR 1=1 --"):
+            with self.subTest(value=bad), self.assertRaises(CompileError) as ctx:
+                filter_sql(m, Filter("vip", "eq", bad))
+            self.assertIn("true hoặc false", str(ctx.exception))
 
     def test_time_filter_includes_whole_last_day(self):
         sql, params, entity = self.f("order_date", "lte", "2024-01-31")

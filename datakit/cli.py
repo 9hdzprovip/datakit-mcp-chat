@@ -92,8 +92,11 @@ def cmd_reconcile(args):
     from . import reconcile
     from .settings import pg_conninfo
 
-    with psycopg.connect(**pg_conninfo()) as conn:
-        results = reconcile.run(args.dataset, conn, path=args.file)
+    info = pg_conninfo()
+    info["options"] = f"-c statement_timeout={args.timeout * 1000}"   # câu quá giờ báo QUÁ GIỜ, không treo
+    with psycopg.connect(**info, autocommit=True) as conn:
+        results = reconcile.run(args.dataset, conn, path=args.file, scopes=not args.no_scope,
+                                progress=lambda s: print(s, flush=True))
     ok = sum(r["ok"] for r in results)
     print(f"{ok}/{len(results)} khớp")
     return 0 if ok == len(results) else 1
@@ -193,6 +196,8 @@ def main(argv=None):
             p.add_argument("--model", default="deepseek-flash")
         if name == "reconcile":
             p.add_argument("--file", help="file đối chiếu khác (mặc định datasets/<tên>/reconcile.yaml)")
+            p.add_argument("--no-scope", action="store_true", help="bỏ qua bước kiểm scope của measure")
+            p.add_argument("--timeout", type=int, default=120, help="giây tối đa mỗi câu (mặc định 120)")
         if name == "sql":
             p.add_argument("query", help="một hoặc nhiều câu SELECT, cách nhau bằng ';'")
             p.add_argument("--limit", type=int, default=50, help="số dòng in tối đa mỗi câu")

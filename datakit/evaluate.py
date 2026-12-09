@@ -20,6 +20,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from . import spec
+from .compiler import Filter, scope_redundant
 from .settings import ROOT, load_env
 
 NO_PARENT = "00000000-0000-0000-0000-000000000000"
@@ -104,9 +105,15 @@ def call_matches(m, call, exp):
         if date_range(actual, dr["dimension"]) != (date.fromisoformat(dr["from"]), date.fromisoformat(dr["to"])):
             return False
     if "filters" in exp or "date_range" in exp or exp.get("tool") in ("query", "records"):
-        # Bộ lọc thừa (chiều không có trong expect) làm đổi nghĩa câu hỏi.
-        if any(f.get("dimension") not in allowed for f in actual):
-            return False
+        # Bộ lọc thừa (chiều không có trong expect) làm đổi nghĩa câu hỏi — trừ khi trùng scope của mọi measure
+        # được hỏi (compiler bỏ nó, kết quả như không lọc).
+        asked = exp.get("measures") or args.get("measures") or []
+        for f in actual:
+            if f.get("dimension") in allowed:
+                continue
+            flt = Filter(f.get("dimension"), f.get("op", "eq"), f.get("value"))
+            if not asked or not all(scope_redundant(m, n, flt) for n in asked):
+                return False
     return True
 
 

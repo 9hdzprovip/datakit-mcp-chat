@@ -70,6 +70,25 @@ class InvalidModelTest(unittest.TestCase):
                           "week_start chỉ dùng cho chiều time có grain week")
         self.assert_error(lambda d: d["dimensions"]["order_date"].update(week_start="friday"), "week_start")
 
+    def test_scope(self):
+        data = minimal()
+        data["measures"]["revenue"]["scope"] = {"country": "VN", "paid": True}
+        self.assertEqual(spec.parse_model(data).measures["revenue"].scope, {"country": "VN", "paid": True})
+        self.assert_error(lambda d: d["measures"]["revenue"].update(scope={"region": "VN"}),
+                          "scope: không có chiều 'region'")
+        self.assert_error(lambda d: d["measures"]["revenue"].update(scope={"order_date": "2024-01-01"}),
+                          "scope: chiều 'order_date' là time")
+        self.assert_error(lambda d: d["measures"]["revenue"].update(scope={"country": 5}),
+                          "scope: giá trị của 'country' phải là chữ")
+        self.assert_error(lambda d: d["measures"]["revenue"].update(scope={"paid": "yes"}),
+                          "scope: giá trị của 'paid' phải là true/false")
+
+    def test_scope_not_on_derived(self):
+        def mutate(d):
+            d["measures"]["double"] = {"entity": "orders", "agg": "derived", "formula": "revenue * 2",
+                                       "description": "x", "scope": {"country": "VN"}}
+        self.assert_error(mutate, "derived không khai báo scope")
+
     def test_unknown_key_is_rejected(self):
         self.assert_error(lambda d: d["measures"]["revenue"].update(colum="amount"), "measures.revenue.colum")
 

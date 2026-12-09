@@ -12,7 +12,7 @@ Nguồn: `bigquery-public-data.google_political_ads`. Bắt đầu 04/12/2026 (d
 | 5. Kiểm dữ liệu | ✅ | 04/12 | xem "Đặc điểm dữ liệu"; sửa measure khoảng chi USD (chỉ quảng cáo ở Mỹ) |
 | 6. Đối chiếu (reconcile) | ✅ | 04/12 | 10/10 khớp; chi USD theo định dạng 37 s (gần timeout 45 s) |
 | 7. LibreChat | ✅ | 04/12 | service `political-ads-mcp`, cổng máy 8002, MCP server `political_ads` |
-| 8. Đánh giá main/holdout | … | 04/12 | lần 1: main 13/15, holdout 5/6 (M13 đạt nhưng sai ngày tuần); chờ người dùng quyết cách sửa (xem cuối file) |
+| 8. Đánh giá main/holdout | ✅ | 09/12 | lần 3: main 17/17, holdout 6/6 (sau khi thêm scope; xem cuối file) |
 
 ## Quyết định đã duyệt
 
@@ -122,3 +122,27 @@ Nguồn: `bigquery-public-data.google_political_ads`. Bắt đầu 04/12/2026 (d
   (đúng ở dataset này) hay sửa tool (vd. cảnh báo mạnh hơn/gợi ý bỏ bộ lọc khi nó không làm đổi kết quả).
 - Câu holdout H01, H06 đã xem để phân tích → nếu dùng để sửa thì chuyển sang main, viết câu holdout mới.
 - Câu ghi chú đọc hơi nặng ("một chi tiêu một tuần của một nhà quảng cáo") vì ghép từ `description` của entity.
+
+## Scope của measure tiền tệ (09/12, skill `datakit-extend`)
+
+- Vấn đề (eval lần 1–2, 4 câu trượt): người dùng nói "ở Mỹ/Brazil" → mô hình lọc `ad_region` vào measure chi tiêu theo
+  tiền tệ. Thừa (mỗi tiền tệ đã gắn một nước), chậm (đi qua 1,6 triệu quảng cáo; M01 47 s) và đổi nghĩa thành "nhà
+  quảng cáo có ít nhất một quảng cáo ở nước đó".
+- Sửa tổng quát trong lõi: measure khai báo `scope: {<chiều>: <giá trị>}`; compiler bỏ bộ lọc eq/in trùng scope cho
+  measure đó (measure khác cùng câu vẫn lọc) và ghi chú; `describe`/`query` nói rõ "[chỉ gồm …; không cần lọc thêm]";
+  bộ chấm không coi bộ lọc trùng scope là thừa; `reconcile` tự kiểm mỗi khai báo (không lọc = có lọc trên dữ liệu thật).
+- Kiểm khai báo (36 phép): 31 khớp; **3 lệch bắt được khai báo sai** — nhà quảng cáo duy nhất có nước "GB, US" chi cả
+  USD (30.800) lẫn GBP (50) → bỏ `advertiser_region` khỏi scope của `spend_usd`, bỏ hẳn scope của `spend_gbp`.
+  `spend_usd`/`ad_region = US` quá giờ 120 s lúc máy bận → chạy riêng (giới hạn 600 s): khớp, 10,8 s.
+- Kết quả: `spend_usd` lọc US qua MCP 21,6 s → 0,1 s. Reconcile thêm 1 câu SQL tay (BRL theo tháng có lọc BR + số
+  quảng cáo ở BR vẫn lọc): khớp.
+- Reconcile 09/12: 10/11 câu SQL tay khớp; câu "chi USD theo định dạng" quá giờ 120 s (trước đây 37 s; câu nặng đã
+  biết, chưa tối ưu — xem "Câu nặng" ở trên).
+- Holdout: H01, H06 (đã xem khi phân tích lần 2) chuyển sang main thành M16, M17; viết mới H07 (chi ARS 2023), H08
+  (định dạng phổ biến ở Úc) trước lần chạy 3.
+- Eval lần 3 (09/12, deepseek-flash): main 17/17, holdout 6/6 (H07, H08 mới đều đạt). Chấm lại lần 2 bằng bộ chấm mới
+  cũng được 15/15, 6/6 → điểm tăng chủ yếu do bộ chấm. Cải thiện thật: thời gian TB main 19,6 → 11,2 s, holdout
+  13,2 → 10,0 s; câu mô hình lọc nước vào measure chi tiêu 8 → 2. M06 "245,9 crore" là tự quy đổi INR, đúng.
+- Agent `mcp-tester` (09/12, sau scope): 33 case, không số nào sai; 3 lỗi đã sửa + test (lọc trùng scope khi nhóm theo
+  cùng chiều; ghi chú scope nhiều measure; giá trị lọc boolean). Để sau: `ne`/`not_in` trên chiều scope chậm (21 s);
+  lọc không khớp gì không gợi ý; tiền dạng float. Reconcile sau sửa: 12/12 (câu nặng chạy được dưới 60 s khi máy rảnh).

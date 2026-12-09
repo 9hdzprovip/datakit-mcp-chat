@@ -104,3 +104,28 @@ cases:
       FROM {schema}.weekly_spend
       WHERE week_start_date >= '2026-09-01'
       GROUP BY 1
+
+  - label: chi tiêu BRL theo tháng 2022, có lọc ad_region = BR trùng scope (bộ lọc bỏ, chỉ đọc bảng tuần) + số quảng cáo ở BR (vẫn lọc)
+    request:
+      measures: [spend_brl, ads]
+      group_by: ["spend_week:month"]
+      filters:
+        - {dimension: ad_region, op: eq, value: BR}
+        - {dimension: spend_week, op: gte, value: "2022-01-01"}
+        - {dimension: spend_week, op: lte, value: "2022-12-31"}
+      limit: 100
+    sql: |
+      WITH s AS (
+        SELECT date_trunc('month', week_start_date)::date AS m, SUM(spend_brl) AS spend
+        FROM {schema}.weekly_spend
+        WHERE week_start_date BETWEEN '2022-01-01' AND '2022-12-31'
+        GROUP BY 1),
+      a AS (
+        SELECT date_trunc('month', w.week_start_date)::date AS m, COUNT(DISTINCT c.ad_id) AS n
+        FROM {schema}.ads c
+        JOIN {schema}.weekly_spend w ON w.advertiser_id = c.advertiser_id
+        WHERE c.regions = 'BR' AND w.week_start_date BETWEEN '2022-01-01' AND '2022-12-31'
+        GROUP BY 1)
+      SELECT coalesce(s.m, a.m), s.spend, coalesce(a.n, 0)
+      FROM s FULL JOIN a ON a.m = s.m
+      WHERE s.spend IS NOT NULL OR a.n > 0

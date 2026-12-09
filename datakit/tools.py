@@ -35,6 +35,14 @@ def _check_page(limit, offset, max_limit):
         raise ToolError(f"offset từ 0 đến {MAX_OFFSET}; sâu hơn thì thêm bộ lọc cho hẹp lại")
 
 
+def _measure_text(ms):
+    """Mô tả measure; có scope thì nói rõ đã gồm sẵn phạm vi đó (không cần lọc thêm)."""
+    if not ms.scope:
+        return ms.description
+    scope = ", ".join(f"{d} = {v}" for d, v in ms.scope.items())
+    return f"{ms.description} [chỉ gồm {scope}; không cần lọc thêm theo {'các chiều' if len(ms.scope) > 1 else 'chiều'} này]"
+
+
 def _page(offset, returned, total, limit):
     has_more = total is not None and offset + returned < total
     return {"offset": offset, "limit": limit, "returned": returned, "total": total, "has_more": has_more,
@@ -97,7 +105,7 @@ def build_tools(dataset, model=None):
             "data": ({"snapshot_at": latest["source_created_at"], "loaded_at": latest["finished_at"],
                       "rows": {k: v["snapshot_rows"] for k, v in (latest["rows"] or {}).items()}}
                      if latest else {"error": error or "chưa nạp lần nào thành công"}),
-            "measures": {k: v.description for k, v in m.measures.items()},
+            "measures": {k: _measure_text(v) for k, v in m.measures.items()},
             "dimensions": dims,
             "filter_ops": {k: sorted(v) for k, v in FILTER_OPS.items()},
             "records_entities": {k: e.description for k, e in m.entities.items()},
@@ -166,7 +174,7 @@ def build_tools(dataset, model=None):
             notes.append("<measure>_percent_of_total = % trên tổng (totals) không nhóm; một dòng gốc có thể thuộc "
                          "nhiều nhóm nên cộng lại có thể quá 100%.")
         result = {"rows": out_rows,
-                  "measures": {n: m.measures[n].description for n in measures},
+                  "measures": {n: _measure_text(m.measures[n]) for n in measures},
                   "notes": notes}
         if groups:
             result["totals"] = ({k: _round(v, fmt.get(k)) for k, v in totals.items()} if totals
