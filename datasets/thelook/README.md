@@ -22,7 +22,8 @@ Thước đo: số đơn, số dòng hàng, số khách, **doanh thu** (bỏ dò
 gộp**, số hàng hoàn, tuổi trung bình khách, số món nhập kho / còn tồn, giá trị tồn kho, số sự kiện web, số phiên,
 số lượt mua trên web.
 
-Nhóm/lọc theo: ngày đặt đơn (mặc định), ngày đăng ký, ngày nhập kho, ngày sự kiện; danh mục, thương hiệu, sản phẩm,
+Nhóm/lọc theo: ngày đặt đơn (mặc định), ngày đăng ký, ngày nhập kho, ngày sự kiện (ngày đặt đơn và ngày sự kiện có cả
+giờ trong ngày, thứ trong tuần, theo UTC); danh mục, thương hiệu, sản phẩm,
 nam/nữ, kho; trạng thái đơn/dòng hàng; nước, bang, thành phố, giới tính, nhóm tuổi, kênh biết đến shop của khách;
 loại sự kiện, trình duyệt, kênh và bang của lượt truy cập.
 

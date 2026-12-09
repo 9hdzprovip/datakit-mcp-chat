@@ -41,6 +41,13 @@ class Filter:
     dimension: str
     op: str
     value: object = None
+    part: str | None = None         # lọc theo một phần của chiều thời gian: hour_of_day, day_of_week
+
+
+# Thứ trong tuần theo ISO (1 = thứ Hai … 7 = Chủ nhật): nhãn khi nhóm, và tên nhận được khi lọc.
+WEEKDAYS = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật")
+PART_OPS = {"eq", "ne", "in", "not_in", "gt", "gte", "lt", "lte"}
+PART_RANGE = {"hour_of_day": (0, 23), "day_of_week": (1, 7)}
 
 
 @dataclass
@@ -172,6 +179,12 @@ def dimension_sql(m, name, grain=None):
         if grain not in d.grains:
             raise CompileError(f"chiều '{name}' không có độ chi tiết '{grain}'; chọn một trong {d.grains}")
         local = f"({col} AT TIME ZONE 'UTC')" if col_type == "timestamp" else col
+        if grain == "hour_of_day":
+            return f"extract(hour from {local})::int", None, d.entity
+        if grain == "day_of_week":
+            dow = f"extract(isodow from {local})::int"
+            names = " ".join(f"WHEN {i} THEN {_quote_literal(n)}" for i, n in enumerate(WEEKDAYS, 1))
+            return f"CASE {dow} {names} END", dow, d.entity
         if grain == "week" and d.week_start == "sunday":    # date_trunc('week') luôn ra thứ Hai
             return f"(date_trunc('week', {local} + interval '1 day') - interval '1 day')::date", None, d.entity
         return f"date_trunc('{grain}', {local})::date", None, d.entity
@@ -197,11 +210,50 @@ def _as_date(value, name):
         raise CompileError(f"bộ lọc '{name}': cần ngày dạng YYYY-MM-DD, nhận '{value}'") from None
 
 
+def _part_value(v, part, name):
+    """Giá trị lọc giờ/thứ → số nguyên; thứ nhận cả tên ('thứ bảy', 'Chủ nhật')."""
+    lo, hi = PART_RANGE[part]
+    if part == "day_of_week" and isinstance(v, str):
+        names = {n.lower(): i for i, n in enumerate(WEEKDAYS, 1)}
+        if v.strip().lower() in names:
+            return names[v.strip().lower()]
+    if isinstance(v, str) and v.strip().isdigit():
+        v = int(v.strip())
+    if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+        hint = "số 1–7 (1 = thứ Hai, 7 = Chủ nhật) hoặc tên thứ" if part == "day_of_week" else "giờ 0–23"
+        raise CompileError(f"bộ lọc '{name}:{part}': giá trị '{v}' không hợp lệ; cần {hint}")
+    return v
+
+
+def _part_filter_sql(m, f, d):
+    name = f.dimension
+    if d.type != "time" or f.part not in (d.grains or []) or f.part not in PART_RANGE:
+        parts = [g for g in (d.grains or []) if g in PART_RANGE]
+        raise CompileError(f"chiều '{name}' không lọc được theo '{f.part}'"
+                           + (f"; chọn một trong {parts}" if parts else ""))
+    if f.op not in PART_OPS:
+        raise CompileError(f"lọc '{name}:{f.part}' không dùng được '{f.op}'; dùng {sorted(PART_OPS)}")
+    if f.op in ("in", "not_in"):
+        if not isinstance(f.value, (list, tuple)) or not f.value:
+            raise CompileError(f"bộ lọc '{name}:{f.part}' {f.op}: cần danh sách giá trị không rỗng")
+        value = [_part_value(v, f.part, name) for v in f.value]
+    elif f.value is None or isinstance(f.value, (list, tuple)):
+        raise CompileError(f"bộ lọc '{name}:{f.part}' {f.op}: cần một giá trị")
+    else:
+        value = _part_value(f.value, f.part, name)
+    expr = dimension_sql(m, name, f.part)
+    column = expr[1] or expr[0]        # thứ: lọc trên số 1–7, không trên nhãn
+    sql, params = pg_condition(column, "int", Condition(column="x", op=f.op, value=value))
+    return sql, params, d.entity
+
+
 def filter_sql(m, f):
     """→ (sql, params, entity)."""
     d = m.dimensions.get(f.dimension)
     if d is None:
         raise CompileError(f"không có chiều '{f.dimension}' để lọc; chọn một trong {sorted(m.dimensions)}")
+    if f.part is not None:
+        return _part_filter_sql(m, f, d)
     allowed = FILTER_OPS[d.type]
     if f.op not in allowed:
         raise CompileError(f"chiều '{f.dimension}' ({d.type}) không lọc được bằng '{f.op}'; dùng {sorted(allowed)}")
@@ -536,7 +588,7 @@ def _same_value(a, b):
 def scope_redundant(m, measure, f):
     """Bộ lọc f thừa với measure: measure khai báo scope {chiều: v} và f là eq v hoặc in [..., v, ...]."""
     ms = m.measures.get(measure)
-    if ms is None or f.dimension not in ms.scope:
+    if ms is None or f.part is not None or f.dimension not in ms.scope:
         return False
     v = ms.scope[f.dimension]
     if f.op == "eq":
@@ -547,7 +599,8 @@ def scope_redundant(m, measure, f):
 
 
 def _show(f):
-    return f"'{f.dimension}' {f.op} {f.value}" if f.value is not None else f"'{f.dimension}' {f.op}"
+    name = f"{f.dimension}:{f.part}" if f.part else f.dimension
+    return f"'{name}' {f.op} {f.value}" if f.value is not None else f"'{name}' {f.op}"
 
 
 def _scope_notes(m, req, dropped):
@@ -618,6 +671,7 @@ def parse_request(data) -> Request:
     for f in data.get("filters") or []:
         if not isinstance(f, dict) or set(f) - {"dimension", "op", "value"} or "dimension" not in f or "op" not in f:
             raise CompileError(f"bộ lọc {f!r}: cần dạng {{dimension, op, value}}")
-        filters.append(Filter(f["dimension"], f["op"], f.get("value")))
+        dim, _, part = str(f["dimension"]).partition(":")
+        filters.append(Filter(dim, f["op"], f.get("value"), part or None))
     return Request(list(measures), group_by, filters, data.get("sort", "desc"), int(data.get("limit", 50)),
                    int(data.get("offset", 0)))

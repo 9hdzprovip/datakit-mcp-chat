@@ -124,7 +124,9 @@ services:
 
   librechat:
     profiles: ["chat"]
-    image: ghcr.io/danny-avila/librechat:latest
+    # Ghim theo digest (bản build 24/06/2026 đang chạy ổn) để `up` không tự kéo :latest mới trước buổi bảo vệ.
+    # Muốn nâng cấp: docker pull ghcr.io/danny-avila/librechat:latest, thử, rồi thay digest.
+    image: ghcr.io/danny-avila/librechat@sha256:c5db3331b845e1f289f8d04c0c77936c4bbe372f76730a804abc1c37e44d23a9
     container_name: dac-librechat
     restart: unless-stopped
     depends_on: [mongodb, meilisearch, ads-mcp, thelook-mcp, political-ads-mcp, sf-bikeshare-mcp]

@@ -140,6 +140,18 @@ class InvalidModelTest(unittest.TestCase):
         self.assert_error(lambda d: d["dimensions"]["order_date"].update(grains=[]), "time cần grains")
         self.assert_error(lambda d: d["dimensions"]["order_date"].update(grains=["hour"]), "grains")
 
+    def test_time_parts(self):
+        data = minimal()
+        data["dimensions"]["order_date"]["grains"] = ["day", "hour_of_day", "day_of_week"]
+        self.assertEqual(spec.parse_model(data).dimensions["order_date"].grains, ["day", "hour_of_day", "day_of_week"])
+
+    def test_hour_of_day_needs_timestamp(self):
+        def change(d):
+            d["entities"]["orders"]["columns"]["paid_on"] = "date"
+            d["dimensions"]["paid_on"] = {"entity": "orders", "column": "paid_on", "type": "time",
+                                          "grains": ["day", "hour_of_day"], "description": "ngày trả"}
+        self.assert_error(change, "hour_of_day chỉ dùng cho cột timestamp")
+
     def test_bins_only_on_bucket(self):
         self.assert_error(lambda d: d["dimensions"]["country"].update(bins=[1]), "chỉ bucket")
 

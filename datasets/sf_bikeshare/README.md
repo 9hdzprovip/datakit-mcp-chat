@@ -23,7 +23,7 @@ nào từ 01/09/2016 đến 27/06/2017**: năm 2016 thiếu 4 tháng cuối, nă
 | số xe | số hiệu xe khác nhau đã dùng |
 | số trạm, số chỗ để xe, chỗ trung bình/trạm | của mạng lưới hiện nay |
 
-Nhóm/lọc theo: thời gian (ngày, tuần, tháng, quý, năm), trạm đi, trạm đến, loại người dùng (Subscriber = thành viên,
+Nhóm/lọc theo: thời gian (ngày, tuần, tháng, quý, năm, **giờ trong ngày, thứ trong tuần** theo giờ địa phương), trạm đi, trạm đến, loại người dùng (Subscriber = thành viên,
 Customer = khách lẻ), giới tính, chương trình vé giảm giá Bike Share for All, nhóm thời lượng (dưới 5 phút ... trên 1
 ngày); với trạm hiện nay: tên trạm, khu vực, có máy bán vé.
 
@@ -33,6 +33,7 @@ Câu hỏi mẫu (đã chấm, 22/22 đạt ngày 09/12/2026):
 - "Năm 2015 khách lẻ chiếm bao nhiêu phần trăm số chuyến?"
 - "Có bao nhiêu chuyến kết thúc ở ga tàu Caltrain San Francisco?"
 - "Tổng số chỗ để xe ở mỗi thành phố"
+- "Giờ cao điểm trong ngày là mấy giờ?", "Cuối tuần thì trạm nào đông nhất?"
 - "Cho tôi xem 5 chuyến gần nhất xuất phát từ trạm Steuart at Market"
 
 ## Cần biết khi đọc số
@@ -49,5 +50,5 @@ Câu hỏi mẫu (đã chấm, 22/22 đạt ngày 09/12/2026):
 
 ## Không có
 
-Giờ trong ngày, thứ trong tuần; khu vực của chuyến đi; tuổi, mã bưu chính, tọa độ (không nạp: thông tin cá nhân);
+Khu vực của chuyến đi; tuổi, mã bưu chính, tọa độ (không nạp: thông tin cá nhân);
 quãng đường; giá vé, doanh thu; số xe đang có ở trạm lúc này; thời tiết; dữ liệu sau 30/04/2018.

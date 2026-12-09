@@ -128,3 +128,34 @@ cases:
     request: {measures: [trips, stations]}
     sql: |
       SELECT (SELECT COUNT(*) FROM {schema}.trips), (SELECT COUNT(*) FROM {schema}.stations)
+
+  # Giờ trong ngày / thứ trong tuần (grain hour_of_day, day_of_week): SQL tay lấy giờ/thứ bằng to_char(... 'HH24'/'ID')
+  # trên start_date AT TIME ZONE 'UTC' (cách khác EXTRACT), nhãn thứ tra từ mảng theo ISO 1 = Thứ Hai … 7 = Chủ nhật.
+  # Reconcile so TẬP dòng: kiểm được nhãn ứng đúng thứ, không kiểm thứ tự dòng.
+  - label: số chuyến và phút trung bình theo giờ trong ngày (hour_of_day 0–23, giờ của start_date ghi nhãn UTC)
+    request: {measures: [trips, avg_trip_minutes], group_by: ["trip_start:hour_of_day"], limit: 100}
+    sql: |
+      SELECT to_char(start_date AT TIME ZONE 'UTC', 'HH24')::int, COUNT(*), SUM(duration_sec)::numeric / COUNT(*) / 60
+      FROM {schema}.trips GROUP BY 1
+
+  - label: số chuyến theo thứ × loại người dùng 2013–2016 (day_of_week × category, nhãn tên thứ, có nhóm null)
+    request: {measures: [trips], group_by: ["trip_start:day_of_week", user_type_2013_2016], limit: 100}
+    sql: |
+      SELECT (ARRAY['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'])
+               [to_char(start_date AT TIME ZONE 'UTC', 'ID')::int],
+             c_subscription_type, COUNT(*)
+      FROM {schema}.trips GROUP BY 1, 2
+
+  - label: số chuyến và phút trung bình khung 7–9 giờ theo loại người dùng 2017+ (lọc hour_of_day gte/lte + nhóm chiều khác)
+    request:
+      measures: [trips, avg_trip_minutes]
+      group_by: [user_type]
+      filters:
+        - {dimension: "trip_start:hour_of_day", op: gte, value: 7}
+        - {dimension: "trip_start:hour_of_day", op: lte, value: 9}
+      limit: 100
+    sql: |
+      SELECT subscriber_type, COUNT(*), SUM(duration_sec)::numeric / COUNT(*) / 60
+      FROM {schema}.trips
+      WHERE to_char(start_date AT TIME ZONE 'UTC', 'HH24')::int BETWEEN 7 AND 9
+      GROUP BY 1

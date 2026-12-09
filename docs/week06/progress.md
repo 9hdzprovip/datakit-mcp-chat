@@ -210,6 +210,22 @@ phải hướng dẫn tay lần nào. Chi tiết: `datasets/sf_bikeshare/status.
   rỗng, không làm tiếp; `mcp_smoke.py` liệt kê server cứng; bộ chấm coi số tự cộng là "không thấy trong tool".
 - Engine chưa có (để sau): nhóm theo giờ trong ngày / thứ trong tuần, ghép hai cột thành một chiều, ánh xạ tên chuẩn.
 
+## Giờ trong ngày, thứ trong tuần (09/12, skill `datakit-extend`)
+
+- Nhu cầu: chatbot sf_bikeshare trả lời "không có" cho "giờ cao điểm" (kiểu câu hay gặp với mọi dữ liệu có giờ).
+- Thiết kế chung, tương thích ngược: hai grain mới `hour_of_day` (0–23, chỉ cột timestamp) và `day_of_week` (nhãn
+  "Thứ Hai" … "Chủ nhật", sắp theo thứ tự trong tuần), bật trong `grains` của chiều time. Nhóm `'<chiều>:day_of_week'`;
+  lọc `{dimension: '<chiều>:day_of_week', op: in, value: [6, 7]}` (nhận số hoặc tên thứ), `hour_of_day` gte/lte.
+  Model không khai thì không đổi gì.
+- Sửa: `spec.py` (grain, kiểm hour_of_day chỉ cho timestamp), `compiler.py` (nhóm, lọc theo phần), `tools.py` (tên
+  chiều dạng `<chiều>:<phần>` trong filters, `describe`), hướng dẫn chung cho mô hình, bộ chấm. 14 test mới (286 đạt).
+- Bật cho `sf_bikeshare.trip_start` (giờ địa phương) và `thelook.order_date`, `thelook.event_date` (UTC); political_ads
+  không có giờ (chi tiêu theo tuần) nên không bật.
+- Đối chiếu (agent reconcile-writer, SQL tay dùng `to_char(..., 'HH24'/'ID')`, khác cách của compiler): sf_bikeshare
+  15/15 (+3), thelook 14/14 (+2); political_ads không lệch câu nào, 2 câu nặng đã biết quá giờ 120 s.
+- Kết quả thật: đỉnh 8h (240.965 chuyến) và 17h (239.800), cuối tuần thấp hơn hẳn — khớp lần kiểm độc lập của
+  agent data-auditor trước đó.
+
 ## Việc tiếp theo
 
 - Dọn phát hiện dữ liệu political_ads còn mở (`datasets/political_ads/status.md`): cận trên khoảng chi "≥ 3 triệu USD"

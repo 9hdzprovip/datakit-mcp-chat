@@ -5,7 +5,7 @@ from datetime import date
 
 from datakit import spec
 from datakit.compiler import (CompileError, Filter, GroupBy, Request, bucket_labels, compile_stats, filter_sql,
-                              tree_path)
+                              parse_request, tree_path)
 
 MODEL = {
     "name": "shop", "title": "Shop",
@@ -298,6 +298,77 @@ class DimensionTest(unittest.TestCase):
             stats(["orders"], ["country", "status", "category"])
         with self.assertRaises(CompileError):
             stats(["orders"], ["country", "country"])
+
+
+def part_model():
+    """Như MODEL nhưng order_date (timestamp) có thêm giờ trong ngày và thứ trong tuần; launch_date (date) có thứ."""
+    import copy
+    raw = copy.deepcopy(MODEL)
+    raw["dimensions"]["order_date"]["grains"] = ["day", "month", "hour_of_day", "day_of_week"]
+    raw["dimensions"]["launch_date"]["grains"] = ["month", "day_of_week"]
+    return spec.parse_model(raw)
+
+
+class TimePartTest(unittest.TestCase):
+    """Giờ trong ngày, thứ trong tuần: nhóm và lọc theo '<chiều>:hour_of_day' / '<chiều>:day_of_week'."""
+
+    def compile(self, groups, filters=()):
+        return compile_stats(part_model(), "shop", Request(["orders"], [GroupBy(*g) for g in groups], list(filters)))
+
+    def test_hour_of_day_group(self):
+        c = self.compile([("order_date", "hour_of_day")])
+        self.assertIn("extract(hour from (\"t_orders\".\"created_at\" AT TIME ZONE 'UTC'))::int AS \"g0\"", c.sql)
+        self.assertIn('ORDER BY "g0" ASC NULLS LAST', c.sql)
+
+    def test_day_of_week_group_has_names_in_week_order(self):
+        c = self.compile([("order_date", "day_of_week")])
+        self.assertIn("WHEN 1 THEN 'Thứ Hai'", c.sql)
+        self.assertIn("WHEN 7 THEN 'Chủ nhật'", c.sql)
+        self.assertIn("extract(isodow from (\"t_orders\".\"created_at\" AT TIME ZONE 'UTC'))::int AS \"o0\"", c.sql)
+        self.assertIn('ORDER BY "o0" ASC NULLS LAST', c.sql)
+
+    def test_date_column_day_of_week(self):
+        c = compile_stats(part_model(), "shop", Request(["orders"], [GroupBy("launch_date", "day_of_week")]))
+        self.assertIn('extract(isodow from "t_products"."launched")::int', c.sql)
+
+    def test_part_not_declared(self):
+        with self.assertRaises(CompileError):
+            stats(["orders"], [("order_date", "hour_of_day")])      # MODEL gốc không khai grain này
+
+    def test_filter_weekend_and_hours(self):
+        m = part_model()
+        sql, params, entity = filter_sql(m, Filter("order_date", "in", [6, 7], "day_of_week"))
+        self.assertEqual(sql, "extract(isodow from (\"t_orders\".\"created_at\" AT TIME ZONE 'UTC'))::int = ANY(%s::bigint[])")
+        self.assertEqual((params, entity), ([[6, 7]], "orders"))
+        sql, params, _ = filter_sql(m, Filter("order_date", "gte", 7, "hour_of_day"))
+        self.assertEqual(sql, "extract(hour from (\"t_orders\".\"created_at\" AT TIME ZONE 'UTC'))::int >= %s::bigint")
+        self.assertEqual(params, [7])
+
+    def test_filter_day_by_name(self):
+        _, params, _ = filter_sql(part_model(), Filter("order_date", "in", ["thứ bảy", "Chủ nhật"], "day_of_week"))
+        self.assertEqual(params, [[6, 7]])
+
+    def test_filter_part_bad_values(self):
+        m = part_model()
+        for f in (Filter("order_date", "eq", 24, "hour_of_day"), Filter("order_date", "eq", 0, "day_of_week"),
+                  Filter("order_date", "eq", "8h", "hour_of_day"), Filter("order_date", "eq", "Funday", "day_of_week"),
+                  Filter("order_date", "contains", "x", "day_of_week"),
+                  Filter("order_date", "eq", 3, "month"), Filter("country", "eq", 3, "day_of_week")):
+            with self.subTest(f=f), self.assertRaises(CompileError):
+                filter_sql(m, f)
+
+    def test_part_filter_in_request_string_form(self):
+        req = parse_request({"measures": ["orders"], "group_by": ["order_date:hour_of_day"],
+                             "filters": [{"dimension": "order_date:day_of_week", "op": "in", "value": [6, 7]}]})
+        self.assertEqual(req.filters[0], Filter("order_date", "in", [6, 7], "day_of_week"))
+        c = compile_stats(part_model(), "shop", req)
+        self.assertIn("extract(isodow from", c.sql)
+        self.assertIn("extract(hour from", c.sql)
+
+    def test_part_filter_with_date_range_and_notes(self):
+        c = self.compile([], [Filter("order_date", "gte", "2024-01-01"), Filter("order_date", "eq", 3, "day_of_week")])
+        self.assertIn("AT TIME ZONE 'UTC'", c.sql)
+        self.assertEqual(c.params[-1], 3)
 
 
 class FilterTest(unittest.TestCase):

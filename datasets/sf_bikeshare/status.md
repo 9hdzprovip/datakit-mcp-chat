@@ -65,8 +65,9 @@ Duyệt 09/12 (đều là phương án đề xuất):
   Bộ chấm đánh dấu nhầm số tự cộng (M06 863.113, M08 122.174/83.390, M03 100%) — đã kiểm tay, đúng.
   Không có câu trượt nên chưa dùng agent eval-analyst; holdout chưa dùng để sửa gì.
 - Chờ người dùng quyết: `avg_docks_per_station` có thêm `where capacity > 0` (bỏ 13 trạm chưa hoạt động) không.
-- Engine chưa có, để sau nếu cần: grain giờ trong ngày / thứ trong tuần (câu "giờ cao điểm" hiện trả lời "không có");
-  ghép hai cột thành một chiều (loại người dùng); bảng ánh xạ tên trạm chuẩn qua các năm.
+- 09/12 (skill `datakit-extend`): `trip_start` có thêm `hour_of_day`, `day_of_week` (giờ địa phương); bỏ "giờ trong
+  ngày, thứ trong tuần" khỏi `not_available`; M15 "giờ cao điểm" đổi kỳ vọng sang nhóm theo giờ.
+- Engine chưa có, để sau nếu cần: ghép hai cột thành một chiều (loại người dùng); bảng ánh xạ tên trạm chuẩn qua các năm.
 - Chỗ skill/công cụ phải sửa khi chạy dataset này:
   - profile không phát hiện mã (trạm, số hiệu xe) bị dùng lại giữa hai thời kỳ → nhận ra nhờ đọc thêm mẫu rải
     bằng tabledata.list; profile lấy mẫu theo khối nên phân bố lệch.
