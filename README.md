@@ -1,19 +1,28 @@
 # DAC — Phân tích dữ liệu quảng cáo bằng LLM và MCP
 
-Ứng dụng chat trả lời câu hỏi về dữ liệu quảng cáo bằng ngôn ngữ tự nhiên. Dữ liệu lấy từ
-Google Ads Transparency Center (BigQuery công khai): vùng DE/FR/ES, tháng 10/2026.
+Chatbot trả lời câu hỏi về số liệu bằng ngôn ngữ tự nhiên, chạy trên LibreChat. Mô hình AI không viết SQL: nó chỉ
+chọn thước đo, cách nhóm, bộ lọc có sẵn; MCP server tự dựng câu truy vấn chỉ đọc trên PostgreSQL local.
+
+- **Chatbot quảng cáo** (tuần 1–5): Google Ads Transparency Center (BigQuery công khai), vùng DE/FR/ES, tháng 10/2026,
+  45,5 triệu dòng.
+- **datakit** (tuần 6): cùng một engine cho mọi dataset BigQuery, mỗi dataset chỉ mô tả bằng một file YAML. Đã có 3
+  chatbot: cửa hàng thời trang `thelook`, quảng cáo chính trị `political_ads`, xe đạp công cộng `sf_bikeshare`.
+  Dataset mới dựng bằng lệnh `/dataset-onboard` trong Claude Code.
 
 ```text
-BigQuery ──(crawler, quét 1 lần)──> file Parquet ──> PostgreSQL
-App chat (Streamlit) hoặc LibreChat ──> mô hình AI ──(gọi tool)──> MCP DAC Ads ──(chỉ đọc)──> PostgreSQL
+BigQuery ──(tải 1 lần)──> file Parquet ──> PostgreSQL
+LibreChat ──> mô hình AI ──(gọi tool)──> MCP server (dac-ads, thelook, political_ads, sf_bikeshare; chỉ đọc) ──> PostgreSQL
 ```
 
 | Thư mục | Nội dung |
 |---|---|
 | `crawler/`, `scripts/crawl.py` | Lấy dữ liệu BigQuery, lưu Parquet, nạp PostgreSQL |
-| `mcp_server/ads_server.py` | MCP server: 3 tool linh hoạt (`data_info`, `ads_stats`, `ads_lookup`), kèm hướng dẫn cho mô hình |
-| `chat_app/` | App chat Streamlit: đổi model giữa chừng, lịch sử chat, dự án, trang hướng dẫn |
-| `librechat/` | Cấu hình LibreChat nối với MCP server (giữ song song với app chat) |
+| `mcp_server/ads_server.py`, `mcp_server/ads/` | MCP server quảng cáo: 3 tool linh hoạt (`data_info`, `ads_stats`, `ads_lookup`), kèm hướng dẫn cho mô hình |
+| `datakit/` | Engine dùng chung (tuần 6): khảo sát nguồn, tải, nạp, compiler SQL, 4 tool MCP, đối chiếu, chấm điểm |
+| `datasets/<tên>/` | Mô tả từng dataset cho datakit (`model.yaml`, `source.yaml`), trạng thái, bộ câu hỏi, README |
+| `librechat/` | Cấu hình LibreChat (giao diện chat chính), nối với các MCP server |
+| `.claude/` | Bộ công cụ AI cho Claude Code: skills, agents, rules, hook ([tổng quan](docs/week06/ai-kit.md)) |
+| `chat_app/` | App chat Streamlit (tuần 3), không phát triển tiếp từ 27/11 |
 | `db/` | Schema (`init/`) và migration cho database đã có (`migrations/`) |
 | `sql/`, `docs/` | SQL nguồn, tài liệu từng tuần |
 | `tests/` | Kiểm thử, không cần database hay BigQuery |
@@ -103,7 +112,8 @@ Không mở bảng lớn bằng "View All Rows" trong pgAdmin (tải hết vào 
 
 ### 4. Chat
 
-Container `ads-mcp` (MCP server) và LibreChat chạy bằng Docker Compose:
+Các MCP server (`ads-mcp` cổng 8000, `thelook-mcp` 8001, `political-ads-mcp` 8002, `sf-bikeshare-mcp` 8003) và
+LibreChat chạy bằng Docker Compose. Dataset datakit phải nạp trước (xem [hướng dẫn cài đặt](docs/guides/install.md)):
 
 ```powershell
 docker compose --profile chat up -d --build
@@ -112,7 +122,15 @@ docker compose --profile chat up -d --build
 Trên Windows, nếu build báo `additional privileges requested ... --allow=fs.read`: chạy `set COMPOSE_BAKE=false`
 rồi chạy lại lệnh trên.
 
-**App chat riêng** (cần `ads-mcp` đang chạy; key mô hình lấy từ `.env` hoặc `librechat/.env`):
+**LibreChat**: mở http://localhost:3080, tạo tài khoản (lần đầu). Tạo Agent: chọn mô hình, ví dụ DeepSeek
+`deepseek-flash`, thêm MỘT MCP server (`dac-ads` 3 tool, hoặc `thelook`/`political_ads`/`sf_bikeshare` 4 tool), lưu
+rồi chat với Agent đó. Sau khi tạo tài khoản, đặt `ALLOW_REGISTRATION=false` trong `librechat/.env` rồi chạy lại lệnh
+trên. Cách hỏi: [hướng dẫn dùng chatbot](docs/guides/chatbot.md).
+
+Thử: "Top 10 nhà quảng cáo ở DE?", "Phân bố định dạng quảng cáo ở FR?", "Dữ liệu nạp đến đâu rồi?".
+
+**App chat Streamlit** (tuần 3, không phát triển tiếp; cần `ads-mcp` đang chạy, key mô hình lấy từ `.env` hoặc
+`librechat/.env`):
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r chat_app\requirements.txt
@@ -125,19 +143,34 @@ app.
 Mở http://localhost:8501. Chọn model ở nút dưới ô nhập (đổi được giữa chừng), lịch sử chat và dự án ở thanh
 bên, cách dùng ở trang **Hướng dẫn**. Chat và dự án lưu trong `data/chats/`, `data/projects/`.
 
-**LibreChat**: mở http://localhost:3080, tạo tài khoản (lần đầu). Tạo Agent: chọn mô hình, ví dụ DeepSeek
-`deepseek-flash`, thêm MCP server `dac-ads` (3 tool), lưu rồi chat với Agent đó.
-Sau khi tạo tài khoản, đặt `ALLOW_REGISTRATION=false` trong `librechat/.env` rồi chạy lại lệnh trên.
-
-Thử: "Top 10 nhà quảng cáo ở DE?", "Phân bố định dạng quảng cáo ở FR?", "Dữ liệu nạp đến đâu rồi?".
-
-## MCP server
+## MCP server quảng cáo
 
 3 tool, chỉ đọc (`default_transaction_read_only`, timeout 50 giây). `ads_stats` ghép thước đo × chiều nhóm ×
 bộ lọc từ danh mục cố định, code tự dựng SQL có tham số, nên mô hình không tự viết SQL. Tool đọc bảng phẳng
 `ad_facts` (dựng lại sau mỗi lần nạp bằng `crawler/facts.py`). Server gửi kèm hướng dẫn cho mô hình
 (`INSTRUCTIONS` trong `ads_server.py`): phạm vi dữ liệu, chọn tool nào, cách đọc số, không bịa số.
-Chi tiết: [docs/week03/progress.md](docs/week03/progress.md).
+Kết quả dài được chia trang (50 dòng, "xem tiếp"); câu quá nặng được chia từng phần ("tiếp", "tất cả"). Chi tiết:
+[docs/week03/progress.md](docs/week03/progress.md), [tuần 4](docs/week04/progress.md), [tuần 5](docs/week05/progress.md).
+
+## datakit: chatbot cho dataset bất kỳ
+
+Mỗi dataset BigQuery được mô tả bằng `datasets/<tên>/model.yaml` (thực thể, quan hệ, thước đo, chiều, thứ không có)
+và `source.yaml` (lấy bảng nào). Cùng một engine `datakit/` cho mọi dataset; 4 tool `describe`, `query`, `records`,
+`values`. Tải bằng `tabledata.list` nên không tốn byte BigQuery tính tiền.
+
+```powershell
+.\.venv\Scripts\python.exe -m datakit check|estimate|snapshot|load|reconcile|eval <tên>
+.\.venv\Scripts\python.exe -m datakit sql <tên> "SELECT ..."        # SQL chỉ đọc trên dataset đã nạp
+```
+
+| Dataset | Dữ liệu | Dòng | Đối chiếu SQL tay | Chấm main / holdout |
+|---|---|---|---|---|
+| [thelook](datasets/thelook/README.md) | Cửa hàng thời trang online (giả lập) | 3,35 triệu | 12/12 | 15/15 / 6/6 |
+| [political_ads](datasets/political_ads/README.md) | Quảng cáo chính trị trên Google | 2 triệu | 12/12 | 17/17 / 6/6 |
+| [sf_bikeshare](datasets/sf_bikeshare/README.md) | Xe đạp công cộng San Francisco 2013–2018 | 1,95 triệu | 12/12 | 16/16 / 6/6 |
+
+Thêm dataset mới: gõ `/dataset-onboard <tên> <project.dataset>` trong Claude Code
+([hướng dẫn](docs/guides/onboard-dataset.md)); dataset thứ 3 dựng xong trong khoảng 20 phút.
 
 ```powershell
 # stdio: Claude Desktop, MCP Inspector
@@ -181,7 +214,13 @@ Dùng PostgreSQL cài trên máy thay vì container: đặt `MCP_PGHOST=host.doc
 - Tuần 3: 3 tool linh hoạt trên bảng `ad_facts`, app chat Streamlit — [báo cáo](docs/week03/report.md),
   [tiến độ](docs/week03/progress.md), [thiết kế tool và số đo](docs/week03/tool-design.md),
   [kết quả thử trên LibreChat](docs/week03/librechat-test.md) và [trên app chat](docs/week03/chat-app-test.md).
-- Tuần 4–8: tối ưu tốc độ, đánh giá câu trả lời, kiểm thử và bàn giao.
+- Tuần 4: phân trang, chia theo vùng, câu quá 50 giây trả kế hoạch chia nhỏ, tài khoản chỉ đọc `ads_reader` —
+  [tiến độ](docs/week04/progress.md), [báo cáo demo 1](docs/week04/demo1-report.md).
+- Tuần 5: tỷ lệ đúng nghĩa khi một ID thuộc nhiều nhóm, bộ câu giữ riêng (holdout), câu quá lớn trả lời từng phần —
+  [báo cáo](docs/week05/report.md), [tiến độ](docs/week05/progress.md).
+- Tuần 6: datakit (engine dùng chung, 3 dataset), bộ công cụ AI cho mọi phần việc, tài liệu hướng dẫn —
+  [kế hoạch](docs/week06/plan.md), [tiến độ](docs/week06/progress.md), [bộ công cụ AI](docs/week06/ai-kit.md).
+- Tuần 7–8: kiểm thử, đóng gói và bàn giao.
 
 Tài liệu tuần 1: [tiến độ](docs/week01/progress.md), [LLM và MCP](docs/week01/llm-tool-calling-mcp.md),
 [từ điển dữ liệu](docs/week01/bigquery-data-dictionary.md), [câu hỏi nghiệp vụ](docs/week01/business-questions.md),
