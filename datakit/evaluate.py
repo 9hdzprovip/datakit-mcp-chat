@@ -2,6 +2,8 @@
 
 Gọi đúng API mà giao diện web dùng, với agent chỉ có tool MCP của dataset. Chấm:
 - tool: có lời gọi khớp expect (tool, measures, group_by, filters, khoảng ngày) — xem datasets/<tên>/questions.yaml.
+- answer_sql (tùy chọn): câu SELECT chạy trên dữ liệu đã nạp lúc chấm; mọi giá trị nó trả (số, ngày, chữ) phải có
+  trong câu trả lời — bắt trường hợp gọi tool đúng mà trả lời sai số/ngày.
 - numbers: các con số lớn trong câu trả lời có xuất hiện trong kết quả tool không (cảnh báo, không đánh trượt:
   mô hình được tự tính nếu ghi rõ).
 Tốn token mô hình. Cần tài khoản test: LIBRECHAT_TEST_EMAIL/PASSWORD (môi trường hoặc librechat/.env.test).
@@ -14,7 +16,8 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 
 from . import spec
 from .settings import ROOT, load_env
@@ -136,15 +139,27 @@ def parse_number(text):
     return float(re.sub(r"[.,]", "", t[:last]) + "." + t[last + 1:])
 
 
-def answer_numbers(text):
-    """Số đáng kiểm trong câu trả lời: ≥ 100, bỏ năm (1900–2100) và số trong ngày tháng."""
+def _numbers(text):
+    """Mọi số trong văn bản → [(chuỗi gốc, giá trị, có chữ đơn vị tỷ/triệu…)]. Có đơn vị mà chỉ một dấu phân cách thì
+    đó là dấu thập phân ('3,106 tỷ' = 3,106 × 10⁹)."""
     out = []
     for match in _NUMBER.finditer(text):
         raw, scale = match.group(1), (match.group(2) or "").strip()
         try:
-            value = parse_number(raw) * _SCALE.get(scale, 1)
+            if scale and len(re.findall(r"[.,]", raw)) == 1 and not re.search(r"[ \u00a0\u202f]", raw):
+                value = float(raw.replace(",", ".")) * _SCALE[scale]
+            else:
+                value = parse_number(raw) * _SCALE.get(scale, 1)
         except ValueError:
             continue
+        out.append((match, raw, scale, value))
+    return out
+
+
+def answer_numbers(text):
+    """Số đáng kiểm trong câu trả lời: ≥ 100, bỏ năm (1900–2100) và số trong ngày tháng."""
+    out = []
+    for match, raw, scale, value in _numbers(text):
         if value < 100 or (not scale and raw.isdigit() and 1900 <= value <= 2100):
             continue
         if value == 100 and text[match.end():match.end() + 2].lstrip().startswith("%"):
@@ -169,6 +184,8 @@ def tool_numbers(calls):
             return
         if isinstance(x, (int, float)):
             found.append(float(x))
+        elif isinstance(x, str):        # số trong nhãn, vd. khoảng "450000-500000"
+            found.extend(v for *_, v in _numbers(x))
         elif isinstance(x, dict):
             for v in x.values():
                 walk(v)
@@ -194,6 +211,44 @@ def unverified_numbers(answer, calls):
         if not any(abs(value - k) <= max(1.0, tol * abs(k)) for k in known):
             bad.append(raw)
     return bad
+
+
+def _date_found(answer, d):
+    """Ngày có trong câu trả lời: 2026-11-29, 29/11/2026, 29/11, 29-11-2026, 29.11.2026."""
+    if d.isoformat() in answer:
+        return True
+    return re.search(rf"(?<!\d)0?{d.day}[/.-]0?{d.month}(?!\d)", answer) is not None
+
+
+def missing_values(answer, values):
+    """Giá trị đáp án (từ answer_sql) không thấy trong câu trả lời. Số: sai số làm tròn 0,5% (có tỷ/triệu…: 1%);
+    ngày: nhiều cách viết; chữ: không phân biệt hoa thường. NULL và đúng/sai bỏ qua."""
+    nums = [(v, bool(scale)) for _, _, scale, v in _numbers(answer)]
+    missing = []
+    for value in values:
+        if value is None or isinstance(value, bool):
+            continue
+        if isinstance(value, (date, datetime)):
+            d = value.date() if isinstance(value, datetime) else value
+            if not _date_found(answer, d):
+                missing.append(d.isoformat())
+        elif isinstance(value, (int, float, Decimal)):
+            v = float(value)
+            if not any(abs(v - n) <= max(0.05, (0.01 if scaled else 0.005) * abs(v)) for n, scaled in nums):
+                missing.append(_plain(v))
+        elif str(value).strip().casefold() not in answer.casefold():
+            missing.append(str(value))
+    return missing
+
+
+def _plain(v):
+    return str(int(v)) if float(v).is_integer() else str(v)
+
+
+def expected_values(conn, sql, max_rows=20):
+    """Chạy answer_sql (phiên chỉ đọc) → mọi ô của tối đa max_rows dòng đầu."""
+    rows = conn.execute(sql).fetchmany(max_rows)
+    return [v for row in rows for v in row]
 
 
 # --- LibreChat -------------------------------------------------------------------------------------------------
@@ -286,6 +341,13 @@ def run(dataset, case_set="main", only=None, url="http://127.0.0.1:3080", provid
     chat.login(email, password)
     agent_id = chat.agent(f"DataKit {dataset} (test)", provider, model_name)
     progress(f"Agent DataKit {dataset} (test) — {provider}/{model_name}")
+    db = None
+    if any(c.get("answer_sql") for code, c in cases.items() if not only or code in only):
+        import psycopg
+
+        from .settings import readonly_conninfo
+
+        db = psycopg.connect(**readonly_conninfo(dataset, timeout=120), autocommit=True)
     results = []
     for code, case in cases.items():
         if only and code not in only:
@@ -299,9 +361,13 @@ def run(dataset, case_set="main", only=None, url="http://127.0.0.1:3080", provid
             calls, answer, error = [], "", str(exc)
         ok_tool = not error and grade(m, calls, case["expect"])
         ok_answer = not case.get("answer_has") or any(s.casefold() in answer.casefold() for s in case["answer_has"])
+        missing = []
+        if case.get("answer_sql") and not error:
+            missing = missing_values(answer, expected_values(db, case["answer_sql"]))
+            ok_answer = ok_answer and not missing
         bad_numbers = unverified_numbers(answer, calls)
         r = {"code": code, "question": case["q"], "ok": ok_tool and ok_answer, "tool_ok": ok_tool,
-             "answer_ok": ok_answer, "unverified_numbers": bad_numbers, "seconds": round(time.perf_counter() - started),
+             "answer_ok": ok_answer, "answer_missing": missing, "unverified_numbers": bad_numbers, "seconds": round(time.perf_counter() - started),
              "calls": [{"tool": c["tool"], "args": c["args"], "output": _clip(c.get("output"))} for c in calls],
              "answer": answer, "error": error}
         results.append(r)
@@ -313,4 +379,6 @@ def run(dataset, case_set="main", only=None, url="http://127.0.0.1:3080", provid
             progress(f"      số không thấy trong kết quả tool: {bad_numbers}")
         if error:
             progress(f"      lỗi: {error}")
+    if db is not None:
+        db.close()
     return results

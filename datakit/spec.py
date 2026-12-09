@@ -94,6 +94,7 @@ class Dimension(_Strict):
     description: str
     bins: list[float] | None = None
     grains: list[Grain] | None = None
+    week_start: Literal["monday", "sunday"] | None = None   # time có grain week: tuần bắt đầu thứ mấy (mặc định thứ Hai)
     searchable: bool = False    # tìm gần đúng theo chữ (tool values, bộ lọc tên)
 
 
@@ -401,6 +402,8 @@ def _check_dimensions(m, errors):
                 errors.append(f"{label}: grains bị trùng")
         elif d.grains is not None:
             errors.append(f"{label}: chỉ time mới có grains")
+        if d.week_start is not None and "week" not in (d.grains or []):
+            errors.append(f"{label}: week_start chỉ dùng cho chiều time có grain week")
         if d.searchable and not (d.type == "category" and col_type == "text"):
             errors.append(f"{label}: searchable chỉ dùng cho category kiểu text")
 

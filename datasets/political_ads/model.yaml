@@ -16,10 +16,12 @@ description: >
   thị và khoảng chi tiêu), chi tiêu theo tuần của từng nhà quảng cáo và tổng chi tiêu theo vùng địa lý. Chi tiêu báo
   bằng tiền tệ của nước nơi quảng cáo chạy (Mỹ: USD, Ấn Độ: INR, Brazil: BRL...); KHÔNG cộng các tiền tệ với nhau.
   Chi tiêu và lượt hiển thị của từng quảng cáo chỉ là khoảng (vd. 100–200 USD, "1000-2000" lượt): tổng cận dưới và
-  cận trên cho biết giá trị thật nằm giữa hai số; chi tiêu chính xác lấy theo tuần (spend_*). Mốc thời gian: chi
+  cận trên cho biết giá trị thật nằm giữa hai số; chi tiêu theo tuần (spend_*) sát hơn (nguồn làm tròn theo bậc). Mốc thời gian: chi
   tiêu theo tuần dùng spend_week (tuần bắt đầu Chủ nhật, từ 27/05/2018); số quảng cáo dùng ngày bắt đầu chạy
   (first_served_date). Khoảng chi tiêu USD của từng quảng cáo chỉ có nghĩa với quảng cáo chạy ở Mỹ (nước khác nguồn
   ghi 0–100 USD cho mọi quảng cáo). Một số nhà quảng cáo khác nhau trùng tên; nhóm theo tên sẽ gộp họ lại.
+  Nguồn chỉ giữ quảng cáo kết thúc trong khoảng 7 năm gần nhất (sớm nhất 04/12/2019), nên số liệu 2018–2019 thiếu
+  nhiều (vd. chi USD 2018 chỉ còn 50 nhà quảng cáo); nói rõ điều này khi trả lời về giai đoạn đó.
 language: vi
 
 entities:
@@ -117,7 +119,8 @@ measures:
     column: spend_range_max_usd
     where:
       - {column: regions, op: in, value: [US, "GB, US"]}
-    description: tổng cận trên chi tiêu của các quảng cáo chạy ở Mỹ (USD); chi tiêu thật ≤ số này
+    description: tổng cận trên chi tiêu của các quảng cáo chạy ở Mỹ (USD). Khoảng cao nhất (≥ 3 triệu USD) không có
+      cận trên (nguồn ghi 0), nên với nhà quảng cáo rất lớn số này có thể nhỏ hơn chi tiêu thật
     format: money
   avg_days_running:
     entity: ads
@@ -129,73 +132,73 @@ measures:
     entity: weekly_spend
     agg: sum
     column: spend_usd
-    description: chi tiêu quảng cáo chính trị ở Mỹ, tính bằng USD (theo tuần, chính xác)
+    description: chi tiêu quảng cáo chính trị ở Mỹ, tính bằng USD (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_inr:
     entity: weekly_spend
     agg: sum
     column: spend_inr
-    description: chi tiêu quảng cáo chính trị ở Ấn Độ, tính bằng rupee Ấn Độ (INR) (theo tuần, chính xác)
+    description: chi tiêu quảng cáo chính trị ở Ấn Độ, tính bằng rupee Ấn Độ (INR) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_brl:
     entity: weekly_spend
     agg: sum
     column: spend_brl
-    description: chi tiêu quảng cáo chính trị ở Brazil, tính bằng real Brazil (BRL) (theo tuần, chính xác)
+    description: chi tiêu quảng cáo chính trị ở Brazil, tính bằng real Brazil (BRL) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_ars:
     entity: weekly_spend
     agg: sum
     column: spend_ars
-    description: chi tiêu quảng cáo chính trị ở Argentina, tính bằng peso Argentina (ARS) (theo tuần, chính xác)
+    description: chi tiêu quảng cáo chính trị ở Argentina, tính bằng peso Argentina (ARS) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_aud:
     entity: weekly_spend
     agg: sum
     column: spend_aud
-    description: chi tiêu quảng cáo chính trị ở Úc, tính bằng đô la Úc (AUD) (theo tuần, chính xác)
+    description: chi tiêu quảng cáo chính trị ở Úc, tính bằng đô la Úc (AUD) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_mxn:
     entity: weekly_spend
     agg: sum
     column: spend_mxn
-    description: chi tiêu quảng cáo chính trị ở Mexico, tính bằng peso Mexico (MXN) (theo tuần, chính xác)
+    description: chi tiêu quảng cáo chính trị ở Mexico, tính bằng peso Mexico (MXN) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_gbp:
     entity: weekly_spend
     agg: sum
     column: spend_gbp
-    description: chi tiêu quảng cáo chính trị ở Anh, tính bằng bảng Anh (GBP) (theo tuần, chính xác)
+    description: chi tiêu quảng cáo chính trị ở Anh, tính bằng bảng Anh (GBP) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_ils:
     entity: weekly_spend
     agg: sum
     column: spend_ils
-    description: chi tiêu quảng cáo chính trị ở Israel, tính bằng shekel Israel (ILS) (theo tuần, chính xác)
+    description: chi tiêu quảng cáo chính trị ở Israel, tính bằng shekel Israel (ILS) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_nzd:
     entity: weekly_spend
     agg: sum
     column: spend_nzd
-    description: chi tiêu quảng cáo chính trị ở New Zealand, tính bằng đô la New Zealand (NZD) (theo tuần, chính xác)
+    description: chi tiêu quảng cáo chính trị ở New Zealand, tính bằng đô la New Zealand (NZD) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_twd:
     entity: weekly_spend
     agg: sum
     column: spend_twd
-    description: chi tiêu quảng cáo chính trị ở Đài Loan, tính bằng đô la Đài Loan (TWD) (theo tuần, chính xác)
+    description: chi tiêu quảng cáo chính trị ở Đài Loan, tính bằng đô la Đài Loan (TWD) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_zar:
     entity: weekly_spend
     agg: sum
     column: spend_zar
-    description: chi tiêu quảng cáo chính trị ở Nam Phi, tính bằng rand Nam Phi (ZAR) (theo tuần, chính xác)
+    description: chi tiêu quảng cáo chính trị ở Nam Phi, tính bằng rand Nam Phi (ZAR) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_clp:
     entity: weekly_spend
     agg: sum
     column: spend_clp
-    description: chi tiêu quảng cáo chính trị ở Chile, tính bằng peso Chile (CLP) (theo tuần, chính xác)
+    description: chi tiêu quảng cáo chính trị ở Chile, tính bằng peso Chile (CLP) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   geo_spend_usd:
     entity: geo_spend
@@ -342,7 +345,9 @@ dimensions:
     column: week_start_date
     type: time
     grains: [week, month, quarter, year]
-    description: tuần chi tiêu (ngày đầu tuần, Chủ nhật)
+    week_start: sunday
+    description: tuần chi tiêu (ngày đầu tuần, Chủ nhật); theo tháng/quý/năm thì cả tuần tính vào kỳ chứa ngày Chủ
+      nhật đầu tuần
   geo_country:
     entity: geo_spend
     column: country

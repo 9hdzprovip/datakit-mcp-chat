@@ -1,6 +1,6 @@
 # Tiến độ tuần 6
 
-Cập nhật ngày 04/12/2026. Kế hoạch: [plan.md](plan.md). Tuần trước: [week05/progress.md](../week05/progress.md).
+Cập nhật ngày 09/12/2026. Kế hoạch: [plan.md](plan.md). Tuần trước: [week05/progress.md](../week05/progress.md).
 
 Nhánh `feat/week06-datakit`. Code ads (`mcp_server/`, `crawler/`) không đổi.
 
@@ -134,9 +134,41 @@ Tổng quan và bằng chứng: `docs/week06/ai-kit.md`.
 - Lệnh mới: `python -m datakit sql <tên> "SELECT ..."` (phiên chỉ đọc), `reconcile --file` (chạy bản nháp); eval lưu
   cả output tool.
 
+## Sửa sau eval lần 1 và eval lần 2 (political_ads)
+
+Sửa tổng quát (theo `datakit-extend`, kèm test):
+
+- **Grain tuần**: dimension khai báo `week_start: sunday` → nhãn tuần là Chủ nhật đầu tuần (trước đó
+  `date_trunc('week')` luôn ra thứ Hai, tuần 29/11/2026 hiện thành 23/11). Spec báo lỗi nếu dùng `week_start` mà
+  không có grain `week`.
+- **Ghi chú lọc/nhóm đi xuống quan hệ một-nhiều**: lọc hoặc nhóm measure của entity "cha" theo chiều của entity "con"
+  → tool ghi rõ "tính TOÀN BỘ mỗi <cha> có ít nhất một <con> thỏa điều kiện". Ghi chú "nhiều nhóm" chỉ hiện khi có nhóm.
+- **Bộ chấm**: `answer_sql` (SQL tính đáp án lúc chấm, phiên chỉ đọc) — mọi số/ngày/chữ nó trả phải có trong câu trả
+  lời (làm tròn 0,5%, có tỷ/triệu 1%; ngày nhiều cách viết). Bắt trường hợp gọi tool đúng mà trả lời sai (M13 lần 1).
+  Sửa báo nhầm số: "3,106 tỷ" là số thập phân; số nằm trong nhãn khoảng ("450000-500000") tính là có trong output tool.
+- `readonly_conninfo()` dùng chung cho lệnh `sql` và `answer_sql`.
+
+Eval lần 2 (04/12, deepseek-flash):
+
+| Bộ | Lần 1 | Lần 2 |
+|---|---|---|
+| main | 13/15 | 13/15 (M13 giờ đúng ngày; trượt M01, M03) |
+| holdout | 5/6 | 4/6 (trượt H01, H06) |
+
+Theo `answer_sql`, số/ngày trong cả 21 câu trả lời đều đúng. 4 câu trượt cùng một kiểu như lần 1: mô hình thêm bộ lọc
+`ad_region` = nước của tiền tệ vào measure chi tiêu (thừa, đổi nghĩa thành "nhà quảng cáo có ít nhất một quảng cáo ở
+nước đó"; số vẫn đúng vì mỗi tiền tệ gắn một nước). Ghi chú mới của tool chưa đủ để mô hình bỏ bộ lọc. H01, H06 đã xem
+khi phân tích → dùng để sửa thì chuyển sang main, viết câu holdout mới.
+
+Test: 262 unit test.
+
 ## Việc tiếp theo
 
-- Người dùng chọn sửa gì trong các phát hiện của agent (ưu tiên: grain tuần — lỗi engine; ghi chú lọc qua quan hệ
-  một-nhiều; mô tả model political_ads), rồi chấm lại bằng skill `dataset-eval` (H02/H05 xoay vòng nếu dùng để sửa).
+- Sửa lỗi bộ lọc thừa ở tool (tổng quát, không sửa prompt), chấm lại; xoay vòng holdout H01/H06.
+- Dọn phát hiện dữ liệu political_ads còn mở (`datasets/political_ads/status.md`): cận trên khoảng chi "≥ 3 triệu USD"
+  = 0, nguồn chỉ giữ 7 năm, tên chỉ khác hoa/thường, giá trị danh sách ở nhắm giới tính/tuổi.
 - Đo bộ công cụ trên dataset 3 trong phiên mới: chỉ gõ `/dataset-onboard <tên> <nguồn>`, đếm số lần phải hướng dẫn
   tay ngoài các điểm dừng.
+- Ý tưởng (09/12): bước tùy chọn tìm kiểu câu hỏi 4 tool không trả lời được (tăng trưởng kỳ trước, phễu, cohort,
+  thời lượng, trung vị) → kiểu chung thêm vào lõi; kiểu riêng khai báo trong YAML (`analyses:`), bắt buộc kèm
+  reconcile + câu eval. Thử trước với phễu trên `thelook.events`.

@@ -104,13 +104,9 @@ def cmd_sql(args):
     ds_<tên> nên viết tên bảng trần. Ghi/xóa đều bị PostgreSQL từ chối."""
     import psycopg
 
-    from .load import schema_name
-    from .settings import pg_conninfo
+    from .settings import readonly_conninfo
 
-    info = pg_conninfo()
-    info["options"] = (f"-c default_transaction_read_only=on -c statement_timeout={args.timeout * 1000} "
-                       f"-c search_path={schema_name(args.dataset)} -c TimeZone=UTC")
-    with psycopg.connect(**info) as conn:
+    with psycopg.connect(**readonly_conninfo(args.dataset, args.timeout)) as conn:
         for sql in [s for s in args.query.split(";") if s.strip()]:
             cur = conn.execute(sql)
             cols = [d.name for d in cur.description or []]

@@ -65,6 +65,11 @@ class InvalidModelTest(unittest.TestCase):
         joined = "\n".join(ctx.exception.errors)
         self.assertIn(expected, joined)
 
+    def test_week_start_needs_week_grain(self):
+        self.assert_error(lambda d: d["dimensions"]["order_date"].update(week_start="sunday"),
+                          "week_start chỉ dùng cho chiều time có grain week")
+        self.assert_error(lambda d: d["dimensions"]["order_date"].update(week_start="friday"), "week_start")
+
     def test_unknown_key_is_rejected(self):
         self.assert_error(lambda d: d["measures"]["revenue"].update(colum="amount"), "measures.revenue.colum")
 

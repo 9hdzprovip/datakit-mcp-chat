@@ -243,7 +243,7 @@ class SqlCommandTest(unittest.TestCase):
         conn.__enter__.return_value = conn
         conn.execute.return_value.description = []
         conn.execute.return_value.fetchmany.return_value = []
-        with mock.patch("datakit.settings.pg_conninfo", return_value={"host": "h"}), \
+        with mock.patch("datakit.settings.pg_conninfo", side_effect=lambda: {"host": "h"}), \
                 mock.patch("psycopg.connect", return_value=conn) as connect, \
                 mock.patch("sys.stdout"):
             self.assertEqual(cli.main(["sql", "demo", "SELECT 1; SELECT 2", "--timeout", "5"]), 0)

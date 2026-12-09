@@ -107,6 +107,35 @@ class NumberTest(unittest.TestCase):
         self.assertEqual(ev.unverified_numbers("Doanh thu 8.128.346,70, lãi 4,22 triệu", calls), [])
         self.assertEqual(ev.unverified_numbers("Doanh thu 9.000.000", calls), ["9.000.000"])
 
+    def test_scaled_number_with_one_separator_is_decimal(self):
+        """'3,106 tỷ' là 3,106 × 10⁹, không phải 3106 tỷ."""
+        self.assertEqual([v for _, v, _ in ev.answer_numbers("tổng 3,106 tỷ USD")], [3.106e9])
+
+    def test_numbers_inside_tool_strings_count(self):
+        calls = [call(output={"rows": [{"impressions": "450000-500000", "ads": 12}]})]
+        self.assertEqual(ev.unverified_numbers("khoảng 450.000–500.000 lượt", calls), [])
+
+
+class AnswerSqlTest(unittest.TestCase):
+    """answer_sql: mọi giá trị đáp án (tính bằng SQL lúc chấm) phải có trong câu trả lời."""
+
+    def test_numbers_with_rounding_and_scale(self):
+        answer = "Tổng chi là 3,47 tỷ USD (3.471.094.000), gồm 1.642.734 quảng cáo."
+        self.assertEqual(ev.missing_values(answer, [3471094000, 1642734]), [])
+        self.assertEqual(ev.missing_values(answer, [3600000000]), ["3600000000"])
+
+    def test_dates_in_several_formats(self):
+        from datetime import date
+        d = date(2026, 11, 29)
+        for answer in ("tuần cuối bắt đầu 2026-11-29", "tuần 29/11/2026", "Chủ nhật 29/11"):
+            with self.subTest(answer=answer):
+                self.assertEqual(ev.missing_values(answer, [d]), [])
+        self.assertEqual(ev.missing_values("tuần cuối bắt đầu 23/11/2026", [d]), ["2026-11-29"])
+
+    def test_text_case_insensitive_and_nulls_skipped(self):
+        self.assertEqual(ev.missing_values("Bang CA đứng đầu", ["ca", None]), [])
+        self.assertEqual(ev.missing_values("Bang TX đứng đầu", ["CA"]), ["CA"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -172,6 +172,8 @@ def dimension_sql(m, name, grain=None):
         if grain not in d.grains:
             raise CompileError(f"chiều '{name}' không có độ chi tiết '{grain}'; chọn một trong {d.grains}")
         local = f"({col} AT TIME ZONE 'UTC')" if col_type == "timestamp" else col
+        if grain == "week" and d.week_start == "sunday":    # date_trunc('week') luôn ra thứ Hai
+            return f"(date_trunc('week', {local} + interval '1 day') - interval '1 day')::date", None, d.entity
         return f"date_trunc('{grain}', {local})::date", None, d.entity
     if grain is not None:
         raise CompileError(f"chỉ chiều thời gian mới có grain; '{name}' là chiều {d.type}")
@@ -493,12 +495,45 @@ def compile_stats(m, dataset, req: Request) -> Compiled:
 
     notes = []
     for name, is_overlap in overlap.items():
-        if is_overlap:
+        if is_overlap and groups:
             what = m.entities[m.measures[name].entity].description
             notes.append(f"{name}: một {what} (hoặc một giá trị được đếm) có thể thuộc nhiều nhóm, nên không cộng "
                          "các nhóm với nhau; tổng thật xem totals.")
+    notes += _downward_notes(m, req)
     return Compiled(sql=sql, params=params, group_columns=[g.dimension for g in req.group_by],
                     measure_columns=list(req.measures), share_columns=share_columns, overlap=overlap, notes=notes)
+
+
+def _downward_child(m, base, entity):
+    """Entity cuối cùng đi xuống (một → nhiều) trên đường từ base tới entity; None nếu chỉ đi lên."""
+    child = None
+    for nxt, direction, _ in tree_path(m, base, entity) or []:
+        if direction == "down":
+            child = nxt
+    return child
+
+
+def _downward_notes(m, req):
+    """Lọc/nhóm theo chiều của entity "con" đổi nghĩa measure của entity "cha": tính mọi cha có ít nhất một con thỏa
+    điều kiện (vd. tổng của cả <cha>, không chỉ phần gắn với <con> đó). Ghi rõ để mô hình không đọc nhầm."""
+    by_base = {}
+    for name in req.measures:
+        by_base.setdefault(m.measures[name].entity, []).append(name)
+    notes = []
+    for base, names in by_base.items():
+        parent = m.entities[base].description
+        for kind, dims in (("lọc", dict.fromkeys(f.dimension for f in req.filters)),
+                           ("nhóm", dict.fromkeys(g.dimension for g in req.group_by))):
+            for dim in dims:
+                child = _downward_child(m, base, m.dimensions[dim].entity)
+                if child is None:
+                    continue
+                c = m.entities[child].description
+                what = (f"tính TOÀN BỘ mỗi {parent} có ít nhất một {c} thỏa điều kiện" if kind == "lọc" else
+                        f"mỗi {parent} được tính trọn vào mọi nhóm mà nó có ít nhất một {c}")
+                notes.append(f"{', '.join(names)}: {kind} theo '{dim}' (thuộc {c}; một {parent} có nhiều {c}) nên "
+                             f"{what}, không phải chỉ phần gắn với {c} đó.")
+    return notes
 
 
 # --- Đọc yêu cầu từ dict (tool MCP, file reconcile.yaml) ---------------------------------------------------------

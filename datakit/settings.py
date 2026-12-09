@@ -38,3 +38,14 @@ def pg_conninfo(prefix="PG"):
         raise RuntimeError("Thiếu biến môi trường: " + ", ".join(missing) + " (đặt trong .env)")
     return {"host": env["HOST"] or "127.0.0.1", "port": int(env["PORT"] or 5432), "dbname": env["DATABASE"],
             "user": env["USER"], "password": env["PASSWORD"], "connect_timeout": 10}
+
+
+def readonly_conninfo(dataset, timeout=60):
+    """Phiên chỉ đọc trên schema của dataset (lệnh `sql`, đáp án answer_sql khi chấm): ghi/xóa bị PostgreSQL từ chối,
+    tên bảng viết trần nhờ search_path."""
+    from .load import schema_name
+
+    info = pg_conninfo()
+    info["options"] = (f"-c default_transaction_read_only=on -c statement_timeout={int(timeout * 1000)} "
+                       f"-c search_path={schema_name(dataset)} -c TimeZone=UTC")
+    return info

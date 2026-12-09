@@ -21,6 +21,8 @@ compiler, nên:
 - Bỏ nhóm mà mọi measure đều rỗng (NULL hoặc đếm 0).
 - Thời gian: cột timestamp nhóm theo ngày UTC (`date_trunc('<grain>', col AT TIME ZONE 'UTC')::date`); lọc `lte`
   ngày d nghĩa là `< d + 1 ngày`. Cột date nhóm bằng `date_trunc('<grain>', col)::date`.
+  Grain `week`: nhãn là ngày đầu tuần — thứ Hai, hoặc Chủ nhật nếu dimension có `week_start: sunday`. Kiểm bằng
+  cách khác compiler (vd. cột vốn là ngày đầu tuần thì nhóm theo chính cột đó).
 - Bucket: nhãn "< a", "a–b" (b = cận trên − 1 với số nguyên), "x+".
 - `contains` = ILIKE '%giá trị%'.
 - Hai measure khác entity gốc: tính riêng từng entity rồi ghép theo nhóm.

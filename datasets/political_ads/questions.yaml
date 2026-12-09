@@ -3,16 +3,22 @@
 # main: dùng khi phát triển. holdout: viết cùng lúc với main (04/12/2026), TRƯỚC lần chạy đầu tiên, chỉ để đo —
 # không sửa tool/prompt dựa trên một câu holdout; câu nào đã dùng để sửa thì chuyển sang main và viết câu mới.
 # Định dạng expect/answer_has: xem datasets/thelook/questions.yaml.
+# answer_sql: câu SELECT tính đáp án trên dữ liệu đã nạp lúc chấm; mọi giá trị nó trả phải có trong câu trả lời (số
+# làm tròn 0,5%, có tỷ/triệu 1%; ngày nhiều cách viết). Thêm 04/12 sau lần chạy 1 (M13 gọi tool đúng nhưng trả lời
+# sai ngày mà vẫn đạt); thêm cho MỌI câu có đáp án rõ, không riêng câu trượt.
 
 main:
   M01:
     q: Tổng chi tiêu cho quảng cáo chính trị ở Mỹ là bao nhiêu?
+    answer_sql: "SELECT sum(spend_usd) FROM weekly_spend"
     expect: {tool: query, measures: [spend_usd], group_by: []}
   M02:
     q: Top 10 nhà quảng cáo chi nhiều tiền nhất ở Mỹ
+    answer_sql: "SELECT a.advertiser_name, sum(w.spend_usd) FROM weekly_spend w JOIN advertisers a USING (advertiser_id) GROUP BY 1 ORDER BY 2 DESC LIMIT 1"
     expect: {tool: query, measures: [spend_usd], group_by: [advertiser]}
   M03:
     q: Chi tiêu quảng cáo ở Mỹ theo từng tháng năm 2024
+    answer_sql: "SELECT sum(spend_usd) FROM weekly_spend WHERE week_start_date BETWEEN '2024-01-01' AND '2024-12-31' GROUP BY date_trunc('month', week_start_date) ORDER BY 1 DESC LIMIT 3"
     expect:
       tool: query
       measures: [spend_usd]
@@ -20,30 +26,35 @@ main:
       date_range: {dimension: spend_week, from: "2024-01-01", to: "2024-12-31"}
   M04:
     q: Có bao nhiêu quảng cáo chạy ở Ấn Độ?
+    answer_sql: "SELECT count(*) FROM ads WHERE regions = 'IN'"
     expect: {tool: query, measures: [ads], filters: [{dimension: ad_region, value: IN}]}
   M05:
     q: Quảng cáo video, hình ảnh và chữ chiếm tỷ lệ bao nhiêu?
     expect: {tool: query, measures: [ads], group_by: [ad_type]}
   M06:
     q: Đảng Bharatiya Janata Party đã chi bao nhiêu tiền quảng cáo?
+    answer_sql: "SELECT sum(w.spend_inr) FROM weekly_spend w JOIN advertisers a USING (advertiser_id) WHERE a.advertiser_name = 'Bharatiya Janata Party'"
     expect:
       any:
         - {tool: query, measures: [spend_inr], filters: [{dimension: advertiser, value: Bharatiya Janata Party}]}
         - {tool: query, measures: [spend_inr], filters: [{dimension: advertiser, op: contains}]}
   M07:
     q: Bang nào ở Mỹ có tổng chi quảng cáo chính trị cao nhất?
+    answer_sql: "SELECT sum(spend_usd) FROM geo_spend WHERE country = 'US' AND country_subdivision_primary IS NOT NULL GROUP BY country_subdivision_primary ORDER BY 1 DESC LIMIT 1"
     expect:
       any:
         - {tool: query, measures: [geo_spend_usd], group_by: [geo_state]}
         - {tool: query, measures: [geo_spend_usd], group_by: [geo_state], filters: [{dimension: geo_country, value: US}]}
   M08:
     q: Có bao nhiêu nhà quảng cáo ở Brazil?
+    answer_sql: "SELECT count(*) FROM advertisers WHERE regions = 'BR'"
     expect:
       any:
         - {tool: query, measures: [advertisers], filters: [{dimension: advertiser_region, value: BR}]}
         - {tool: query, measures: [advertisers], filters: [{dimension: ad_region, value: BR}]}
   M09:
     q: Có bao nhiêu quảng cáo chỉ nhắm tới nữ giới?
+    answer_sql: "SELECT count(*) FROM ads WHERE gender_targeting = 'Female'"
     expect: {tool: query, measures: [ads], filters: [{dimension: gender_targeting, value: Female}]}
   M10:
     q: Cho tôi xem 5 quảng cáo mới nhất của BIDEN FOR PRESIDENT
@@ -53,9 +64,11 @@ main:
         - {tool: records, entity: ads, filters: [{dimension: advertiser, op: contains}]}
   M11:
     q: Chi tiêu quảng cáo chính trị ở Úc theo từng năm
+    answer_sql: "SELECT sum(spend_aud) FROM weekly_spend GROUP BY date_trunc('year', week_start_date) HAVING sum(spend_aud) > 0 ORDER BY 1 DESC LIMIT 3"
     expect: {tool: query, measures: [spend_aud], group_by: ["spend_week:year"]}
   M12:
     q: Số quảng cáo bắt đầu chạy ở Mỹ theo quý năm 2024
+    answer_sql: "SELECT count(*) FROM ads WHERE regions = 'US' AND first_served_timestamp >= '2024-01-01' AND first_served_timestamp < '2025-01-01' GROUP BY date_trunc('quarter', first_served_timestamp) ORDER BY 1"
     expect:
       tool: query
       measures: [ads]
@@ -64,6 +77,7 @@ main:
       date_range: {dimension: first_served_date, from: "2024-01-01", to: "2024-12-31"}
   M13:
     q: Dữ liệu chi tiêu có đến tuần nào?
+    answer_sql: "SELECT max(week_start_date) FROM weekly_spend"
     expect:
       any:
         - {tool: describe}
@@ -80,18 +94,21 @@ main:
 holdout:
   H01:
     q: Năm 2020 ở Mỹ đã chi bao nhiêu cho quảng cáo chính trị?
+    answer_sql: "SELECT sum(spend_usd) FROM weekly_spend WHERE week_start_date BETWEEN '2020-01-01' AND '2020-12-31'"
     expect:
       any:
         - {tool: query, measures: [spend_usd], group_by: [], date_range: {dimension: spend_week, from: "2020-01-01", to: "2020-12-31"}}
         - {tool: query, measures: [spend_usd], group_by: ["spend_week:year"]}
   H02:
     q: Nhà quảng cáo nào ở Ấn Độ chi nhiều nhất?
+    answer_sql: "SELECT a.advertiser_name, sum(w.spend_inr) FROM weekly_spend w JOIN advertisers a USING (advertiser_id) GROUP BY 1 ORDER BY 2 DESC LIMIT 1"
     expect:
       any:
         - {tool: query, measures: [spend_inr], group_by: [advertiser]}
         - {tool: query, measures: [spend_inr], group_by: [advertiser], filters: [{dimension: advertiser_region, value: IN}]}
   H03:
     q: Bao nhiêu quảng cáo có dưới 1000 lượt hiển thị?
+    answer_sql: "SELECT count(*) FROM ads WHERE impressions = '0-1000'"
     expect:
       any:
         - {tool: query, measures: [ads], filters: [{dimension: impressions, value: "0-1000"}]}
@@ -104,9 +121,11 @@ holdout:
         - {tool: query, measures: [advertisers], filters: [{dimension: ad_type, value: VIDEO}, {dimension: advertiser_region, value: MX}]}
   H05:
     q: Ước tính chi tiêu của các quảng cáo chạy ở Mỹ nằm trong khoảng nào?
+    answer_sql: "SELECT sum(spend_range_min_usd), sum(spend_range_max_usd) FROM ads WHERE regions IN ('US', 'GB, US')"
     expect: {tool: query, measures: [ad_spend_min_usd, ad_spend_max_usd], filters: [{dimension: ad_region, value: US}]}
   H06:
     q: Chi tiêu quảng cáo ở Brazil theo tháng trong năm 2022
+    answer_sql: "SELECT sum(spend_brl) FROM weekly_spend WHERE week_start_date BETWEEN '2022-01-01' AND '2022-12-31' GROUP BY date_trunc('month', week_start_date) HAVING sum(spend_brl) > 0 ORDER BY 1 DESC LIMIT 3"
     expect:
       tool: query
       measures: [spend_brl]

@@ -35,7 +35,9 @@ relationships:                      # luôn nhiều → một; mỗi cặp entit
 measures:
   <tên>: {entity, agg: count|count_distinct|sum|avg|min|max|derived, column, where, description, format}
 dimensions:
-  <tên>: {entity, column, type: category|boolean|bucket|time, description, bins, grains, searchable}
+  <tên>: {entity, column, type: category|boolean|bucket|time, description, bins, grains, week_start, searchable}
+                                    # week_start: sunday khi cột tuần bắt đầu Chủ nhật (mặc định thứ Hai);
+                                    # kiểm bằng extract(dow) sau khi nạp
 default_time: <dimension time>
 split_by: <dimension category ít giá trị>    # tùy chọn: chia câu quá nặng theo chiều này
 not_available: [<thứ người dùng hay hỏi mà dữ liệu không có>]

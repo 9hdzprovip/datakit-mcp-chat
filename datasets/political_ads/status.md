@@ -106,3 +106,19 @@ Nguồn: `bigquery-public-data.google_political_ads`. Bắt đầu 04/12/2026 (d
   `spend_week` nhưng bảng nặng (`ads`) không nối tới được nên gợi ý chia khi quá giờ không dùng được; thiếu measure
   số nhà quảng cáo có chi tiêu trong kỳ.
 - Báo sai: cho rằng "GB, US" không có trong dữ liệu (có, 1 quảng cáo).
+
+## Eval lần 2 (04/12, sau khi sửa: grain tuần `week_start`, ghi chú lọc/nhóm qua một-nhiều, NULL có kiểu, mô tả model; bộ chấm thêm `answer_sql`)
+
+| Bộ | Lần 1 | Lần 2 | Ghi chú |
+|---|---|---|---|
+| main | 13/15 | 13/15 | M13 giờ trả lời đúng (tuần cuối 29/11/2026, đầu 27/05/2018); trượt M01, M03 |
+| holdout | 5/6 | 4/6 | trượt H01, H06 (H02 lần này đạt) |
+
+- Bộ chấm mới: 16 câu có `answer_sql` → **mọi câu trả lời đều đúng số/ngày** (answer_missing rỗng ở cả 21 câu). Lần 1 chưa có
+  `answer_sql` nên M13 (sai ngày) bị chấm đạt; điểm hai lần không so trực tiếp được về phần nội dung.
+- 4 câu trượt cùng một kiểu như lần 1: mô hình thêm bộ lọc `ad_region` = nước của tiền tệ vào measure chi tiêu. Tool đã
+  ghi chú rõ nghĩa ("tính TOÀN BỘ mỗi … có ít nhất một quảng cáo thỏa điều kiện"), mô hình vẫn lọc; số ra đúng vì mỗi
+  tiền tệ gắn đúng một nước. Bộ chấm đánh trượt vì bộ lọc thừa đổi nghĩa. Chưa quyết: chấp nhận lọc này trong `expect`
+  (đúng ở dataset này) hay sửa tool (vd. cảnh báo mạnh hơn/gợi ý bỏ bộ lọc khi nó không làm đổi kết quả).
+- Câu holdout H01, H06 đã xem để phân tích → nếu dùng để sửa thì chuyển sang main, viết câu holdout mới.
+- Câu ghi chú đọc hơi nặng ("một chi tiêu một tuần của một nhà quảng cáo") vì ghép từ `description` của entity.

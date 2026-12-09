@@ -98,6 +98,22 @@ class FanoutTest(unittest.TestCase):
         self.assertIn('"t_products"."category" = %s::text', c.sql)
         self.assertEqual(c.params, ["Jeans"])
 
+    def test_filter_on_child_says_what_is_counted(self):
+        """Lọc theo chiều của entity con trên measure của entity cha đổi nghĩa thành "cha có ít nhất một con thỏa"
+        → ghi chú rõ; không nhóm thì không có ghi chú "nhiều nhóm"."""
+        c = stats(["customers", "avg_age"], filters=[("category", "eq", "Jeans")])
+        notes = " ".join(c.notes)
+        self.assertIn("category", notes)
+        self.assertIn("có ít nhất một dòng hàng", notes)
+        self.assertIn("customers, avg_age", notes)
+        self.assertNotIn("nhiều nhóm", notes)
+        # Lọc đi lên (thuộc tính của cha) không đổi nghĩa → không ghi chú.
+        self.assertEqual(stats(["revenue"], filters=[("country", "eq", "VN")]).notes, [])
+
+    def test_group_on_child_says_parent_counted_in_each_group(self):
+        c = stats(["orders"], ["category"])
+        self.assertTrue(any("có ít nhất một dòng hàng" in n and "category" in n for n in c.notes))
+
     def test_single_count_distinct_dedupes_first(self):
         c = stats(["statuses"], ["country"])
         self.assertIn('SELECT DISTINCT "t_customers"."country" AS "g0", "t_orders"."status" AS "v0"', c.sql)
@@ -175,6 +191,20 @@ class DimensionTest(unittest.TestCase):
             stats(["orders"], [("order_date", "week")])
         with self.assertRaises(CompileError):
             stats(["orders"], [("country", "month")])
+
+    def test_week_start(self):
+        """Tuần mặc định bắt đầu thứ Hai (date_trunc); week_start: sunday → nhãn là Chủ nhật đầu tuần."""
+        import copy
+        raw = copy.deepcopy(MODEL)
+        raw["dimensions"]["order_date"]["grains"] = ["day", "week", "month"]
+        monday = compile_stats(spec.parse_model(raw), "shop", Request(["orders"], [GroupBy("order_date", "week")]))
+        self.assertIn("date_trunc('week', (\"t_orders\".\"created_at\" AT TIME ZONE 'UTC'))::date", monday.sql)
+        raw["dimensions"]["order_date"]["week_start"] = "sunday"
+        sunday = compile_stats(spec.parse_model(raw), "shop", Request(["orders"], [GroupBy("order_date", "week")]))
+        self.assertIn("(date_trunc('week', (\"t_orders\".\"created_at\" AT TIME ZONE 'UTC') + interval '1 day') "
+                      "- interval '1 day')::date", sunday.sql)
+        month = compile_stats(spec.parse_model(raw), "shop", Request(["orders"], [GroupBy("order_date", "month")]))
+        self.assertIn("date_trunc('month', (\"t_orders\".\"created_at\" AT TIME ZONE 'UTC'))::date", month.sql)
 
     def test_time_default_grain_is_month(self):
         self.assertIn("date_trunc('month'", stats(["orders"], ["order_date"]).sql)

@@ -92,3 +92,15 @@ cases:
     request: {measures: [avg_days_running], group_by: [gender_targeting], limit: 100}
     sql: |
       SELECT gender_targeting, AVG(num_of_days) FROM {schema}.ads GROUP BY 1
+
+  - label: chi tiêu USD theo tuần (week_start sunday → nhãn = ngày Chủ nhật đầu tuần, đúng giá trị cột)
+    request:
+      measures: [spend_usd]
+      group_by: ["spend_week:week"]
+      filters: [{dimension: spend_week, op: gte, value: "2026-09-01"}]
+      limit: 100
+    sql: |
+      SELECT week_start_date, SUM(spend_usd)
+      FROM {schema}.weekly_spend
+      WHERE week_start_date >= '2026-09-01'
+      GROUP BY 1
