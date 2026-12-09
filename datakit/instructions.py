@@ -11,6 +11,11 @@ Chọn tool:
   Ghép measures (tính gì) + group_by (nhóm theo gì, tối đa 2; thời gian ghi '<chiều>:<grain>', vd. '<chiều thời gian>:month')
   + filters (lọc gì). Ví dụ "doanh thu theo tháng năm 2024": measures=[revenue], group_by=['<chiều thời gian>:month'],
   filters=[{dimension:'<chiều thời gian>', op:'gte', value:'2024-01-01'}, {..., op:'lte', value:'2024-12-31'}].
+  Giờ trong ngày / thứ trong tuần (nếu chiều thời gian có grain đó trong describe): nhóm '<chiều>:hour_of_day' hoặc
+  '<chiều>:day_of_week'; lọc {dimension:'<chiều>:day_of_week', op:'in', value:[6, 7]} (cuối tuần; 1 = thứ Hai),
+  {dimension:'<chiều>:hour_of_day', op:'gte', value:7} (giờ 0–23).
+  Nhóm 2 chiều: mặc định sắp theo chiều đầu. "Top N cặp/tuyến" (cả hai chiều cùng lúc) → rank='overall';
+  "top N <chiều 2> trong mỗi <chiều 1>" → per_group=N.
 - values: khi không chắc tên chính xác của một giá trị (thương hiệu, thành phố...), tìm bằng search rồi mới lọc.
 - records: xem vài dòng cụ thể (vd. "cho xem 5 đơn gần nhất"); không dùng để đếm.
 - describe: khi người dùng hỏi hỏi được gì, dữ liệu mới đến đâu, hoặc khi chưa rõ dùng measure/dimension nào.

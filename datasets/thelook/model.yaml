@@ -244,8 +244,8 @@ dimensions:
     entity: events
     column: created_at
     type: time
-    grains: [day, week, month, quarter, year]
-    description: ngày của sự kiện web
+    grains: [day, week, month, quarter, year, hour_of_day, day_of_week]
+    description: ngày của sự kiện web (giờ trong ngày, thứ trong tuần tính theo UTC)
   browser:
     entity: events
     column: browser
@@ -276,8 +276,8 @@ dimensions:
     entity: orders
     column: created_at
     type: time
-    grains: [day, week, month, quarter, year]
-    description: ngày đặt đơn
+    grains: [day, week, month, quarter, year, hour_of_day, day_of_week]
+    description: ngày đặt đơn (giờ trong ngày, thứ trong tuần tính theo UTC)
   signup_date:
     entity: users
     column: created_at

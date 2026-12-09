@@ -94,9 +94,10 @@ main:
         - {tool: records, entity: trips, filters: [{dimension: start_station, op: in}]}
         - {tool: records, entity: trips, filters: [{dimension: start_station, op: contains}]}
   M15:
+    # 09/12: engine có thêm giờ trong ngày (trước đó câu này là "dữ liệu không có").
     q: Giờ cao điểm trong ngày là mấy giờ?
-    expect: {none_ok: true, any: [{tool: describe}]}
-    answer_has: ["không có", "không hỗ trợ", "chưa có", "không thể"]
+    answer_sql: "SELECT extract(hour from start_date AT TIME ZONE 'UTC')::int FROM trips GROUP BY 1 ORDER BY count(*) DESC LIMIT 1"
+    expect: {tool: query, measures: [trips], group_by: ["trip_start:hour_of_day"]}
   M16:
     q: Năm 2018 có bao nhiêu chuyến thuộc chương trình Bike Share for All?
     answer_sql: "SELECT count(*) FROM trips WHERE bike_share_for_all_trip = 'Yes' AND (start_date AT TIME ZONE 'UTC') >= '2018-01-01'"

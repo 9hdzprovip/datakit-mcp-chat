@@ -11,6 +11,7 @@ phải được chứng minh là dùng được trên việc thật, không ch�
 |---|---|---|---|
 | Crawl dữ liệu ads từ BigQuery | `crawl-data` | — | `cost-safety`; hook hỏi duyệt `--execute`, `bq query` |
 | Dựng chatbot cho dataset mới | `dataset-onboard` | `model-reviewer`, `data-auditor`, `reconcile-writer` | `privacy`, `datakit-core` |
+| Tìm câu chatbot chưa trả lời được, lấp bằng khả năng chung | `dataset-discover` → `datakit-extend` | `user-questions` | `datakit-core`, `eval-integrity` |
 | Viết/sửa tool MCP | `mcp-tool`, `datakit-extend` | `mcp-tester` | hook hỏi khi sửa code ads; hook chạy test rò tên sau khi sửa lõi |
 | Cải tiến chatbot trên LibreChat | `librechat-tune`, `dataset-eval` | `eval-analyst` | `eval-integrity` |
 | Deploy và test local (Docker) | `local-deploy` | `stack-doctor` | `docker-local`; hook hỏi duyệt lệnh xóa volume |
@@ -55,6 +56,7 @@ Rule và hook bổ sung nhau: rule nói lý do và bao cả trường hợp máy
 |---|---|---|
 | `dataset-onboard` | 9 bước, 3 điểm dừng hỏi (duyệt model, query tính tiền, kết quả eval), trạng thái lưu để làm tiếp phiên sau | dataset 2 `political_ads` dựng từ đầu bằng skill: 4 bảng, 2 triệu dòng, reconcile 10/10, main 13/15, holdout 5/6; 8 chỗ skill phải sửa được ghi lại và đã đưa vào skill (bên dưới) |
 | `datakit-extend` | thiết kế tổng quát → test trước → check + reconcile MỌI dataset → ghi lại | quy trình này là cách đã làm khóa nhiều cột cho political_ads (spec/load/compiler/tools + test, thelook reconcile vẫn 10/10) |
+| `dataset-discover` | agent viết câu hỏi chỉ từ profile nguồn → dịch sang lời gọi tool → gọi thật → xếp loại A/B/C/D → DỪNG HỎI trước khi mở rộng engine | (xem `datasets/sf_bikeshare/discovery.md`) |
 | `dataset-eval` | chạy main/holdout, agent eval-analyst phân loại, sửa theo thứ tự tool > model > bộ chấm, xoay vòng holdout | dùng các bước của thelook (sửa tool M10, sửa bộ chấm H05 ghi điểm trước/sau) và political_ads lần 1 |
 
 Bài học từ dataset 2 đã đưa vào `dataset-onboard`: che tay cột cá nhân profile không nhận ra; mỗi đơn vị/tiền tệ

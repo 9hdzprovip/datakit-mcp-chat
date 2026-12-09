@@ -124,3 +124,77 @@ cases:
       JOIN {schema}.products p ON p.id = v.product_id
       WHERE i.status = 'Returned' AND p.brand ILIKE '%levi%'
       GROUP BY 1
+
+  # Thứ trong tuần (grain day_of_week): SQL tay lấy thứ bằng EXTRACT(isodow)/to_char(... 'ID') trên created_at AT TIME
+  # ZONE 'UTC', nhãn tra từ mảng theo ISO 1 = Thứ Hai … 7 = Chủ nhật. Reconcile so TẬP dòng (không kiểm thứ tự dòng).
+  - label: doanh thu và số đơn theo tháng, chỉ đơn đặt thứ Bảy/Chủ nhật nửa đầu 2024 (lọc day_of_week in [6,7] + khoảng ngày, hai entity gốc)
+    request:
+      measures: [revenue, orders]
+      group_by: ["order_date:month"]
+      filters:
+        - {dimension: "order_date:day_of_week", op: in, value: [6, 7]}
+        - {dimension: order_date, op: gte, value: "2024-01-01"}
+        - {dimension: order_date, op: lte, value: "2024-06-30"}
+      limit: 100
+    sql: |
+      SELECT m, MAX(r), MAX(n) FROM (
+        SELECT date_trunc('month', o.created_at AT TIME ZONE 'UTC')::date m,
+               SUM(i.sale_price) FILTER (WHERE i.status NOT IN ('Cancelled', 'Returned')) r, NULL::bigint n
+        FROM {schema}.order_items i JOIN {schema}.orders o ON o.order_id = i.order_id
+        WHERE EXTRACT(isodow FROM o.created_at AT TIME ZONE 'UTC') IN (6, 7)
+          AND o.created_at >= '2024-01-01 00:00+00' AND o.created_at < '2024-07-01 00:00+00'
+        GROUP BY 1
+        UNION ALL
+        SELECT date_trunc('month', created_at AT TIME ZONE 'UTC')::date, NULL, COUNT(*)
+        FROM {schema}.orders
+        WHERE EXTRACT(isodow FROM created_at AT TIME ZONE 'UTC') IN (6, 7)
+          AND created_at >= '2024-01-01 00:00+00' AND created_at < '2024-07-01 00:00+00'
+        GROUP BY 1
+      ) u GROUP BY 1
+
+  - label: sự kiện, số phiên, sự kiện mua theo thứ trong tuần (day_of_week, nhãn tên thứ, count_distinct + where)
+    request: {measures: [events, sessions, purchase_events], group_by: ["event_date:day_of_week"], limit: 100}
+    sql: |
+      SELECT (ARRAY['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'])
+               [to_char(created_at AT TIME ZONE 'UTC', 'ID')::int],
+             COUNT(*), COUNT(DISTINCT session_id), COUNT(*) FILTER (WHERE event_type = 'purchase')
+      FROM {schema}.events GROUP BY 1
+
+  # Xếp hạng trong nhóm (per_group N): mỗi giá trị của chiều thứ nhất giữ N dòng có measure đầu lớn nhất (hòa thì
+  # theo chiều 2 tăng dần); nhóm có measure rỗng bị bỏ trước khi xếp. SQL tay dùng row_number() theo chiều 1.
+  # Đã kiểm bằng datakit sql: không có hòa ở ranh giới (khoảng cách hạng 2–3 nhỏ nhất 33,36 ở Pants & Capris;
+  # hạng 1–2 mỗi phòng ban cách nhau > 4000).
+  - label: top 2 thương hiệu doanh thu cao nhất mỗi danh mục (per_group 2, đi lên qua món hàng kho)
+    request: {measures: [revenue], group_by: [category, brand], per_group: 2, limit: 100}
+    sql: |
+      SELECT category, brand, r FROM (
+        SELECT g.*, row_number() OVER (PARTITION BY category ORDER BY r DESC, brand) AS rn
+        FROM (
+          SELECT p.category, p.brand,
+                 SUM(i.sale_price) FILTER (WHERE i.status NOT IN ('Cancelled', 'Returned')) AS r
+          FROM {schema}.order_items i
+          LEFT JOIN {schema}.inventory_items v ON v.id = i.inventory_item_id
+          LEFT JOIN {schema}.products p ON p.id = v.product_id
+          GROUP BY 1, 2
+        ) g
+        WHERE r IS NOT NULL
+      ) x
+      WHERE rn <= 2
+
+  - label: danh mục lãi nhất mỗi phòng ban (derived profit, per_group 1)
+    request: {measures: [profit], group_by: [department, category], per_group: 1, limit: 100}
+    sql: |
+      SELECT department, category, pr FROM (
+        SELECT g.*, row_number() OVER (PARTITION BY department ORDER BY pr DESC, category) AS rn
+        FROM (
+          SELECT p.department, p.category,
+                 SUM(i.sale_price) FILTER (WHERE i.status NOT IN ('Cancelled', 'Returned'))
+                 - SUM(v.cost) FILTER (WHERE i.status NOT IN ('Cancelled', 'Returned')) AS pr
+          FROM {schema}.order_items i
+          LEFT JOIN {schema}.inventory_items v ON v.id = i.inventory_item_id
+          LEFT JOIN {schema}.products p ON p.id = v.product_id
+          GROUP BY 1, 2
+        ) g
+        WHERE pr IS NOT NULL
+      ) x
+      WHERE rn <= 1

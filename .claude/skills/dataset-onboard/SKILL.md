@@ -108,6 +108,10 @@ test, chạy lại reconcile của MỌI dataset); lỗi SQL tay → sửa SQL t
 
 ### 8. Bộ câu hỏi và đánh giá → báo kết quả
 
+Tùy chọn trước bước này: skill `dataset-discover` tìm kiểu câu người dùng sẽ hỏi mà chatbot chưa trả lời được
+(thiếu khai báo model / thiếu khả năng engine) và lấp sau khi người dùng duyệt.
+
+
 Viết `datasets/<tên>/questions.yaml` (mẫu: thelook): `main` ~15 câu, `holdout` ~6 câu khác kiểu, viết CẢ HAI trước
 lần chạy đầu. Phủ: tổng, top N, chuỗi thời gian có lọc ngày, lọc theo giá trị phải tra (values), so sánh 2 nhóm, tỷ
 lệ, records, câu hỏi về thứ dữ liệu không có.

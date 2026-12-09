@@ -17,7 +17,7 @@ Mỗi bộ dữ liệu là một MCP server trong LibreChat:
 | `sf_bikeshare` | Xe đạp công cộng San Francisco, 2013–2018 | "Số chuyến theo năm", "Top 10 trạm xuất phát" | [datasets/sf_bikeshare](../../datasets/sf_bikeshare/README.md) |
 
 Đọc trang mô tả của dataset trước khi hỏi: mỗi bộ có những thứ KHÔNG có (vd. political_ads không quy đổi tiền tệ,
-sf_bikeshare không có giờ trong ngày).
+sf_bikeshare không có khu vực của chuyến đi).
 
 ## 2. Lần đầu: tạo agent
 
@@ -41,6 +41,7 @@ Mỗi agent một dataset: gắn nhiều server vào một agent thì mô hình 
 | Theo thời gian | "Số chuyến theo tháng trong năm 2017", "Chi tiêu theo quý năm 2024" |
 | Lọc theo tên | "Năm 2015 có bao nhiêu chuyến từ trạm Steuart at Market?" (không cần gõ đúng tên; chatbot tự tra) |
 | So sánh | "Lợi nhuận gộp của hàng nam so với hàng nữ" |
+| Giờ, thứ trong tuần | "Giờ cao điểm là mấy giờ?", "Cuối tuần có bao nhiêu chuyến?" (thelook, sf_bikeshare) |
 | Xem vài dòng cụ thể | "Cho tôi xem 5 đơn hàng gần nhất bị hoàn" |
 
 Mẹo:

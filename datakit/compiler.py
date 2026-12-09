@@ -41,6 +41,13 @@ class Filter:
     dimension: str
     op: str
     value: object = None
+    part: str | None = None         # lọc theo một phần của chiều thời gian: hour_of_day, day_of_week
+
+
+# Thứ trong tuần theo ISO (1 = thứ Hai … 7 = Chủ nhật): nhãn khi nhóm, và tên nhận được khi lọc.
+WEEKDAYS = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật")
+PART_OPS = {"eq", "ne", "in", "not_in", "gt", "gte", "lt", "lte"}
+PART_RANGE = {"hour_of_day": (0, 23), "day_of_week": (1, 7)}
 
 
 @dataclass
@@ -51,6 +58,8 @@ class Request:
     sort: str = "desc"
     limit: int = 50
     offset: int = 0
+    rank: str = "auto"              # nhóm 2 chiều: auto (theo chiều đầu, rồi số đo) | overall (top cặp toàn bộ)
+    per_group: int | None = None    # nhóm 2 chiều: chỉ giữ N dòng đầu trong mỗi nhóm của chiều đầu
 
 
 @dataclass
@@ -172,6 +181,12 @@ def dimension_sql(m, name, grain=None):
         if grain not in d.grains:
             raise CompileError(f"chiều '{name}' không có độ chi tiết '{grain}'; chọn một trong {d.grains}")
         local = f"({col} AT TIME ZONE 'UTC')" if col_type == "timestamp" else col
+        if grain == "hour_of_day":
+            return f"extract(hour from {local})::int", None, d.entity
+        if grain == "day_of_week":
+            dow = f"extract(isodow from {local})::int"
+            names = " ".join(f"WHEN {i} THEN {_quote_literal(n)}" for i, n in enumerate(WEEKDAYS, 1))
+            return f"CASE {dow} {names} END", dow, d.entity
         if grain == "week" and d.week_start == "sunday":    # date_trunc('week') luôn ra thứ Hai
             return f"(date_trunc('week', {local} + interval '1 day') - interval '1 day')::date", None, d.entity
         return f"date_trunc('{grain}', {local})::date", None, d.entity
@@ -197,11 +212,50 @@ def _as_date(value, name):
         raise CompileError(f"bộ lọc '{name}': cần ngày dạng YYYY-MM-DD, nhận '{value}'") from None
 
 
+def _part_value(v, part, name):
+    """Giá trị lọc giờ/thứ → số nguyên; thứ nhận cả tên ('thứ bảy', 'Chủ nhật')."""
+    lo, hi = PART_RANGE[part]
+    if part == "day_of_week" and isinstance(v, str):
+        names = {n.lower(): i for i, n in enumerate(WEEKDAYS, 1)}
+        if v.strip().lower() in names:
+            return names[v.strip().lower()]
+    if isinstance(v, str) and v.strip().isdigit():
+        v = int(v.strip())
+    if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+        hint = "số 1–7 (1 = thứ Hai, 7 = Chủ nhật) hoặc tên thứ" if part == "day_of_week" else "giờ 0–23"
+        raise CompileError(f"bộ lọc '{name}:{part}': giá trị '{v}' không hợp lệ; cần {hint}")
+    return v
+
+
+def _part_filter_sql(m, f, d):
+    name = f.dimension
+    if d.type != "time" or f.part not in (d.grains or []) or f.part not in PART_RANGE:
+        parts = [g for g in (d.grains or []) if g in PART_RANGE]
+        raise CompileError(f"chiều '{name}' không lọc được theo '{f.part}'"
+                           + (f"; chọn một trong {parts}" if parts else ""))
+    if f.op not in PART_OPS:
+        raise CompileError(f"lọc '{name}:{f.part}' không dùng được '{f.op}'; dùng {sorted(PART_OPS)}")
+    if f.op in ("in", "not_in"):
+        if not isinstance(f.value, (list, tuple)) or not f.value:
+            raise CompileError(f"bộ lọc '{name}:{f.part}' {f.op}: cần danh sách giá trị không rỗng")
+        value = [_part_value(v, f.part, name) for v in f.value]
+    elif f.value is None or isinstance(f.value, (list, tuple)):
+        raise CompileError(f"bộ lọc '{name}:{f.part}' {f.op}: cần một giá trị")
+    else:
+        value = _part_value(f.value, f.part, name)
+    expr = dimension_sql(m, name, f.part)
+    column = expr[1] or expr[0]        # thứ: lọc trên số 1–7, không trên nhãn
+    sql, params = pg_condition(column, "int", Condition(column="x", op=f.op, value=value))
+    return sql, params, d.entity
+
+
 def filter_sql(m, f):
     """→ (sql, params, entity)."""
     d = m.dimensions.get(f.dimension)
     if d is None:
         raise CompileError(f"không có chiều '{f.dimension}' để lọc; chọn một trong {sorted(m.dimensions)}")
+    if f.part is not None:
+        return _part_filter_sql(m, f, d)
     allowed = FILTER_OPS[d.type]
     if f.op not in allowed:
         raise CompileError(f"chiều '{f.dimension}' ({d.type}) không lọc được bằng '{f.op}'; dùng {sorted(allowed)}")
@@ -411,6 +465,15 @@ def compile_stats(m, dataset, req: Request, apply_scope=True) -> Compiled:
         raise CompileError("nhóm theo tối đa 2 chiều")
     if req.sort not in ("desc", "asc"):
         raise CompileError("sort là 'desc' hoặc 'asc'")
+    if req.rank not in ("auto", "overall"):
+        raise CompileError("rank là 'auto' (sắp theo chiều đầu) hoặc 'overall' (top các cặp trên toàn bộ)")
+    if req.per_group is not None:
+        if len(req.group_by) != 2:
+            raise CompileError("per_group chỉ dùng khi nhóm theo đúng 2 chiều (top N trong mỗi nhóm của chiều đầu)")
+        if req.rank == "overall":
+            raise CompileError("per_group (top N mỗi nhóm) không đi cùng rank='overall' (top toàn bộ); chọn một")
+        if isinstance(req.per_group, bool) or not isinstance(req.per_group, int) or req.per_group < 1:
+            raise CompileError("per_group là số nguyên ≥ 1")
     for g in req.group_by:
         if g.dimension not in m.dimensions:
             raise CompileError(f"không có chiều '{g.dimension}'; chọn một trong {sorted(m.dimensions)}")
@@ -480,20 +543,34 @@ def compile_stats(m, dataset, req: Request, apply_scope=True) -> Compiled:
                                 f"AS {q(col)}")
             share_columns[name] = col
     select = out_groups + out_measures
-    if groups:
-        select.append(f"COUNT(*) OVER () AS {q('_n_groups')}")
-    sql = f"WITH r AS ({combined}) SELECT {', '.join(select)} FROM r"
-    if groups:
-        # Bỏ nhóm không có dòng nào thỏa điều kiện của mọi measure được hỏi (đếm = 0, tổng/trung bình = NULL).
-        nonempty = [f"{q(n)} > 0" if m.measures[n].agg in ("count", "count_distinct") else f"{q(n)} IS NOT NULL"
-                    for n in base_measures]
-        sql += " WHERE " + " OR ".join(nonempty)
+    direction = "DESC" if req.sort == "desc" else "ASC"
+    first_measure = q(req.measures[0])
+    # Bỏ nhóm không có dòng nào thỏa điều kiện của mọi measure được hỏi (đếm = 0, tổng/trung bình = NULL).
+    nonempty = " OR ".join(f"{q(n)} > 0" if m.measures[n].agg in ("count", "count_distinct") else f"{q(n)} IS NOT NULL"
+                           for n in base_measures)
+    n_groups = f"COUNT(*) OVER () AS {q('_n_groups')}"
+    if req.per_group is not None:
+        # Top N mỗi nhóm của chiều đầu: đánh số trong từng nhóm theo measure đầu (derived: dùng biểu thức, vì
+        # chưa có tên cột ở cùng lớp SELECT), rồi lọc ở lớp ngoài; tổng số nhóm đếm sau khi lọc.
+        ms = m.measures[req.measures[0]]
+        rank_key = _derived_sql(ms) if ms.agg == "derived" else first_measure
+        keep_cols = [c for c in group_cols if c not in select]
+        inner = select + keep_cols + [f"ROW_NUMBER() OVER (PARTITION BY {q('g0')} ORDER BY {rank_key} {direction} "
+                                      f"NULLS LAST, {q('g1')} ASC NULLS LAST) AS {q('_rank')}"]
+        outer = [q(g.dimension) for g in req.group_by] + [q(n) for n in req.measures] +             [q(c) for c in share_columns.values()]
+        sql = (f"WITH r AS ({combined}), ranked AS (SELECT {', '.join(inner)} FROM r WHERE {nonempty}) "
+               f"SELECT {', '.join(outer)}, {n_groups} FROM ranked WHERE {q('_rank')} <= %s")
+        params.append(req.per_group)
+    elif groups:
+        sql = f"WITH r AS ({combined}) SELECT {', '.join(select + [n_groups])} FROM r WHERE {nonempty}"
+    else:
+        sql = f"WITH r AS ({combined}) SELECT {', '.join(select)} FROM r"
 
     if groups:
-        direction = "DESC" if req.sort == "desc" else "ASC"
-        first_measure = q(req.measures[0])
         order = []
         for i, g in enumerate(req.group_by):
+            if req.rank == "overall":
+                break
             _, ord_expr, _ = groups[i]
             d = m.dimensions[g.dimension]
             natural = d.type in ("time", "bucket")
@@ -536,7 +613,7 @@ def _same_value(a, b):
 def scope_redundant(m, measure, f):
     """Bộ lọc f thừa với measure: measure khai báo scope {chiều: v} và f là eq v hoặc in [..., v, ...]."""
     ms = m.measures.get(measure)
-    if ms is None or f.dimension not in ms.scope:
+    if ms is None or f.part is not None or f.dimension not in ms.scope:
         return False
     v = ms.scope[f.dimension]
     if f.op == "eq":
@@ -547,7 +624,8 @@ def scope_redundant(m, measure, f):
 
 
 def _show(f):
-    return f"'{f.dimension}' {f.op} {f.value}" if f.value is not None else f"'{f.dimension}' {f.op}"
+    name = f"{f.dimension}:{f.part}" if f.part else f.dimension
+    return f"'{name}' {f.op} {f.value}" if f.value is not None else f"'{name}' {f.op}"
 
 
 def _scope_notes(m, req, dropped):
@@ -594,7 +672,7 @@ def _skipped(m, name, dim, skip):
 
 # --- Đọc yêu cầu từ dict (tool MCP, file reconcile.yaml) ---------------------------------------------------------
 
-_REQUEST_KEYS = {"measures", "group_by", "filters", "sort", "limit", "offset"}
+_REQUEST_KEYS = {"measures", "group_by", "filters", "sort", "limit", "offset", "rank", "per_group"}
 
 
 def parse_request(data) -> Request:
@@ -618,6 +696,7 @@ def parse_request(data) -> Request:
     for f in data.get("filters") or []:
         if not isinstance(f, dict) or set(f) - {"dimension", "op", "value"} or "dimension" not in f or "op" not in f:
             raise CompileError(f"bộ lọc {f!r}: cần dạng {{dimension, op, value}}")
-        filters.append(Filter(f["dimension"], f["op"], f.get("value")))
+        dim, _, part = str(f["dimension"]).partition(":")
+        filters.append(Filter(dim, f["op"], f.get("value"), part or None))
     return Request(list(measures), group_by, filters, data.get("sort", "desc"), int(data.get("limit", 50)),
-                   int(data.get("offset", 0)))
+                   int(data.get("offset", 0)), data.get("rank", "auto"), data.get("per_group"))

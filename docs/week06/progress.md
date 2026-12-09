@@ -210,6 +210,38 @@ phải hướng dẫn tay lần nào. Chi tiết: `datasets/sf_bikeshare/status.
   rỗng, không làm tiếp; `mcp_smoke.py` liệt kê server cứng; bộ chấm coi số tự cộng là "không thấy trong tool".
 - Engine chưa có (để sau): nhóm theo giờ trong ngày / thứ trong tuần, ghép hai cột thành một chiều, ánh xạ tên chuẩn.
 
+## Giờ trong ngày, thứ trong tuần (09/12, skill `datakit-extend`)
+
+- Nhu cầu: chatbot sf_bikeshare trả lời "không có" cho "giờ cao điểm" (kiểu câu hay gặp với mọi dữ liệu có giờ).
+- Thiết kế chung, tương thích ngược: hai grain mới `hour_of_day` (0–23, chỉ cột timestamp) và `day_of_week` (nhãn
+  "Thứ Hai" … "Chủ nhật", sắp theo thứ tự trong tuần), bật trong `grains` của chiều time. Nhóm `'<chiều>:day_of_week'`;
+  lọc `{dimension: '<chiều>:day_of_week', op: in, value: [6, 7]}` (nhận số hoặc tên thứ), `hour_of_day` gte/lte.
+  Model không khai thì không đổi gì.
+- Sửa: `spec.py` (grain, kiểm hour_of_day chỉ cho timestamp), `compiler.py` (nhóm, lọc theo phần), `tools.py` (tên
+  chiều dạng `<chiều>:<phần>` trong filters, `describe`), hướng dẫn chung cho mô hình, bộ chấm. 14 test mới (286 đạt).
+- Bật cho `sf_bikeshare.trip_start` (giờ địa phương) và `thelook.order_date`, `thelook.event_date` (UTC); political_ads
+  không có giờ (chi tiêu theo tuần) nên không bật.
+- Đối chiếu (agent reconcile-writer, SQL tay dùng `to_char(..., 'HH24'/'ID')`, khác cách của compiler): sf_bikeshare
+  15/15 (+3), thelook 14/14 (+2); political_ads không lệch câu nào, 2 câu nặng đã biết quá giờ 120 s.
+- Kết quả thật: đỉnh 8h (240.965 chuyến) và 17h (239.800), cuối tuần thấp hơn hẳn — khớp lần kiểm độc lập của
+  agent data-auditor trước đó.
+
+## Skill `dataset-discover`: tự tìm câu chatbot chưa trả lời được (09/12)
+
+- Ý tưởng của người dùng: mỗi dataset khác nhau nên cần một skill tự khám phá dataset cần thêm gì. Thiết kế: phát
+  hiện thì tự động, mở rộng engine thì người dùng duyệt, và chỉ thêm khả năng CHUNG (không code riêng cho một
+  dataset).
+- Quy trình: agent `user-questions` viết 30 câu CHỈ từ profile nguồn (không đọc model, để không chiều theo tool) →
+  dịch từng câu sang lời gọi tool → gọi thật qua `mcp_smoke.py --cases` (không tốn token mô hình) → xếp loại A (được),
+  A* (mô hình phải tự tính), B (thiếu khai báo model), C (thiếu engine), D (dữ liệu không có) → `discovery.md` → hỏi duyệt.
+- Chạy trên sf_bikeshare: A 13, A* 6, B 0, C 8, D 3. Phát hiện quan trọng nhất: D21 "tuyến phổ biến nhất" gọi được
+  nhưng trả **sai ý** (nhóm 2 chiều sắp theo chiều đầu → ra tuyến của trạm đầu bảng chữ cái, 83 chuyến). Lỗi kiểu
+  này chỉ lộ ra khi gọi thật và đọc kết quả.
+- Người dùng duyệt "xếp hạng khi nhóm 2 chiều": `query(rank: "overall")` (top cặp toàn bộ) và `per_group: N` (top N
+  mỗi nhóm của chiều đầu); mặc định giữ cách sắp cũ, kèm ghi chú chỉ cách khi trang hiện tại không phải top cặp.
+  D21 → đúng (9.150 chuyến, Harry Bridges Plaza → Embarcadero at Sansome). Trung vị/phân vị, trung bình mỗi ngày,
+  so hai cột: để sau.
+
 ## Việc tiếp theo
 
 - Dọn phát hiện dữ liệu political_ads còn mở (`datasets/political_ads/status.md`): cận trên khoảng chi "≥ 3 triệu USD"

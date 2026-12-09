@@ -90,12 +90,14 @@ Hộp hỏi duyệt hiện ra là gate thật: đọc lệnh, đồng ý hoặc 
 
 ## 7. Khi dataset cần thứ engine chưa có
 
-Claude dừng và báo (vd. "cần nhóm theo giờ trong ngày", "cần ghép hai cột thành một chiều"), kèm cách làm đề xuất.
+Claude dừng và báo (vd. "cần so sánh hai kỳ", "cần ghép hai cột thành một chiều"), kèm cách làm đề xuất.
 Muốn làm: `/datakit-extend <mô tả>` — viết tổng quát trong `datakit/`, kèm unit test, đối chiếu lại MỌI dataset.
 Không muốn: ghi vào `not_available` của model để chatbot nói rõ là không có.
 
 ## 8. Sau khi xong
 
+- Tìm câu người dùng sẽ hỏi mà chatbot chưa trả lời được: `/dataset-discover <tên>`. Một agent viết ~30 câu chỉ
+  từ profile nguồn, Claude thử từng câu với tool thật, xếp loại và đề xuất; khả năng engine mới chỉ làm khi bạn duyệt.
 - Chấm lại sau khi sửa: `/dataset-eval <tên>`.
 - Build lại sau khi sửa `model.yaml` (image MCP chép `datasets/` lúc build): `/local-deploy <tên>-mcp`.
 - Chatbot trả lời kém, muốn thử mô hình khác: `/librechat-tune <vấn đề>`.

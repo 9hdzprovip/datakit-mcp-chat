@@ -42,6 +42,8 @@ dimensions:
   <tên>: {entity, column, type: category|boolean|bucket|time, description, bins, grains, week_start, searchable}
                                     # week_start: sunday khi cột tuần bắt đầu Chủ nhật (mặc định thứ Hai);
                                     # kiểm bằng extract(dow) sau khi nạp
+                                    # grains: day|week|month|quarter|year (cắt mốc) và hour_of_day|day_of_week
+                                    # (giờ 0–23, thứ 1–7; nhóm '<chiều>:day_of_week', lọc value [6, 7])
 default_time: <dimension time>
 split_by: <dimension category ít giá trị>    # tùy chọn: chia câu quá nặng theo chiều này
 not_available: [<thứ người dùng hay hỏi mà dữ liệu không có>]
@@ -77,6 +79,11 @@ synonyms: {<measure/dimension>: [<từ người dùng hay dùng>]}
   thành phố) → `category` + `searchable: true`.
 - Cột số người dùng hay hỏi theo nhóm (tuổi, giá) → `bucket` với `bins` tròn số.
 - Mỗi cột ngày có nghĩa → `time` với `grains`; chọn một làm `default_time` (thường là ngày phát sinh giao dịch).
+- Cột timestamp có giờ thật (lúc đặt đơn, lúc bắt đầu chuyến) → thêm `hour_of_day`, `day_of_week` vào `grains` để
+  trả lời "giờ cao điểm", "thứ mấy đông nhất", "cuối tuần". Ví dụ: `grains: [day, week, month, year, hour_of_day,
+  day_of_week]`. `hour_of_day` chỉ cho cột timestamp; `day_of_week` dùng được cả cột date. Giờ/thứ tính theo giờ
+  UTC của cột: nguồn ghi giờ địa phương thì đúng giờ địa phương, nguồn ghi UTC thì ghi rõ "theo UTC" trong
+  `description`. Không thêm cho cột chỉ có ngày đầu tuần/tháng (chi tiêu theo tuần...).
 - Tên dimension trùng ý giữa hai entity (vd. kênh lúc đăng ký và kênh của lượt truy cập) → đặt tên phân biệt
   (`traffic_source`, `visit_traffic_source`) và mô tả rõ khác nhau ở đâu.
 - Mô tả bằng tiếng Việt, kèm ví dụ giá trị thật (lấy từ profile), ghi chú chính tả lạ (vd. "Brasil").

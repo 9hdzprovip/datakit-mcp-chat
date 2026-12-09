@@ -116,9 +116,9 @@ dimensions:
     entity: trips
     column: start_date
     type: time
-    grains: [day, week, month, quarter, year]
+    grains: [day, week, month, quarter, year, hour_of_day, day_of_week]
     description: >
-      lúc bắt đầu chuyến (giờ địa phương), 29/08/2013 – 31/08/2016 và 28/06/2017 – 30/04/2018 (giữa hai đoạn
+      lúc bắt đầu chuyến (giờ địa phương; giờ trong ngày và thứ trong tuần cũng theo giờ địa phương), 29/08/2013 – 31/08/2016 và 28/06/2017 – 30/04/2018 (giữa hai đoạn
       không có dữ liệu; tháng 08/2013 và 06/2017 chỉ có 3 ngày)
   start_station:
     entity: trips
@@ -193,11 +193,11 @@ default_time: trip_start
 
 not_available:
   - dữ liệu chuyến đi sau 30/04/2018 và từ 01/09/2016 đến 27/06/2017
-  - giờ trong ngày, thứ trong tuần của chuyến (chỉ nhóm được theo ngày/tuần/tháng/quý/năm)
   - khu vực/thành phố của chuyến đi (chuyến không nối được với trạm; chỉ có tên trạm)
   - tuổi, năm sinh, mã bưu chính của người đi (không nạp vì là thông tin cá nhân)
   - quãng đường, tọa độ, tuyến đường
   - giá vé, doanh thu
+  - mã khách hàng/người đi (không theo dõi được một người qua nhiều chuyến, vd. khách lẻ chuyển sang thành viên)
   - số xe đang có / chỗ trống ở trạm lúc này
   - thời tiết
 
@@ -213,7 +213,7 @@ synonyms:
   region: [thành phố, khu vực]
   stations: [số trạm]
   trip_duration: [thời lượng chuyến, chuyến dài, chuyến ngắn]
-  trip_start: [ngày, tháng, năm, thời gian]
+  trip_start: [ngày, tháng, năm, thời gian, giờ cao điểm, giờ trong ngày, thứ trong tuần, cuối tuần]
   start_station: [trạm xuất phát, điểm đi]
   end_station: [trạm đến, điểm đến]
   docks: [chỗ để xe, ụ xe, sức chứa]

@@ -10,8 +10,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import db, spec
-from .compiler import (FILTER_OPS, CompileError, Filter, GroupBy, Request, _JoinTree, alias, bucket_labels,
-                       compile_stats, dimension_sql, filter_sql, tree_path)
+from .compiler import (FILTER_OPS, PART_OPS, CompileError, Filter, GroupBy, Request, _JoinTree, alias,
+                       bucket_labels, compile_stats, dimension_sql, filter_sql, tree_path)
 from .load import q, schema_name
 
 MAX_ROWS = 50           # dòng một trang của query (chuỗi thời gian: MAX_TIME_ROWS)
@@ -59,12 +59,28 @@ def group_choices(m):
     return out
 
 
+def filter_choices(m):
+    """Giá trị hợp lệ của filters[].dimension: tên chiều, và '<chiều thời gian>:hour_of_day|day_of_week'."""
+    out = []
+    for name, d in m.dimensions.items():
+        out.append(name)
+        if d.type == "time":
+            out += [f"{name}:{g}" for g in d.grains if g in spec.PART_GRAINS]
+    return out
+
+
+def to_filter(dimension, op, value):
+    dim, _, part = dimension.partition(":")
+    return Filter(dim, op, value, part or None)
+
+
 def build_tools(dataset, model=None):
     m = model or spec.load_model(dataset)
     schema = q(schema_name(dataset))
     MeasureName = Literal[tuple(m.measures)]
     GroupName = Literal[tuple(group_choices(m))]
     DimName = Literal[tuple(m.dimensions)]
+    FilterDimName = Literal[tuple(filter_choices(m))]
     EntityName = Literal[tuple(m.entities)]
     all_ops = sorted(set().union(*FILTER_OPS.values()))
     Op = Literal[tuple(all_ops)]
@@ -73,13 +89,15 @@ def build_tools(dataset, model=None):
         """Một điều kiện lọc theo dimension; các điều kiện kết hợp bằng AND."""
 
         model_config = ConfigDict(extra="forbid")
-        dimension: DimName
+        dimension: FilterDimName
         op: Op = Field("eq", description="eq, ne, in, not_in (value là danh sách), contains (chứa chữ, không phân "
-                                         "biệt hoa thường), gt/gte/lt/lte (ngày YYYY-MM-DD), is_null, not_null")
+                                         "biệt hoa thường), gt/gte/lt/lte (ngày YYYY-MM-DD), is_null, not_null. "
+                                         "'<chiều>:hour_of_day': giờ 0–23; '<chiều>:day_of_week': 1–7 "
+                                         "(1 = thứ Hai, 7 = Chủ nhật), vd. cuối tuần = in [6, 7]")
         value: str | int | float | bool | list[str | int | float | bool] | None = None
 
     def _filters(filters):
-        return [Filter(f.dimension, f.op, f.value) for f in (filters or [])]
+        return [to_filter(f.dimension, f.op, f.value) for f in (filters or [])]
 
     # --- describe -------------------------------------------------------------------------------------------
 
@@ -107,7 +125,8 @@ def build_tools(dataset, model=None):
                      if latest else {"error": error or "chưa nạp lần nào thành công"}),
             "measures": {k: _measure_text(v) for k, v in m.measures.items()},
             "dimensions": dims,
-            "filter_ops": {k: sorted(v) for k, v in FILTER_OPS.items()},
+            "filter_ops": {**{k: sorted(v) for k, v in FILTER_OPS.items()},
+                           "time_part": sorted(PART_OPS)},
             "records_entities": {k: e.description for k, e in m.entities.items()},
             "not_available": m.not_available,
             "synonyms": m.synonyms,
@@ -132,11 +151,11 @@ def build_tools(dataset, model=None):
 
     def query(measures: list[MeasureName], group_by: list[GroupName] | None = None,
               filters: list[FilterArg] | None = None, sort: Literal["desc", "asc"] = "desc", limit: int = 20,
-              offset: int = 0) -> dict:
+              offset: int = 0, rank: Literal["auto", "overall"] = "auto", per_group: int | None = None) -> dict:
         groups = [GroupBy(*(g.split(":", 1) if ":" in g else (g, None))) for g in (group_by or [])]
         time_first = bool(groups) and m.dimensions[groups[0].dimension].type == "time"
         _check_page(limit, offset, MAX_TIME_ROWS if time_first else MAX_ROWS)
-        req = Request(list(measures), groups, _filters(filters), sort, limit, offset)
+        req = Request(list(measures), groups, _filters(filters), sort, limit, offset, rank, per_group)
         try:
             comp = compile_stats(m, dataset, req)
             total_comp = compile_stats(m, dataset, Request(list(measures), [], req.filters)) if groups else None
@@ -168,6 +187,10 @@ def build_tools(dataset, model=None):
         if any(r.get(g.dimension) is None for r in out_rows for g in groups):
             notes.append("Nhóm null: không có giá trị, hoặc không có dòng liên quan (vd. không liên kết được tới "
                          "bảng của chiều đó).")
+        if len(groups) == 2 and rank == "auto" and per_group is None and n_groups > offset + len(out_rows):
+            notes.append(f"Đang sắp theo '{groups[0].dimension}' trước rồi mới tới số đo, nên trang này KHÔNG phải top "
+                         f"các cặp. Hỏi top cặp trên toàn bộ: gọi lại với rank='overall'; top N mỗi "
+                         f"'{groups[0].dimension}': per_group=N.")
         if len(groups) == 2 and comp.share_columns:
             notes.append(f"share_percent tính trong từng nhóm của '{groups[0].dimension}'.")
         if any(k.endswith("_percent_of_total") for r in out_rows for k in r):

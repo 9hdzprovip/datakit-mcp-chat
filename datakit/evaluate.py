@@ -111,7 +111,8 @@ def call_matches(m, call, exp):
         for f in actual:
             if f.get("dimension") in allowed:
                 continue
-            flt = Filter(f.get("dimension"), f.get("op", "eq"), f.get("value"))
+            dim, _, part = str(f.get("dimension")).partition(":")
+            flt = Filter(dim, f.get("op", "eq"), f.get("value"), part or None)
             if not asked or not all(scope_redundant(m, n, flt) for n in asked):
                 return False
     return True

@@ -24,7 +24,9 @@ SOURCE_DATASET = re.compile(r"^[a-z][a-z0-9-]*\.[A-Za-z0-9_]+$")  # <project>.<d
 ColumnType = Literal["int", "float", "numeric", "text", "bool", "date", "timestamp"]
 NUMERIC = {"int", "float", "numeric"}
 TEMPORAL = {"date", "timestamp"}
-GRAINS = ("day", "week", "month", "quarter", "year")
+GRAINS = ("day", "week", "month", "quarter", "year", "hour_of_day", "day_of_week")
+# Grain dạng "phần" (lặp lại theo chu kỳ, không cắt mốc): giờ trong ngày 0–23, thứ trong tuần 1–7 (1 = thứ Hai).
+PART_GRAINS = ("hour_of_day", "day_of_week")
 Grain = Literal[GRAINS]
 # YAML đọc 2024-01-31 (không ngoặc) thành date, nên nhận cả date/datetime.
 Scalar = bool | int | float | datetime | date | str
@@ -426,6 +428,8 @@ def _check_dimensions(m, errors):
                 errors.append(f"{label}: time cần grains (một hoặc nhiều trong {', '.join(GRAINS)})")
             elif len(set(d.grains)) != len(d.grains):
                 errors.append(f"{label}: grains bị trùng")
+            if "hour_of_day" in (d.grains or []) and col_type != "timestamp":
+                errors.append(f"{label}: hour_of_day chỉ dùng cho cột timestamp (cột '{d.column}' là '{col_type}')")
         elif d.grains is not None:
             errors.append(f"{label}: chỉ time mới có grains")
         if d.week_start is not None and "week" not in (d.grains or []):
