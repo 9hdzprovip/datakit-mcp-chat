@@ -1,0 +1,219 @@
+# Tiến độ tuần 6
+
+Cập nhật ngày 09/12/2026. Kế hoạch: [plan.md](plan.md). Tuần trước: [week05/progress.md](../week05/progress.md).
+
+Nhánh `feat/week06-datakit`. Code ads (`mcp_server/`, `crawler/`) không đổi.
+
+## Spec dataset và validator (ngày 1)
+
+- `datakit/spec.py`: đọc `datasets/<tên>/model.yaml` (entity, quan hệ, measure, dimension) và `source.yaml`
+  (bảng nguồn). Gõ sai tên khóa, cột không tồn tại, sai kiểu (vd. `sum` trên cột chữ, so cột số với chữ), hai
+  đường nối giữa cùng hai entity, khóa YAML bị lặp (PyYAML mặc định lặng lẽ giữ khóa sau) đều báo lỗi; gom hết
+  lỗi rồi báo một lần bằng tiếng Việt.
+- `datasets/thelook/`: 4 entity (users, orders, order_items, products), 7 measure, 14 dimension. Cột cá nhân của
+  users (tên, email, địa chỉ, tọa độ) không khai báo nên không bao giờ được nạp.
+- Quyết định nghiệp vụ (đề xuất, chờ duyệt lại nếu cần): doanh thu = tổng `sale_price`, bỏ dòng hàng `Cancelled` và
+  `Returned`.
+
+## Tải và nạp (ngày 2)
+
+Lệnh (từ thư mục gốc repo):
+
+```powershell
+.\.venv\Scripts\python.exe -m datakit check thelook      # spec + so cột với BigQuery (metadata, miễn phí)
+.\.venv\Scripts\python.exe -m datakit estimate thelook   # dry run
+.\.venv\Scripts\python.exe -m datakit snapshot thelook   # → data/datakit/thelook/<UTC>/*.parquet + manifest.json
+.\.venv\Scripts\python.exe -m datakit load thelook [--replace]   # → schema ds_thelook trong PostgreSQL
+```
+
+- **Tải miễn phí**: bảng không có `where` trong `source.yaml` được đọc thẳng bằng `tabledata.list` (không tạo query
+  job, không dùng Storage Read API), nên snapshot thelook tính 0 byte. Bảng có `where` phải chạy query: cần
+  `--execute`, luôn đặt `maximum_bytes_billed`.
+- Snapshot ghi vào thư mục `.partial` rồi mới đổi tên; nếu bảng nguồn bị sửa trong lúc tải (`modified` đổi) thì
+  dừng, không giữ bản lẫn cũ/mới.
+- Nạp: COPY vào bảng tạm → kiểm tra khóa NULL/khóa có nhiều dòng khác nhau (dừng, không tự chọn) → UPSERT; cả lần
+  nạp trong một transaction. `ds_thelook.load_log` ghi running → success/failed, số dòng, số khóa ngoại "mồ côi".
+  Snapshot tải bằng model cũ (cột khác) thì từ chối nạp.
+
+Kết quả 04/12 (snapshot `20261204T034702Z`, tải 62 giây, nạp 12,8 giây):
+
+| Bảng | Dòng | Khóa ngoại mồ côi |
+|---|---|---|
+| users | 100.000 | — |
+| orders | 125.212 | 0 (→ users) |
+| order_items | 181.404 | 0 (→ orders), 0 (→ products) |
+| products | 29.120 | — |
+
+Đối chiếu PostgreSQL với Parquet (đọc bằng DuckDB, độc lập với đường nạp): số đơn theo trạng thái, số dòng hàng,
+tổng `sale_price` (10.816.512,78), ngày nhỏ/lớn nhất, số NULL, số chuỗi rỗng, một đơn cụ thể — **khớp hết**. Nạp lại
+lần 2 (upsert) cho cùng số dòng.
+
+**Đặc điểm dữ liệu cần nhớ** (dữ liệu giả lập):
+
+- `order_items.created_at` lệch so với `orders.created_at` từ -3,8 đến +95,8 giờ (phân vị 1%–99%); 6.445 dòng hàng
+  (3,6%) rơi vào tháng khác với tháng đặt đơn. Model dùng ngày đặt đơn làm mốc thời gian cho mọi số liệu.
+- Có ngày ở tương lai: 1.826 dòng hàng tạo sau thời điểm tải, ngày giao hàng tới 11/12/2026.
+
+Test mới: `tests/test_datakit_spec.py` (40), `tests/test_datakit_load.py` (19); không cần database hay BigQuery.
+
+## Đủ 7 bảng, compiler, MCP, LibreChat, đánh giá (ngày 2, làm tiếp không theo lịch)
+
+**7 bảng.** Thêm `inventory_items` (giá vốn → lợi nhuận, tồn kho), `distribution_centers`, `events` (2,4 triệu lượt
+web). Snapshot cả 7 bảng cùng lúc (dữ liệu sinh lại hằng ngày, tải khác ngày thì lệch nhau): 0 byte tính tiền, nạp
+100–145 giây. Đi tới sản phẩm qua món hàng trong kho (bỏ lối tắt `order_items.product_id`; kiểm 0/181.404 dòng
+lệch). Spec thêm: measure lấy cột của bảng cha (`column: inventory_items.cost`), measure `derived`
+(`profit = revenue - cogs`), `null_strings` (nguồn ghi chữ "null": 927 khách, 22.563 lượt web).
+
+**Compiler** (`datakit/compiler.py`): measure × group_by (≤ 2, thời gian theo grain) × filters → SQL. Join từ entity
+gốc của measure theo cây quan hệ; đi xuống phía "nhiều" thì DISTINCT theo (nhóm, khóa dòng gốc) trước khi gộp —
+mỗi dòng gốc tính một lần mỗi nhóm, có thể nằm nhiều nhóm → không trả share_percent, thêm ghi chú và
+`<measure>_percent_of_total` (tổng thật lấy từ câu không nhóm). Khác kế hoạch: sum/avg qua fan-out không từ chối mà
+tính trên các dòng gốc khác nhau (vd. tuổi trung bình của khách từng mua danh mục X). Nhóm mà mọi measure rỗng bị bỏ;
+nhóm null (không liên kết) giữ lại kèm ghi chú.
+
+**Đối chiếu** (`python -m datakit reconcile thelook`, `datasets/thelook/reconcile.yaml`): 12 câu, SQL tay viết độc lập
+— **12/12 khớp**. Lỗi tìm ra nhờ chạy thật (unit test không bắt được): `ROUND(double precision, int)` không có trong
+PostgreSQL; nhóm có doanh thu NULL (mọi dòng bị hủy) vẫn hiện. `COUNT(DISTINCT)` trên 2,4 triệu dòng 16 s → đếm sau
+khi DISTINCT (hash) ~8 s (work_mem 4 MB), ~2 s (64 MB).
+
+**MCP** (`datakit/tools.py`, `server.py`): 4 tool chung `describe`, `query`, `records`, `values`; tên
+measure/dimension/grain trong schema sinh từ model.yaml; hướng dẫn = phần chung + phần sinh từ YAML. Chạy bằng
+tài khoản chỉ đọc `ads_reader` (bước nạp tự cấp quyền), timeout 45 s, cache theo lần nạp, phiên UTC. Container
+`thelook-mcp` (cổng máy 8001), LibreChat nhận server `thelook` (4 tool, 3.650 ký tự hướng dẫn).
+
+**Đánh giá** (`python -m datakit eval thelook`, `datasets/thelook/questions.yaml`; main 15 câu, holdout 6 câu viết
+trước lần chạy đầu; DeepSeek `deepseek-flash`):
+
+| Bộ | Kết quả | Ghi chú |
+|---|---|---|
+| main | 15/15 | M10: `records(sort_by="order_date")` lỗi → sửa tool nhận cả tên dimension (không sửa prompt) |
+| holdout | 5/6 → 6/6 | H05 nhóm theo kênh rồi đọc dòng Facebook: trả lời đúng (17.817 = SQL tay), bộ chấm quá chặt → sửa bộ chấm (nhóm theo chiều ≡ lọc một giá trị); sửa sau khi xem kết quả nên ghi cả hai điểm |
+
+Số trong câu trả lời không thấy trong kết quả tool: đều là số tự tính có ghi "tự tính" (chênh lệch nam − nữ) hoặc
+"100%" ở dòng tổng.
+
+## Workflow cho dataset mới (skill `/dataset-onboard`)
+
+- `python -m datakit profile <tên> --source <project.dataset>`: chỉ metadata + tabledata.list, mẫu rải trong bảng.
+  Trên thelook tự tìm lại được mọi điểm đã phát hiện tay: cột cá nhân (tên cột và dạng giá trị email/IP), chuỗi
+  "null", ngày tương lai, kiểu chưa hỗ trợ (GEOGRAPHY), 3 vòng nhiều đường nối (báo cả vòng để người chọn bỏ quan hệ
+  nào). Không tự tìm được: độ lệch thời gian giữa hai bảng → để ở bước kiểm sau khi nạp.
+- `.claude/skills/dataset-onboard/SKILL.md`: 8 bước (profile → nháp model + hỏi → ước chi phí → tải/nạp → kiểm dữ
+  liệu → reconcile → LibreChat → eval), dừng hỏi ở: duyệt model/phạm vi, query tính tiền, kết quả eval.
+  Trạng thái lưu ở `datasets/<tên>/status.md` để làm tiếp phiên sau. `model-guide.md`: cách chọn entity, quan hệ,
+  measure, dimension, cột cá nhân.
+
+Test: 236 unit test, trong đó 111 của datakit (spec 48, load 19, compiler 26, eval 11, profile 7); không cần database/BigQuery/API.
+
+## Dataset 2: `google_political_ads` qua `/dataset-onboard`
+
+Người dùng chọn dataset gần chủ đề quảng cáo thay cho `chicago_crime`. Chi tiết: `datasets/political_ads/status.md`.
+
+- 4 bảng (quảng cáo 1,64 triệu dòng, nhà quảng cáo, chi tiêu theo tuần, chi tiêu theo vùng); snapshot 30 phút, 0 byte
+  tính tiền; nạp 305 s; reconcile 10/10; LibreChat server `political_ads` (cổng 8002).
+- Lõi thêm **khóa nhiều cột** (`key: [a, b]`) một cách tổng quát: spec, load (PK, kiểm trùng, ON CONFLICT), compiler
+  (fan-out theo mọi cột khóa), tools (records).
+- Tiền: mỗi tiền tệ một measure, không cộng; chi tiêu từng quảng cáo là khoảng → tổng cận dưới / cận trên.
+- Eval lần 1 (deepseek-flash): main 13/15, holdout 5/6.
+- 8 chỗ skill/công cụ phải sửa khi chạy thật (profile lấy mẫu lệch, tọa độ, khóa ngoại khác tên bảng, khóa nhiều
+  cột, ví dụ thelook rò vào hướng dẫn chung, snapshot không báo tiến độ, giá trị giữ chỗ chỉ lộ sau khi nạp, cột lệch
+  nhãn) → đã sửa hoặc đưa vào skill.
+
+## Bộ công cụ AI (skills, agents, rules, hook)
+
+Tổng quan và bằng chứng: `docs/week06/ai-kit.md`.
+
+- Skills: `dataset-onboard` (cập nhật: gọi agent ở bước 2/5/6/8, bài học dataset 2), `datakit-extend`, `dataset-eval`.
+- Agents: `model-reviewer`, `data-auditor`, `reconcile-writer`, `eval-analyst`, thử trên political_ads với đáp án đã
+  biết (test mù). data-auditor và eval-analyst tìm đúng đáp án và tìm thêm: lỗi compiler khi trộn ≥ 3 entity gốc
+  (**đã sửa** + test), grain tuần gắn nhãn sai với tuần bắt đầu Chủ nhật (M13 chấm đạt nhưng sai), khoảng chi
+  "≥ 3 triệu USD" ghi max = 0, nguồn chỉ giữ 7 năm. Danh sách đủ: cuối `datasets/political_ads/status.md`.
+- Rules: chi phí, cá nhân, lõi datakit, đánh giá trung thực. Hook `guard.py`: hỏi duyệt query tính tiền, chặn
+  stage `.env`, hỏi khi sửa code ads/`.env`, tự chạy test rò tên sau khi sửa `datakit/*.py`. Đã chặn thật một lệnh
+  trong lúc làm (báo nhầm → sửa bộ tách lệnh + test hồi quy).
+- Lệnh mới: `python -m datakit sql <tên> "SELECT ..."` (phiên chỉ đọc), `reconcile --file` (chạy bản nháp); eval lưu
+  cả output tool.
+
+## Sửa sau eval lần 1 và eval lần 2 (political_ads)
+
+Sửa tổng quát (theo `datakit-extend`, kèm test):
+
+- **Grain tuần**: dimension khai báo `week_start: sunday` → nhãn tuần là Chủ nhật đầu tuần (trước đó
+  `date_trunc('week')` luôn ra thứ Hai, tuần 29/11/2026 hiện thành 23/11). Spec báo lỗi nếu dùng `week_start` mà
+  không có grain `week`.
+- **Ghi chú lọc/nhóm đi xuống quan hệ một-nhiều**: lọc hoặc nhóm measure của entity "cha" theo chiều của entity "con"
+  → tool ghi rõ "tính TOÀN BỘ mỗi <cha> có ít nhất một <con> thỏa điều kiện". Ghi chú "nhiều nhóm" chỉ hiện khi có nhóm.
+- **Bộ chấm**: `answer_sql` (SQL tính đáp án lúc chấm, phiên chỉ đọc) — mọi số/ngày/chữ nó trả phải có trong câu trả
+  lời (làm tròn 0,5%, có tỷ/triệu 1%; ngày nhiều cách viết). Bắt trường hợp gọi tool đúng mà trả lời sai (M13 lần 1).
+  Sửa báo nhầm số: "3,106 tỷ" là số thập phân; số nằm trong nhãn khoảng ("450000-500000") tính là có trong output tool.
+- `readonly_conninfo()` dùng chung cho lệnh `sql` và `answer_sql`.
+
+Eval lần 2 (04/12, deepseek-flash):
+
+| Bộ | Lần 1 | Lần 2 |
+|---|---|---|
+| main | 13/15 | 13/15 (M13 giờ đúng ngày; trượt M01, M03) |
+| holdout | 5/6 | 4/6 (trượt H01, H06) |
+
+Theo `answer_sql`, số/ngày trong cả 21 câu trả lời đều đúng. 4 câu trượt cùng một kiểu như lần 1: mô hình thêm bộ lọc
+`ad_region` = nước của tiền tệ vào measure chi tiêu (thừa, đổi nghĩa thành "nhà quảng cáo có ít nhất một quảng cáo ở
+nước đó"; số vẫn đúng vì mỗi tiền tệ gắn một nước). Ghi chú mới của tool chưa đủ để mô hình bỏ bộ lọc. H01, H06 đã xem
+khi phân tích → dùng để sửa thì chuyển sang main, viết câu holdout mới.
+
+Test: 262 unit test.
+
+## Scope của measure + eval lần 3 (09/12)
+
+**Nhu cầu** (4 câu trượt lần 2): người dùng nói "ở Mỹ" → mô hình lọc nước quảng cáo vào measure chi tiêu vốn chỉ thuộc
+một nước: thừa, chậm (đi qua bảng 1,6 triệu dòng), đổi nghĩa. **Thiết kế** (skill `datakit-extend`): measure khai báo
+`scope: {<chiều>: <giá trị>}`; compiler bỏ bộ lọc eq/in trùng scope cho measure đó và ghi chú; tool nói rõ phạm vi
+trong mô tả measure; bộ chấm dùng cùng hàm `scope_redundant`; `reconcile` tự kiểm mỗi khai báo (không lọc = có lọc)
+và có `--timeout` (mặc định 120 s/câu, quá giờ báo "QUÁ GIỜ" thay vì treo). Model cũ không đổi gì.
+
+**Kiểm**: 268 unit test; thelook reconcile 12/12; political_ads 10/11 câu SQL tay (câu nặng "chi USD theo định dạng"
+quá giờ, không liên quan) + 1 câu mới cho scope khớp; 36 phép kiểm scope: 3 lệch → **bắt được khai báo sai** (nhà
+quảng cáo "GB, US" chi cả USD và GBP) → bỏ 3 khai báo đó. MCP: `spend_usd` lọc US 21,6 s → 0,1 s.
+
+**Eval lần 3** (deepseek-flash; H01/H06 đã chuyển sang main, H07/H08 viết mới trước khi chạy):
+
+| | Lần 2 | Lần 2 chấm lại bằng bộ chấm mới | Lần 3 |
+|---|---|---|---|
+| main | 13/15 | 15/15 | 17/17 |
+| holdout | 4/6 | 6/6 | 6/6 |
+| câu mô hình lọc nước vào measure chi tiêu (main+holdout) | 8 | | 2 |
+| thời gian TB/câu (main / holdout) | 19,6 / 13,2 s | | 11,2 / 10,0 s |
+
+Điểm tăng chủ yếu do bộ chấm (số trả lời lần 2 vốn đã đúng). Cải thiện thật: nhanh hơn ~40% (main), mô hình ít lọc
+thừa hơn, và nghĩa câu trả lời được bảo đảm khi mô hình vẫn lọc. `answer_sql`: không thiếu giá trị nào ở cả 23 câu.
+
+## Bộ công cụ AI cho mọi phần việc (09/12, theo yêu cầu mentor)
+
+Bảng phần việc → skill/agent/rule ở `docs/week06/ai-kit.md`. Thêm: skills `crawl-data`, `mcp-tool`, `librechat-tune`,
+`local-deploy`; agents `mcp-tester`, `stack-doctor`; rule `docker-local`; hook hỏi duyệt lệnh xóa volume Docker (test);
+script `scripts/mcp_smoke.py` (gọi thật tool MCP qua HTTP, không tốn token). Đã dùng thật: `local-deploy` (build 2
+service datakit, 4 phép kiểm đạt), `crawl-data` bước 1 (pilot 1.000 dòng, 0 byte), `mcp_smoke` trên cả 3 server.
+
+## Dataset 3: `san_francisco_bikeshare` qua `/dataset-onboard` (09/12)
+
+Chạy trong phiên mới chỉ bằng `/dataset-onboard sf_bikeshare bigquery-public-data.san_francisco_bikeshare`, đúng việc
+"đo bộ công cụ trên dataset 3". Người dùng chỉ trả lời ở điểm dừng bước 2 (4 câu, đều chọn phương án đề xuất); không
+phải hướng dẫn tay lần nào. Chi tiết: `datasets/sf_bikeshare/status.md`.
+
+- 3 bảng: chuyến đi (1,95 triệu dòng), trạm hiện nay (472), khu vực (6); bỏ trạng thái trạm (ảnh chụp tức thời).
+  0 byte tính tiền; tải + nạp ~10 phút.
+- Đặc điểm khó của dataset: hai thời kỳ ghi khác nhau (29/08/2013–31/08/2016 và 28/06/2017–30/04/2018, giữa là
+  khoảng trống). Mã trạm và số hiệu xe bị dùng lại, tên trạm đổi kiểu viết, loại người dùng nằm ở hai cột → chuyến
+  không nối với bảng trạm; mọi đặc điểm ghi vào mô tả model. Không phải sửa lõi datakit.
+- Reconcile 12/12 khớp. Eval lần 1 (deepseek-flash): main 16/16, holdout 6/6, 5–11 s/câu; mô hình tự nêu khoảng
+  trống dữ liệu và các tên trạm khác nhau trong câu trả lời.
+- Chỗ bộ công cụ cần sửa: profile không phát hiện mã bị dùng lại giữa các thời kỳ; snapshot bị ngắt để lại `.partial`
+  rỗng, không làm tiếp; `mcp_smoke.py` liệt kê server cứng; bộ chấm coi số tự cộng là "không thấy trong tool".
+- Engine chưa có (để sau): nhóm theo giờ trong ngày / thứ trong tuần, ghép hai cột thành một chiều, ánh xạ tên chuẩn.
+
+## Việc tiếp theo
+
+- Dọn phát hiện dữ liệu political_ads còn mở (`datasets/political_ads/status.md`): cận trên khoảng chi "≥ 3 triệu USD"
+  = 0, nguồn chỉ giữ 7 năm, tên chỉ khác hoa/thường, giá trị danh sách ở nhắm giới tính/tuổi.
+- Ý tưởng (09/12): bước tùy chọn tìm kiểu câu hỏi 4 tool không trả lời được (tăng trưởng kỳ trước, phễu, cohort,
+  thời lượng, trung vị) → kiểu chung thêm vào lõi; kiểu riêng khai báo trong YAML (`analyses:`), bắt buộc kèm
+  reconcile + câu eval. Thử trước với phễu trên `thelook.events`.

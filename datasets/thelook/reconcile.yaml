@@ -1,0 +1,126 @@
+# Đối chiếu compiler với SQL viết tay: python -m datakit reconcile thelook
+# {schema} = schema PostgreSQL của dataset. SQL tay viết độc lập, không chép từ compiler.
+# Quy ước cần nhớ khi viết SQL tay: compiler dùng LEFT JOIN (dòng không có liên kết vào nhóm null) và bỏ nhóm mà
+# mọi measure đều rỗng.
+
+cases:
+  - label: doanh thu theo danh mục (đi lên qua món hàng kho)
+    request: {measures: [revenue], group_by: [category], limit: 100}
+    sql: |
+      SELECT p.category, SUM(i.sale_price)
+      FROM {schema}.order_items i
+      JOIN {schema}.inventory_items v ON v.id = i.inventory_item_id
+      JOIN {schema}.products p ON p.id = v.product_id
+      WHERE i.status NOT IN ('Cancelled', 'Returned')
+      GROUP BY 1
+
+  - label: số đơn theo danh mục (fan-out, đếm mỗi đơn một lần mỗi danh mục)
+    request: {measures: [orders], group_by: [category], limit: 100}
+    sql: |
+      SELECT p.category, COUNT(DISTINCT o.order_id)
+      FROM {schema}.orders o
+      JOIN {schema}.order_items i ON i.order_id = o.order_id
+      JOIN {schema}.inventory_items v ON v.id = i.inventory_item_id
+      JOIN {schema}.products p ON p.id = v.product_id
+      GROUP BY 1
+
+  - label: số khách từng mua Jeans (lọc ở phía nhiều)
+    request: {measures: [customers], filters: [{dimension: category, op: eq, value: Jeans}]}
+    sql: |
+      SELECT COUNT(DISTINCT o.user_id)
+      FROM {schema}.orders o
+      JOIN {schema}.order_items i ON i.order_id = o.order_id
+      JOIN {schema}.inventory_items v ON v.id = i.inventory_item_id
+      JOIN {schema}.products p ON p.id = v.product_id
+      WHERE p.category = 'Jeans'
+
+  - label: tuổi trung bình khách theo phòng ban (avg qua fan-out, có nhóm khách chưa mua)
+    request: {measures: [avg_customer_age], group_by: [department], limit: 100}
+    sql: |
+      SELECT department, AVG(age) FROM (
+        SELECT DISTINCT p.department, u.id, u.age
+        FROM {schema}.users u
+        LEFT JOIN {schema}.orders o ON o.user_id = u.id
+        LEFT JOIN {schema}.order_items i ON i.order_id = o.order_id
+        LEFT JOIN {schema}.inventory_items v ON v.id = i.inventory_item_id
+        LEFT JOIN {schema}.products p ON p.id = v.product_id
+      ) x GROUP BY 1
+
+  - label: lợi nhuận theo tháng năm 2024 (derived + lọc ngày)
+    request:
+      measures: [profit]
+      group_by: ["order_date:month"]
+      filters: [{dimension: order_date, op: gte, value: "2024-01-01"}, {dimension: order_date, op: lte, value: "2024-12-31"}]
+      limit: 100
+    sql: |
+      SELECT date_trunc('month', o.created_at AT TIME ZONE 'UTC')::date, SUM(i.sale_price) - SUM(v.cost)
+      FROM {schema}.order_items i
+      JOIN {schema}.orders o ON o.order_id = i.order_id
+      JOIN {schema}.inventory_items v ON v.id = i.inventory_item_id
+      WHERE i.status NOT IN ('Cancelled', 'Returned')
+        AND o.created_at >= '2024-01-01 00:00+00' AND o.created_at < '2025-01-01 00:00+00'
+      GROUP BY 1
+
+  - label: doanh thu và số đơn theo năm (hai entity gốc)
+    request: {measures: [revenue, orders], group_by: ["order_date:year"], limit: 100}
+    sql: |
+      SELECT y, MAX(r), MAX(n) FROM (
+        SELECT date_trunc('year', o.created_at AT TIME ZONE 'UTC')::date y,
+               SUM(i.sale_price) FILTER (WHERE i.status NOT IN ('Cancelled', 'Returned')) r, NULL::bigint n
+        FROM {schema}.order_items i JOIN {schema}.orders o ON o.order_id = i.order_id GROUP BY 1
+        UNION ALL
+        SELECT date_trunc('year', created_at AT TIME ZONE 'UTC')::date, NULL, COUNT(*) FROM {schema}.orders GROUP BY 1
+      ) u GROUP BY 1
+
+  - label: số phiên theo loại sự kiện (count_distinct, một phiên nhiều loại)
+    request: {measures: [sessions], group_by: [event_type], limit: 100}
+    sql: |
+      SELECT event_type, COUNT(DISTINCT session_id) FROM {schema}.events GROUP BY 1
+
+  - label: khách theo nhóm tuổi (bucket)
+    request: {measures: [customers], group_by: [age_group], limit: 100}
+    sql: |
+      SELECT CASE WHEN age < 18 THEN '< 18' WHEN age < 25 THEN '18–24' WHEN age < 35 THEN '25–34'
+                  WHEN age < 45 THEN '35–44' WHEN age < 55 THEN '45–54' WHEN age < 65 THEN '55–64' ELSE '65+' END,
+             COUNT(*)
+      FROM {schema}.users GROUP BY 1
+
+  - label: sự kiện web theo nước của khách (khách vãng lai vào nhóm null)
+    request: {measures: [events], group_by: [country], limit: 100}
+    sql: |
+      SELECT u.country, COUNT(*) FROM {schema}.events e LEFT JOIN {schema}.users u ON u.id = e.user_id GROUP BY 1
+
+  - label: tồn kho theo kho hàng (hai measure cùng điều kiện)
+    request: {measures: [units_in_stock, stock_value], group_by: [distribution_center], limit: 100}
+    sql: |
+      SELECT d.name, COUNT(*), SUM(v.cost)
+      FROM {schema}.inventory_items v
+      JOIN {schema}.products p ON p.id = v.product_id
+      JOIN {schema}.distribution_centers d ON d.id = p.distribution_center_id
+      WHERE v.sold_at IS NULL GROUP BY 1
+
+  - label: doanh thu theo nước × danh mục, khách đến từ Facebook (2 chiều + lọc)
+    request:
+      measures: [revenue]
+      group_by: [country, category]
+      filters: [{dimension: traffic_source, op: eq, value: Facebook}]
+      limit: 300
+    sql: |
+      SELECT u.country, p.category, SUM(i.sale_price)
+      FROM {schema}.order_items i
+      JOIN {schema}.orders o ON o.order_id = i.order_id
+      JOIN {schema}.users u ON u.id = o.user_id
+      JOIN {schema}.inventory_items v ON v.id = i.inventory_item_id
+      JOIN {schema}.products p ON p.id = v.product_id
+      WHERE i.status NOT IN ('Cancelled', 'Returned') AND u.traffic_source = 'Facebook'
+      GROUP BY 1, 2
+
+  - label: số dòng hàng bị hoàn theo thương hiệu chứa "Levi" (contains)
+    request: {measures: [returned_items], group_by: [brand], filters: [{dimension: brand, op: contains, value: levi}], limit: 100}
+    sql: |
+      SELECT p.brand, COUNT(*)
+      FROM {schema}.order_items i
+      JOIN {schema}.inventory_items v ON v.id = i.inventory_item_id
+      JOIN {schema}.products p ON p.id = v.product_id
+      WHERE i.status = 'Returned' AND p.brand ILIKE '%levi%'
+      GROUP BY 1

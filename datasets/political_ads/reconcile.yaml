@@ -1,0 +1,131 @@
+# Đối chiếu compiler với SQL viết tay: python -m datakit reconcile political_ads
+# {schema} = schema PostgreSQL của dataset. SQL tay viết độc lập, không chép từ compiler.
+# Quy ước: compiler dùng LEFT JOIN (dòng không có liên kết vào nhóm null) và bỏ nhóm mà mọi measure đều rỗng.
+# Model không có measure derived, bucket hay count_distinct → các kiểu đó đã phủ ở reconcile của thelook.
+
+cases:
+  - label: chi tiêu USD theo nước của nhà quảng cáo (đi lên từ bảng theo tuần)
+    request: {measures: [spend_usd], group_by: [advertiser_region], limit: 100}
+    sql: |
+      SELECT a.regions, SUM(w.spend_usd)
+      FROM {schema}.weekly_spend w
+      LEFT JOIN {schema}.advertisers a ON a.advertiser_id = w.advertiser_id
+      GROUP BY 1
+
+  - label: số nhà quảng cáo theo định dạng (fan-out xuống quảng cáo; ai chưa có quảng cáo vào nhóm null)
+    request: {measures: [advertisers], group_by: [ad_type], limit: 100}
+    sql: |
+      SELECT c.ad_type, COUNT(DISTINCT a.advertiser_id)
+      FROM {schema}.advertisers a
+      LEFT JOIN {schema}.ads c ON c.advertiser_id = a.advertiser_id
+      GROUP BY 1
+
+  - label: số nhà quảng cáo có quảng cáo VIDEO (lọc ở phía nhiều)
+    request: {measures: [advertisers], filters: [{dimension: ad_type, op: eq, value: VIDEO}]}
+    sql: |
+      SELECT COUNT(DISTINCT c.advertiser_id)
+      FROM {schema}.ads c
+      JOIN {schema}.advertisers a ON a.advertiser_id = c.advertiser_id
+      WHERE c.ad_type = 'VIDEO'
+
+  - label: chi tiêu USD theo định dạng quảng cáo (khóa hai cột qua fan-out, mỗi tuần tính một lần mỗi định dạng)
+    request: {measures: [spend_usd], group_by: [ad_type], limit: 100}
+    sql: |
+      SELECT ad_type, SUM(spend_usd) FROM (
+        SELECT DISTINCT c.ad_type, w.advertiser_id, w.week_start_date, w.spend_usd
+        FROM {schema}.weekly_spend w
+        LEFT JOIN {schema}.advertisers a ON a.advertiser_id = w.advertiser_id
+        LEFT JOIN {schema}.ads c ON c.advertiser_id = a.advertiser_id
+      ) x GROUP BY 1
+
+  - label: chi tiêu USD theo tháng năm 2024 (thời gian + lọc ngày trên cột date)
+    request:
+      measures: [spend_usd]
+      group_by: ["spend_week:month"]
+      filters: [{dimension: spend_week, op: gte, value: "2024-01-01"}, {dimension: spend_week, op: lte, value: "2024-12-31"}]
+      limit: 100
+    sql: |
+      SELECT date_trunc('month', week_start_date)::date, SUM(spend_usd)
+      FROM {schema}.weekly_spend
+      WHERE week_start_date BETWEEN '2024-01-01' AND '2024-12-31'
+      GROUP BY 1
+
+  - label: số quảng cáo và chi tiêu USD theo nước nhà quảng cáo (hai entity gốc)
+    request: {measures: [ads, spend_usd], group_by: [advertiser_region], limit: 100}
+    sql: |
+      SELECT r, MAX(n), MAX(s) FROM (
+        SELECT a.regions r, COUNT(*) n, NULL::numeric s
+        FROM {schema}.ads c LEFT JOIN {schema}.advertisers a ON a.advertiser_id = c.advertiser_id GROUP BY 1
+        UNION ALL
+        SELECT a.regions, NULL, SUM(w.spend_usd)
+        FROM {schema}.weekly_spend w LEFT JOIN {schema}.advertisers a ON a.advertiser_id = w.advertiser_id GROUP BY 1
+      ) u GROUP BY 1
+
+  - label: số quảng cáo, cận dưới/cận trên chi tiêu theo nước quảng cáo chạy (nhiều measure cùng entity; khoảng USD chỉ tính quảng cáo ở Mỹ)
+    request: {measures: [ads, ad_spend_min_usd, ad_spend_max_usd], group_by: [ad_region], limit: 100}
+    sql: |
+      SELECT regions, COUNT(*),
+             SUM(spend_range_min_usd) FILTER (WHERE regions IN ('US', 'GB, US')),
+             SUM(spend_range_max_usd) FILTER (WHERE regions IN ('US', 'GB, US'))
+      FROM {schema}.ads GROUP BY 1
+
+  - label: tổng chi USD theo bang ở Mỹ (bảng khóa hai cột, không quan hệ)
+    request: {measures: [geo_spend_usd], group_by: [geo_state], filters: [{dimension: geo_country, op: eq, value: US}], limit: 100}
+    sql: |
+      SELECT country_subdivision_primary, SUM(spend_usd)
+      FROM {schema}.geo_spend WHERE country = 'US' GROUP BY 1
+
+  - label: số quảng cáo theo năm bắt đầu chạy của nhà quảng cáo có tên chứa "biden" (contains + thời gian UTC)
+    request:
+      measures: [ads]
+      group_by: ["first_served_date:year"]
+      filters: [{dimension: advertiser, op: contains, value: biden}]
+      limit: 100
+    sql: |
+      SELECT date_trunc('year', c.first_served_timestamp AT TIME ZONE 'UTC')::date, COUNT(*)
+      FROM {schema}.ads c
+      JOIN {schema}.advertisers a ON a.advertiser_id = c.advertiser_id
+      WHERE a.advertiser_name ILIKE '%biden%'
+      GROUP BY 1
+
+  - label: số ngày chạy trung bình theo giới tính nhắm tới (avg, nhóm null = không nhắm)
+    request: {measures: [avg_days_running], group_by: [gender_targeting], limit: 100}
+    sql: |
+      SELECT gender_targeting, AVG(num_of_days) FROM {schema}.ads GROUP BY 1
+
+  - label: chi tiêu USD theo tuần (week_start sunday → nhãn = ngày Chủ nhật đầu tuần, đúng giá trị cột)
+    request:
+      measures: [spend_usd]
+      group_by: ["spend_week:week"]
+      filters: [{dimension: spend_week, op: gte, value: "2026-09-01"}]
+      limit: 100
+    sql: |
+      SELECT week_start_date, SUM(spend_usd)
+      FROM {schema}.weekly_spend
+      WHERE week_start_date >= '2026-09-01'
+      GROUP BY 1
+
+  - label: chi tiêu BRL theo tháng 2022, có lọc ad_region = BR trùng scope (bộ lọc bỏ, chỉ đọc bảng tuần) + số quảng cáo ở BR (vẫn lọc)
+    request:
+      measures: [spend_brl, ads]
+      group_by: ["spend_week:month"]
+      filters:
+        - {dimension: ad_region, op: eq, value: BR}
+        - {dimension: spend_week, op: gte, value: "2022-01-01"}
+        - {dimension: spend_week, op: lte, value: "2022-12-31"}
+      limit: 100
+    sql: |
+      WITH s AS (
+        SELECT date_trunc('month', week_start_date)::date AS m, SUM(spend_brl) AS spend
+        FROM {schema}.weekly_spend
+        WHERE week_start_date BETWEEN '2022-01-01' AND '2022-12-31'
+        GROUP BY 1),
+      a AS (
+        SELECT date_trunc('month', w.week_start_date)::date AS m, COUNT(DISTINCT c.ad_id) AS n
+        FROM {schema}.ads c
+        JOIN {schema}.weekly_spend w ON w.advertiser_id = c.advertiser_id
+        WHERE c.regions = 'BR' AND w.week_start_date BETWEEN '2022-01-01' AND '2022-12-31'
+        GROUP BY 1)
+      SELECT coalesce(s.m, a.m), s.spend, coalesce(a.n, 0)
+      FROM s FULL JOIN a ON a.m = s.m
+      WHERE s.spend IS NOT NULL OR a.n > 0

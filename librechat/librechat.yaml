@@ -63,10 +63,31 @@ endpoints:
 mcpSettings:
   allowedDomains:
     - "ads-mcp"
+    - "thelook-mcp"
+    - "political-ads-mcp"
+    - "sf-bikeshare-mcp"
 
 mcpServers:
   dac-ads:
     type: streamable-http
     url: http://ads-mcp:8000/mcp
+    timeout: 60000
+    serverInstructions: true
+  # datakit (tuần 6): cùng bộ tool cho mọi dataset, ở đây là thelook_ecommerce.
+  thelook:
+    type: streamable-http
+    url: http://thelook-mcp:8000/mcp
+    timeout: 60000
+    serverInstructions: true
+  # google_political_ads (quảng cáo chính trị), cùng datakit.
+  political_ads:
+    type: streamable-http
+    url: http://political-ads-mcp:8000/mcp
+    timeout: 60000
+    serverInstructions: true
+  # san_francisco_bikeshare (xe đạp công cộng San Francisco 2013–2018), cùng datakit.
+  sf_bikeshare:
+    type: streamable-http
+    url: http://sf-bikeshare-mcp:8000/mcp
     timeout: 60000
     serverInstructions: true

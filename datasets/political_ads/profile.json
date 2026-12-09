@@ -1,0 +1,4316 @@
+{
+  "source": "bigquery-public-data.google_political_ads",
+  "profiled_at": "2026-12-04T06:21:10+00:00",
+  "sample_per_table": 20000,
+  "tables": {
+    "advertiser_declared_stats": {
+      "rows": 541,
+      "bytes": 77439,
+      "modified": "2026-12-04T06:14:40.602000+00:00",
+      "partitioning": null,
+      "sampled": 520,
+      "columns": {
+        "advertiser_id": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 520,
+          "unique_in_sample": true,
+          "top": [
+            [
+              "AR03729455892802830337",
+              1
+            ],
+            [
+              "AR13399884031751880705",
+              1
+            ],
+            [
+              "AR15384302700829081601",
+              1
+            ],
+            [
+              "AR14033134267572158465",
+              1
+            ],
+            [
+              "AR17195565880717606913",
+              1
+            ],
+            [
+              "AR15989778963694092289",
+              1
+            ],
+            [
+              "AR09961853455372910593",
+              1
+            ],
+            [
+              "AR12524369826228994049",
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "region": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 10.6,
+          "distinct_in_sample": 456,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Working Californians, Sponsored by International Brotherhood of Electrical Workers Local Union 18",
+              2
+            ],
+            [
+              "Steve Vaus for Mayor 2022",
+              2
+            ],
+            [
+              "Porsche Middleton for Assembly 2024",
+              2
+            ],
+            [
+              "Eric Lucan for Assembly 2026",
+              2
+            ],
+            [
+              "Gracey Van Der Mark for Assembly 2026",
+              2
+            ],
+            [
+              "Legislative Action PAC",
+              2
+            ],
+            [
+              "Advance California, Sponsored by California Apartment Association and California Life Sciences",
+              2
+            ],
+            [
+              "No on Prop 45, sponsored by labor, health and environmental organizations",
+              2
+            ]
+          ],
+          "flags": []
+        },
+        "advertiser_declared_name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "flags": [
+            "có tên người (che tay)"
+          ],
+          "masked": true
+        },
+        "advertiser_declared_regulatory_id": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 10.2,
+          "distinct_in_sample": 453,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "1268914",
+              2
+            ],
+            [
+              "1288733",
+              2
+            ],
+            [
+              "1430201",
+              2
+            ],
+            [
+              "1437973",
+              2
+            ],
+            [
+              "1446474",
+              2
+            ],
+            [
+              "1448012",
+              2
+            ],
+            [
+              "1458016",
+              2
+            ],
+            [
+              "1466708",
+              2
+            ]
+          ],
+          "flags": []
+        },
+        "advertiser_declared_scope": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 10.2,
+          "distinct_in_sample": 460,
+          "unique_in_sample": false,
+          "flags": [
+            "có tên người (che tay)"
+          ],
+          "masked": true
+        },
+        "advertiser_declared_promoter_name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 92.3,
+          "distinct_in_sample": 38,
+          "unique_in_sample": false,
+          "flags": [
+            "chuỗi thay cho trống {'na': 1} → cân nhắc null_strings trong source.yaml",
+            "có tên người (che tay)"
+          ],
+          "masked": true
+        },
+        "advertiser_declared_promoter_address": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 91.7,
+          "distinct_in_sample": 43,
+          "unique_in_sample": false,
+          "flags": [
+            "chuỗi thay cho trống {'na': 1} → cân nhắc null_strings trong source.yaml",
+            "tên cột giống thông tin cá nhân → mặc định KHÔNG nạp"
+          ],
+          "masked": true
+        }
+      }
+    },
+    "advertiser_geo_spend": {
+      "rows": 715407,
+      "bytes": 157153188,
+      "modified": "2026-12-04T06:14:44.130000+00:00",
+      "partitioning": null,
+      "sampled": 20000,
+      "columns": {
+        "advertiser_id": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2094,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "AR03336835683686809601",
+              57
+            ],
+            [
+              "AR02063124030675746817",
+              54
+            ],
+            [
+              "AR05895687313568038913",
+              54
+            ],
+            [
+              "AR02054116831421005825",
+              52
+            ],
+            [
+              "AR02709480359199768577",
+              52
+            ],
+            [
+              "AR02711019005463756801",
+              52
+            ],
+            [
+              "AR04640674230176841729",
+              52
+            ],
+            [
+              "AR04646830954126508033",
+              52
+            ]
+          ],
+          "flags": []
+        },
+        "advertiser_name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2065,
+          "unique_in_sample": false,
+          "flags": [
+            "có tên người (che tay)"
+          ],
+          "masked": true
+        },
+        "country": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "US",
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "country_subdivision_primary": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 1.8,
+          "distinct_in_sample": 56,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "CA",
+              452
+            ],
+            [
+              "FL",
+              449
+            ],
+            [
+              "OH",
+              433
+            ],
+            [
+              "GA",
+              430
+            ],
+            [
+              "AZ",
+              423
+            ],
+            [
+              "TX",
+              423
+            ],
+            [
+              "VA",
+              421
+            ],
+            [
+              "NC",
+              420
+            ]
+          ],
+          "flags": []
+        },
+        "spend_usd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 508,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "22399700",
+          "top": null,
+          "flags": []
+        },
+        "spend_eur": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_inr": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_bgn": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_czk": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_dkk": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_huf": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_pln": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_ron": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_sek": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_gbp": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_nzd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_ils": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_aud": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_twd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_brl": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_ars": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_zar": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_clp": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_mxn": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        }
+      },
+      "composite_keys": []
+    },
+    "advertiser_stats": {
+      "rows": 23349,
+      "bytes": 5618779,
+      "modified": "2026-12-04T06:14:40.788000+00:00",
+      "partitioning": null,
+      "sampled": 20000,
+      "columns": {
+        "advertiser_id": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 20000,
+          "unique_in_sample": true,
+          "top": [
+            [
+              "AR10315867199897600001",
+              1
+            ],
+            [
+              "AR17075397368699944961",
+              1
+            ],
+            [
+              "AR02268078392572116993",
+              1
+            ],
+            [
+              "AR00677141460100841473",
+              1
+            ],
+            [
+              "AR02908543795492552705",
+              1
+            ],
+            [
+              "AR09535451438688239617",
+              1
+            ],
+            [
+              "AR05257647519197822977",
+              1
+            ],
+            [
+              "AR07703555493607768065",
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "advertiser_name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 19490,
+          "unique_in_sample": false,
+          "flags": [
+            "có tên người (che tay)"
+          ],
+          "masked": true
+        },
+        "public_ids_list": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 28.1,
+          "distinct_in_sample": 13153,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "EIN ID 53-6002523",
+              106
+            ],
+            [
+              "Registered in US-CA ",
+              85
+            ],
+            [
+              "Registered in US-CT ",
+              56
+            ],
+            [
+              "Registered in US-NJ ",
+              47
+            ],
+            [
+              "Registered in US-NM ",
+              41
+            ],
+            [
+              "Registered in US-VA ",
+              41
+            ],
+            [
+              "Registered in US-FL ",
+              36
+            ],
+            [
+              "Registered in US-NC ",
+              34
+            ]
+          ],
+          "flags": []
+        },
+        "regions": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 13,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "US",
+              15459
+            ],
+            [
+              "BR",
+              1788
+            ],
+            [
+              "IN",
+              796
+            ],
+            [
+              "AR",
+              741
+            ],
+            [
+              "AU",
+              475
+            ],
+            [
+              "CL",
+              190
+            ],
+            [
+              "IL",
+              127
+            ],
+            [
+              "GB",
+              126
+            ]
+          ],
+          "flags": []
+        },
+        "elections": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 100.0,
+          "distinct_in_sample": 0,
+          "unique_in_sample": false,
+          "top": [],
+          "flags": []
+        },
+        "total_creatives": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 644,
+          "unique_in_sample": false,
+          "min": "1",
+          "max": "274668",
+          "top": null,
+          "flags": []
+        },
+        "spend_usd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2754,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "148965400",
+          "top": null,
+          "flags": []
+        },
+        "spend_eur": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_inr": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 385,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "2459005500",
+          "top": null,
+          "flags": []
+        },
+        "spend_bgn": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_czk": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_dkk": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_huf": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_pln": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_ron": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_sek": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_gbp": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 77,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "3771550",
+          "top": null,
+          "flags": []
+        },
+        "spend_nzd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 43,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "1048200",
+          "top": [
+            [
+              0,
+              19929
+            ],
+            [
+              200,
+              7
+            ],
+            [
+              1000,
+              7
+            ],
+            [
+              400,
+              5
+            ],
+            [
+              600,
+              4
+            ],
+            [
+              1400,
+              4
+            ],
+            [
+              4000,
+              3
+            ],
+            [
+              1200,
+              2
+            ]
+          ],
+          "flags": []
+        },
+        "spend_ils": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 75,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "1357250",
+          "top": null,
+          "flags": []
+        },
+        "spend_aud": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 213,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "9247800",
+          "top": null,
+          "flags": []
+        },
+        "spend_twd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 50,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "7434000",
+          "top": [
+            [
+              0,
+              19903
+            ],
+            [
+              3000,
+              20
+            ],
+            [
+              9000,
+              6
+            ],
+            [
+              27000,
+              5
+            ],
+            [
+              18000,
+              4
+            ],
+            [
+              30000,
+              3
+            ],
+            [
+              15000,
+              3
+            ],
+            [
+              24000,
+              3
+            ]
+          ],
+          "flags": []
+        },
+        "spend_brl": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 281,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "28658500",
+          "top": null,
+          "flags": []
+        },
+        "spend_ars": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 323,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "533430000",
+          "top": null,
+          "flags": []
+        },
+        "spend_zar": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "6270000",
+          "top": [
+            [
+              0,
+              19987
+            ],
+            [
+              15000,
+              4
+            ],
+            [
+              30000,
+              3
+            ],
+            [
+              300000,
+              1
+            ],
+            [
+              120000,
+              1
+            ],
+            [
+              2355000,
+              1
+            ],
+            [
+              360000,
+              1
+            ],
+            [
+              690000,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_clp": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 111,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "425250000",
+          "top": null,
+          "flags": []
+        },
+        "spend_mxn": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 81,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "99743000",
+          "top": null,
+          "flags": []
+        }
+      }
+    },
+    "advertiser_weekly_spend": {
+      "rows": 327631,
+      "bytes": 71975562,
+      "modified": "2026-12-04T06:14:42.450000+00:00",
+      "partitioning": null,
+      "sampled": 20000,
+      "columns": {
+        "advertiser_id": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1526,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "AR09433630133605892097",
+              303
+            ],
+            [
+              "AR06026291702761783297",
+              278
+            ],
+            [
+              "AR18437367850864738305",
+              278
+            ],
+            [
+              "AR10921704497713512449",
+              237
+            ],
+            [
+              "AR17068028132532944897",
+              206
+            ],
+            [
+              "AR00473718674952290305",
+              184
+            ],
+            [
+              "AR14267109740667469825",
+              182
+            ],
+            [
+              "AR15214434218831511553",
+              168
+            ]
+          ],
+          "flags": []
+        },
+        "advertiser_name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1523,
+          "unique_in_sample": false,
+          "flags": [
+            "có tên người (che tay)"
+          ],
+          "masked": true
+        },
+        "election_cycle": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 100.0,
+          "distinct_in_sample": 0,
+          "unique_in_sample": false,
+          "top": [],
+          "flags": []
+        },
+        "week_start_date": {
+          "type": "DATE",
+          "model_type": "date",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 445,
+          "unique_in_sample": false,
+          "min": "2018-05-27",
+          "max": "2026-11-29",
+          "flags": []
+        },
+        "spend_usd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 872,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "2247300",
+          "top": null,
+          "flags": []
+        },
+        "spend_eur": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_inr": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 266,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "99227250",
+          "top": null,
+          "flags": []
+        },
+        "spend_bgn": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_czk": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_dkk": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_huf": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_pln": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_ron": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_sek": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_gbp": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 13,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "2700",
+          "top": [
+            [
+              0,
+              19971
+            ],
+            [
+              50,
+              11
+            ],
+            [
+              200,
+              5
+            ],
+            [
+              350,
+              2
+            ],
+            [
+              450,
+              2
+            ],
+            [
+              300,
+              2
+            ],
+            [
+              150,
+              1
+            ],
+            [
+              900,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_nzd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 22,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "20800",
+          "top": [
+            [
+              0,
+              19912
+            ],
+            [
+              200,
+              38
+            ],
+            [
+              600,
+              10
+            ],
+            [
+              400,
+              8
+            ],
+            [
+              1000,
+              7
+            ],
+            [
+              2600,
+              4
+            ],
+            [
+              1200,
+              3
+            ],
+            [
+              800,
+              3
+            ]
+          ],
+          "flags": []
+        },
+        "spend_ils": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 18,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "18250",
+          "top": [
+            [
+              0,
+              19935
+            ],
+            [
+              250,
+              24
+            ],
+            [
+              750,
+              9
+            ],
+            [
+              1000,
+              6
+            ],
+            [
+              500,
+              5
+            ],
+            [
+              2250,
+              5
+            ],
+            [
+              1250,
+              3
+            ],
+            [
+              4500,
+              2
+            ]
+          ],
+          "flags": []
+        },
+        "spend_aud": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 99,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "467400",
+          "top": null,
+          "flags": []
+        },
+        "spend_twd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "195000",
+          "top": [
+            [
+              0,
+              19937
+            ],
+            [
+              3000,
+              39
+            ],
+            [
+              9000,
+              7
+            ],
+            [
+              12000,
+              6
+            ],
+            [
+              6000,
+              6
+            ],
+            [
+              42000,
+              2
+            ],
+            [
+              21000,
+              1
+            ],
+            [
+              36000,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_brl": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 65,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "313000",
+          "top": null,
+          "flags": []
+        },
+        "spend_ars": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 171,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "83955000",
+          "top": null,
+          "flags": []
+        },
+        "spend_zar": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "15000",
+          "top": [
+            [
+              0,
+              19999
+            ],
+            [
+              15000,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_clp": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 25,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "136800000",
+          "top": [
+            [
+              0,
+              19939
+            ],
+            [
+              50000,
+              29
+            ],
+            [
+              100000,
+              4
+            ],
+            [
+              1300000,
+              2
+            ],
+            [
+              1050000,
+              2
+            ],
+            [
+              200000,
+              2
+            ],
+            [
+              550000,
+              2
+            ],
+            [
+              1950000,
+              2
+            ]
+          ],
+          "flags": []
+        },
+        "spend_mxn": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 25,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "245000",
+          "top": [
+            [
+              0,
+              19894
+            ],
+            [
+              1000,
+              53
+            ],
+            [
+              2000,
+              12
+            ],
+            [
+              3000,
+              8
+            ],
+            [
+              11000,
+              4
+            ],
+            [
+              4000,
+              4
+            ],
+            [
+              6000,
+              4
+            ],
+            [
+              15000,
+              2
+            ]
+          ],
+          "flags": []
+        }
+      },
+      "composite_keys": [
+        [
+          "advertiser_id",
+          "week_start_date"
+        ]
+      ]
+    },
+    "creative_stats": {
+      "rows": 1642734,
+      "bytes": 3242852751,
+      "modified": "2026-12-04T06:14:47.094000+00:00",
+      "partitioning": null,
+      "sampled": 20000,
+      "columns": {
+        "ad_id": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 20000,
+          "unique_in_sample": true,
+          "top": [
+            [
+              "CR03717631899376549889",
+              1
+            ],
+            [
+              "CR02220819389945479169",
+              1
+            ],
+            [
+              "CR13504698757240848385",
+              1
+            ],
+            [
+              "CR00190750441192030209",
+              1
+            ],
+            [
+              "CR02302138221963771905",
+              1
+            ],
+            [
+              "CR17429872031934971905",
+              1
+            ],
+            [
+              "CR17249837671585415169",
+              1
+            ],
+            [
+              "CR11680181308276867073",
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "ad_url": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 20000,
+          "unique_in_sample": true,
+          "top": [
+            [
+              "https://adstransparency.google.com/advertiser/AR10754550246068453377/creative/CR03717631899376549889?political=&region=US",
+              1
+            ],
+            [
+              "https://adstransparency.google.com/advertiser/AR10754550246068453377/creative/CR02220819389945479169?political=&region=US",
+              1
+            ],
+            [
+              "https://adstransparency.google.com/advertiser/AR10754550246068453377/creative/CR13504698757240848385?political=&region=US",
+              1
+            ],
+            [
+              "https://adstransparency.google.com/advertiser/AR10754550246068453377/creative/CR00190750441192030209?political=&region=US",
+              1
+            ],
+            [
+              "https://adstransparency.google.com/advertiser/AR10754550246068453377/creative/CR02302138221963771905?political=&region=US",
+              1
+            ],
+            [
+              "https://adstransparency.google.com/advertiser/AR10754550246068453377/creative/CR17429872031934971905?political=&region=US",
+              1
+            ],
+            [
+              "https://adstransparency.google.com/advertiser/AR10754550246068453377/creative/CR17249837671585415169?political=&region=US",
+              1
+            ],
+            [
+              "https://adstransparency.google.com/advertiser/AR10754550246068453377/creative/CR11680181308276867073?political=&region=US",
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "ad_type": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 3,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "VIDEO",
+              9814
+            ],
+            [
+              "IMAGE",
+              7527
+            ],
+            [
+              "TEXT",
+              2659
+            ]
+          ],
+          "flags": []
+        },
+        "regions": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 12,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "US",
+              12557
+            ],
+            [
+              "IN",
+              4360
+            ],
+            [
+              "AR",
+              811
+            ],
+            [
+              "BR",
+              734
+            ],
+            [
+              "AU",
+              655
+            ],
+            [
+              "MX",
+              303
+            ],
+            [
+              "GB",
+              159
+            ],
+            [
+              "NZ",
+              157
+            ]
+          ],
+          "flags": []
+        },
+        "advertiser_id": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 3222,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "AR02607373078014984193",
+              2641
+            ],
+            [
+              "AR01324533691786985473",
+              941
+            ],
+            [
+              "AR07331491169769095169",
+              512
+            ],
+            [
+              "AR10536869552476651521",
+              495
+            ],
+            [
+              "AR09516581413973917697",
+              429
+            ],
+            [
+              "AR11825178974693097473",
+              424
+            ],
+            [
+              "AR03644908774386302977",
+              400
+            ],
+            [
+              "AR12365610929977556993",
+              274
+            ]
+          ],
+          "flags": []
+        },
+        "advertiser_name": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 3189,
+          "unique_in_sample": false,
+          "flags": [
+            "có tên người (che tay)"
+          ],
+          "masked": true
+        },
+        "ad_campaigns_list": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 100.0,
+          "distinct_in_sample": 0,
+          "unique_in_sample": false,
+          "top": [],
+          "flags": []
+        },
+        "date_range_start": {
+          "type": "DATE",
+          "model_type": "date",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2453,
+          "unique_in_sample": false,
+          "min": "2018-10-11",
+          "max": "2026-12-02",
+          "flags": []
+        },
+        "date_range_end": {
+          "type": "DATE",
+          "model_type": "date",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2302,
+          "unique_in_sample": false,
+          "min": "2019-12-04",
+          "max": "2026-12-04",
+          "flags": []
+        },
+        "num_of_days": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 339,
+          "unique_in_sample": false,
+          "min": "1",
+          "max": "1473",
+          "top": null,
+          "flags": []
+        },
+        "impressions": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 56,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "0-1000",
+              6860
+            ],
+            [
+              "1000-2000",
+              1128
+            ],
+            [
+              "10000-15000",
+              865
+            ],
+            [
+              "2000-3000",
+              694
+            ],
+            [
+              "15000-20000",
+              622
+            ],
+            [
+              "3000-4000",
+              541
+            ],
+            [
+              "4000-5000",
+              474
+            ],
+            [
+              "100000-125000",
+              455
+            ]
+          ],
+          "flags": []
+        },
+        "spend_usd": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 100.0,
+          "distinct_in_sample": 0,
+          "unique_in_sample": false,
+          "top": [],
+          "flags": []
+        },
+        "first_served_timestamp": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 17953,
+          "unique_in_sample": false,
+          "min": "2018-10-11 07:00:00+00:00",
+          "max": "2026-12-02 02:41:00+00:00",
+          "flags": []
+        },
+        "last_served_timestamp": {
+          "type": "TIMESTAMP",
+          "model_type": "timestamp",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 17356,
+          "unique_in_sample": false,
+          "min": "2019-12-04 04:50:00+00:00",
+          "max": "2026-12-04 03:07:00+00:00",
+          "flags": []
+        },
+        "age_targeting": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 57.6,
+          "distinct_in_sample": 58,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "18-24, 25-34, 35-44, 45-54, 55-64, ≥65, Unknown age",
+              3114
+            ],
+            [
+              "18-24, 25-34, 35-44, 45-54, 55-64, ≥65",
+              1181
+            ],
+            [
+              "35-44, 45-54, 55-64, ≥65",
+              810
+            ],
+            [
+              "35-44, 45-54, 55-64, ≥65, Unknown age",
+              560
+            ],
+            [
+              "25-34, 35-44, 45-54, 55-64, ≥65, Unknown age",
+              356
+            ],
+            [
+              "18-24, 25-34",
+              297
+            ],
+            [
+              "25-34, 35-44, 45-54, 55-64, ≥65",
+              237
+            ],
+            [
+              "55-64, ≥65",
+              198
+            ]
+          ],
+          "flags": []
+        },
+        "gender_targeting": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 64.3,
+          "distinct_in_sample": 7,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Male, Female, Unknown gender",
+              5760
+            ],
+            [
+              "Female",
+              640
+            ],
+            [
+              "Male",
+              377
+            ],
+            [
+              "Male, Female",
+              215
+            ],
+            [
+              "Female, Unknown gender",
+              93
+            ],
+            [
+              "Male, Unknown gender",
+              51
+            ],
+            [
+              "Unknown gender",
+              10
+            ]
+          ],
+          "flags": []
+        },
+        "geo_targeting_included": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 2.2,
+          "distinct_in_sample": 5254,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "United States",
+              3617
+            ],
+            [
+              "India",
+              496
+            ],
+            [
+              "Arizona,United States",
+              187
+            ],
+            [
+              "Georgia,United States",
+              174
+            ],
+            [
+              "Argentina",
+              174
+            ],
+            [
+              "Pennsylvania,United States",
+              166
+            ],
+            [
+              "Michigan,United States",
+              152
+            ],
+            [
+              "Wisconsin,United States",
+              149
+            ]
+          ],
+          "flags": []
+        },
+        "geo_targeting_excluded": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 78.0,
+          "distinct_in_sample": 1030,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "Brazil, Canada, India, Japan, Mexico, Nigeria, Puerto Rico, Russia, Turkiye",
+              478
+            ],
+            [
+              "Afghanistan, Albania, Algeria, Andorra, Angola, Anguilla, Antigua and Barbuda, Argentina, Armenia, Australia, Austria, Azerbaijan, Bahrain, Bangladesh, Barbados, Belarus, Belgium, Belize, Benin, Bermuda, Bhutan, Bolivia, Bosnia and Herzegovina, Botswana, Brazil, Brunei, Bulgaria, Burkina Faso, Burundi, Cabo Verde, Cambodia, Cameroon, Canada, Cayman Islands, Central African Republic, Chad, Chile, China, Colombia, Comoros, Costa Rica, Croatia, Cuba,Missouri,United States, Cyprus, Czechia, Democratic Republic of the Congo, Denmark, Djibouti, Dominica, Dominican Republic, Ecuador, Egypt, El Salvador, Equatorial Guinea, Eritrea, Estonia, Eswatini, Ethiopia, Fiji, Finland, France, French Guiana, Gabon, Georgia, Germany, Ghana, Greece, Grenada, Guadeloupe, Guatemala, Guinea, Guinea-Bissau, Guyana, Haiti, Honduras, Hungary, Iceland, India, Indonesia, Iraq, Italy, Jamaica, Japan, Jordan, Kazakhstan, Kenya, Kosovo, Kuwait, Laos, Latvia, Lebanon, Lesotho, Liberia, Libya, Liechtenstein, Lithuania, Luxembourg, Madagascar, Malawi, Malaysia, Maldives, Mali, Malta, Martinique, Mauritania, Mauritius, Mayotte, Mexico, Moldova, Monaco, Mongolia, Montenegro, Montserrat, Morocco, Mozambique, Myanmar (Burma), Namibia, Nepal, Netherlands, New Zealand, Nicaragua, Niger, Nigeria, North Macedonia, Norway, Oman, Pakistan, Panama, Papua New Guinea, Paraguay, Peru, Philippines, Poland, Portugal, Puerto Rico, Qatar, Reunion, Romania, Russia, Rwanda, Saint Kitts and Nevis, Saint Lucia, Saint Vincent and the Grenadines, Samoa, Sao Tome and Principe, Saudi Arabia, Senegal, Serbia, Seychelles, Sierra Leone, Singapore, Slovenia, Solomon Islands, Somalia, South Africa, Spain, Sri Lanka, Sudan,Texas,United States, Suriname, Sweden, Switzerland, Tajikistan, Tanzania, Thailand, The Bahamas, The Gambia, Timor-Leste, Togo, Trinidad and Tobago, Tunisia, Turkiye, Turkmenistan, Turks and Caicos Islands, U.S. Virgin Islands, Uganda, Ukraine, United Arab Emirates, United Kingdom, Uruguay, Uzbekistan, Venezuela, Vietnam, Yemen, Zambia, Zimbabwe",
+              226
+            ],
+            [
+              "Afghanistan, Alaska,United States, Albania, Algeria, Andorra, Angola, Anguilla, Antigua and Barbuda, Argentina, Arizona,United States, Arkansas,United States, Armenia, Australia, Austria, Azerbaijan, Bahrain, Bangladesh, Barbados, Belarus, Belgium, Belize, Benin, Bermuda, Bhutan, Bolivia, Bosnia and Herzegovina, Botswana, Brazil, Brunei, Bulgaria, Burkina Faso, Burundi, Cabo Verde, California,United States, Cambodia, Cameroon, Canada, Cayman Islands, Central African Republic, Chad, Chile, China, Colombia, Colorado,United States, Comoros, Connecticut,United States, Costa Rica, Country Club Hills,Illinois,United States, Croatia, Cuba,Missouri,United States, Cyprus, Czechia, Delaware,United States, Democratic Republic of the Congo, Denmark, Djibouti, Dominica, Dominican Republic, Ecuador, Egypt, El Salvador, Equatorial Guinea, Eritrea, Estonia, Eswatini, Ethiopia, Fiji, Finland, Florida,United States, France, French Guiana, Gabon, Georgia, Germany, Ghana, Greece, Greenland, Grenada, Guadeloupe, Guatemala, Guinea, Guinea-Bissau, Guyana, Gyeongsangbuk-do,South Korea, Haiti, Hawaii,United States, Honduras, Hungary, Iceland, Idaho,United States, Illinois,United States, India, Indiana,United States, Indonesia, Iowa,United States, Iraq, Ireland, Israel, Italy, Jamaica, Japan, Jordan, Kansas,United States, Kazakhstan, Kentucky,United States, Kenya, Kosovo, Kuwait, Kyrgyzstan, Laos, Latvia, Lebanon, Lesotho, Liberia, Libya, Liechtenstein, Lithuania, Louisiana,United States, Luxembourg, Madagascar, Maine,United States, Malawi, Malaysia, Maldives, Mali, Malta, Marshall Islands, Martinique, Maryland,United States, Massachusetts,United States, Mauritania, Mauritius, Mayotte, Mexico, Michigan,United States, Micronesia, Minnesota,United States, Mississippi,United States, Missouri,United States, Moldova, Monaco, Mongolia, Montana,United States, Montenegro, Montserrat, Morocco, Mozambique, Myanmar (Burma), Namibia, Nauru, Nebraska,United States, Nepal, Netherlands, Nevada,United States, New Hampshire,United States, New Jersey,United States, New Mexico,United States, New York,United States, New Zealand, Nicaragua, Niger, Nigeria, North Carolina,United States, North Dakota,United States, North Macedonia, Norway, Ohio,United States, Oklahoma,United States, Oman, Oregon,United States, Pakistan, Palau, Panama, Papua New Guinea, Paraguay, Pennsylvania,United States, Peru, Philippines, Poland, Portugal, Puerto Rico, Qatar, Reunion, Rhode Island,United States, Romania, Russia, Rwanda, Saint Kitts and Nevis, Saint Lucia, Saint Vincent and the Grenadines, Samoa, Sao Tome and Principe, Saudi Arabia, Senegal, Serbia, Seychelles, Sierra Leone, Singapore, Slovakia, Slovenia, Solomon Islands, Somalia, South Africa, South Carolina,United States, South Dakota,United States, South Korea, Spain, Sri Lanka, Sudan,Texas,United States, Suriname, Sweden, Switzerland, Tajikistan, Tanzania, Tennessee,United States, Texas,United States, Thailand, The Bahamas, The Gambia, Timor-Leste, Togo, Tonga, Trinidad and Tobago, Tunisia, Turkiye, Turkmenistan, Turks and Caicos Islands, U.S. Virgin Islands, Uganda, Ukraine, United Arab Emirates, United Kingdom, Uruguay, Utah,United States, Uzbekistan, Vanuatu, Venezuela, Vermont,United States, Vietnam, Virginia,United States, Washington,United States, West Virginia,United States, Wisconsin,United States, Wyoming,United States, Yemen, Zambia, Zimbabwe",
+              135
+            ],
+            [
+              "Bangladesh, India, Indonesia, Pakistan, Thailand",
+              120
+            ],
+            [
+              "Arizona,United States, California,United States, Florida,United States, Idaho,United States, Illinois,United States, Kansas,United States, Montana,United States, Nebraska,United States, New Mexico,United States, New York,United States, Oklahoma,United States, Oregon,United States, South Dakota,United States, Texas,United States, Utah,United States, Washington,United States, Wyoming,United States",
+              110
+            ],
+            [
+              "Bangladesh, India, Indonesia, Malaysia, Pakistan, Philippines, Thailand, Vietnam",
+              102
+            ],
+            [
+              "Alabama,United States, Florida,United States, North Carolina,United States, South Carolina,United States, Tennessee,United States",
+              47
+            ],
+            [
+              "Alabama,United States, Arkansas,United States, California,United States, Clark County,Nevada,United States, Colorado,United States, Connecticut,United States, Delaware,United States, Fort Lauderdale,Florida,United States, Gadsden County,Florida,United States, Gainesville,Florida,United States, Idaho,United States, Illinois,United States, Indiana,United States, Kansas,United States, Kentucky,United States, Louisiana,United States, Maryland,United States, Massachusetts,United States, Miami,Florida,United States, Minnesota,United States, Mississippi,United States, Missouri,United States, Montana,United States, Nebraska,United States, New Hampshire,United States, New Jersey,United States, New Mexico,United States, New York,United States, North Dakota,United States, Oklahoma,United States, Oregon,United States, Orlando,Florida,United States, Osceola County,Florida,United States, Rhode Island,United States, South Carolina,United States, South Dakota,United States, Tallahassee,Florida,United States, Tampa,Florida,United States, Tennessee,United States, Texas,United States, Utah,United States, Vermont,United States, Virginia,United States, Washington,United States, Washoe County,Nevada,United States, West Palm Beach,Florida,United States, West Virginia,United States, Wyoming,United States",
+              42
+            ]
+          ],
+          "flags": []
+        },
+        "is_funded_by_google_ad_grants": {
+          "type": "BOOLEAN",
+          "model_type": "bool",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "top": [
+            [
+              false,
+              19988
+            ],
+            [
+              true,
+              12
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_usd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 47,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "500000",
+          "top": [
+            [
+              0,
+              14217
+            ],
+            [
+              100,
+              797
+            ],
+            [
+              1000,
+              481
+            ],
+            [
+              200,
+              473
+            ],
+            [
+              300,
+              335
+            ],
+            [
+              400,
+              291
+            ],
+            [
+              10000,
+              285
+            ],
+            [
+              1500,
+              282
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_usd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 47,
+          "unique_in_sample": false,
+          "min": "100",
+          "max": "600000",
+          "top": [
+            [
+              100,
+              14217
+            ],
+            [
+              200,
+              797
+            ],
+            [
+              1500,
+              481
+            ],
+            [
+              300,
+              473
+            ],
+            [
+              400,
+              335
+            ],
+            [
+              500,
+              291
+            ],
+            [
+              15000,
+              285
+            ],
+            [
+              2000,
+              282
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_eur": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_eur": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "50",
+          "max": "50",
+          "top": [
+            [
+              50,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_inr": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 51,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "3000000",
+          "top": null,
+          "flags": []
+        },
+        "spend_range_max_inr": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 51,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "3000000",
+          "top": null,
+          "flags": []
+        },
+        "spend_range_min_bgn": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_bgn": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "100",
+          "max": "100",
+          "top": [
+            [
+              100,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_czk": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_czk": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "1500",
+          "max": "1500",
+          "top": [
+            [
+              1500,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_dkk": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_dkk": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "500",
+          "max": "500",
+          "top": [
+            [
+              500,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_huf": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_huf": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "20000",
+          "max": "20000",
+          "top": [
+            [
+              20000,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_pln": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_pln": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "250",
+          "max": "250",
+          "top": [
+            [
+              250,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_ron": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_ron": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "250",
+          "max": "250",
+          "top": [
+            [
+              250,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_sek": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_sek": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "1000",
+          "max": "1000",
+          "top": [
+            [
+              1000,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_gbp": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 17,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "6000",
+          "top": [
+            [
+              0,
+              19938
+            ],
+            [
+              50,
+              17
+            ],
+            [
+              100,
+              11
+            ],
+            [
+              300,
+              6
+            ],
+            [
+              500,
+              5
+            ],
+            [
+              250,
+              4
+            ],
+            [
+              150,
+              4
+            ],
+            [
+              1500,
+              3
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_gbp": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 17,
+          "unique_in_sample": false,
+          "min": "50",
+          "max": "7000",
+          "top": [
+            [
+              50,
+              19938
+            ],
+            [
+              100,
+              17
+            ],
+            [
+              150,
+              11
+            ],
+            [
+              350,
+              6
+            ],
+            [
+              600,
+              5
+            ],
+            [
+              300,
+              4
+            ],
+            [
+              200,
+              4
+            ],
+            [
+              2000,
+              3
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_nzd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "8000",
+          "top": [
+            [
+              0,
+              19971
+            ],
+            [
+              200,
+              9
+            ],
+            [
+              400,
+              8
+            ],
+            [
+              2000,
+              4
+            ],
+            [
+              1000,
+              3
+            ],
+            [
+              2500,
+              2
+            ],
+            [
+              8000,
+              1
+            ],
+            [
+              600,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_nzd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 9,
+          "unique_in_sample": false,
+          "min": "200",
+          "max": "9000",
+          "top": [
+            [
+              200,
+              19971
+            ],
+            [
+              400,
+              9
+            ],
+            [
+              600,
+              8
+            ],
+            [
+              2500,
+              4
+            ],
+            [
+              1500,
+              3
+            ],
+            [
+              3000,
+              2
+            ],
+            [
+              9000,
+              1
+            ],
+            [
+              800,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_ils": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 15,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "30000",
+          "top": [
+            [
+              0,
+              19961
+            ],
+            [
+              250,
+              11
+            ],
+            [
+              500,
+              7
+            ],
+            [
+              750,
+              6
+            ],
+            [
+              1000,
+              3
+            ],
+            [
+              2500,
+              2
+            ],
+            [
+              1500,
+              2
+            ],
+            [
+              15000,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_ils": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 15,
+          "unique_in_sample": false,
+          "min": "250",
+          "max": "35000",
+          "top": [
+            [
+              250,
+              19961
+            ],
+            [
+              500,
+              11
+            ],
+            [
+              750,
+              7
+            ],
+            [
+              1000,
+              6
+            ],
+            [
+              1500,
+              3
+            ],
+            [
+              3000,
+              2
+            ],
+            [
+              2000,
+              2
+            ],
+            [
+              20000,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_aud": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 25,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "300000",
+          "top": [
+            [
+              0,
+              19731
+            ],
+            [
+              150,
+              64
+            ],
+            [
+              300,
+              27
+            ],
+            [
+              1000,
+              27
+            ],
+            [
+              600,
+              24
+            ],
+            [
+              450,
+              21
+            ],
+            [
+              750,
+              19
+            ],
+            [
+              2500,
+              15
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_aud": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 25,
+          "unique_in_sample": false,
+          "min": "150",
+          "max": "350000",
+          "top": [
+            [
+              150,
+              19731
+            ],
+            [
+              300,
+              64
+            ],
+            [
+              450,
+              27
+            ],
+            [
+              1500,
+              27
+            ],
+            [
+              750,
+              24
+            ],
+            [
+              600,
+              21
+            ],
+            [
+              1000,
+              19
+            ],
+            [
+              3000,
+              15
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_twd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 12,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "500000",
+          "top": [
+            [
+              0,
+              19981
+            ],
+            [
+              3000,
+              7
+            ],
+            [
+              6000,
+              3
+            ],
+            [
+              60000,
+              1
+            ],
+            [
+              20000,
+              1
+            ],
+            [
+              70000,
+              1
+            ],
+            [
+              15000,
+              1
+            ],
+            [
+              500000,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_twd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 12,
+          "unique_in_sample": false,
+          "min": "3000",
+          "max": "600000",
+          "top": [
+            [
+              3000,
+              19981
+            ],
+            [
+              6000,
+              7
+            ],
+            [
+              9000,
+              3
+            ],
+            [
+              70000,
+              1
+            ],
+            [
+              25000,
+              1
+            ],
+            [
+              80000,
+              1
+            ],
+            [
+              20000,
+              1
+            ],
+            [
+              600000,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_brl": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 23,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "90000",
+          "top": [
+            [
+              0,
+              19766
+            ],
+            [
+              500,
+              71
+            ],
+            [
+              1000,
+              28
+            ],
+            [
+              1500,
+              19
+            ],
+            [
+              2000,
+              17
+            ],
+            [
+              3000,
+              14
+            ],
+            [
+              2500,
+              11
+            ],
+            [
+              10000,
+              9
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_brl": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 23,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "70000",
+          "top": [
+            [
+              500,
+              19766
+            ],
+            [
+              1000,
+              71
+            ],
+            [
+              1500,
+              28
+            ],
+            [
+              2000,
+              19
+            ],
+            [
+              2500,
+              17
+            ],
+            [
+              3500,
+              14
+            ],
+            [
+              3000,
+              11
+            ],
+            [
+              15000,
+              9
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_ars": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 28,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "5000000",
+          "top": [
+            [
+              0,
+              19731
+            ],
+            [
+              15000,
+              61
+            ],
+            [
+              30000,
+              27
+            ],
+            [
+              45000,
+              21
+            ],
+            [
+              90000,
+              18
+            ],
+            [
+              75000,
+              18
+            ],
+            [
+              60000,
+              18
+            ],
+            [
+              150000,
+              13
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_ars": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 28,
+          "unique_in_sample": false,
+          "min": "15000",
+          "max": "6000000",
+          "top": [
+            [
+              15000,
+              19731
+            ],
+            [
+              30000,
+              61
+            ],
+            [
+              45000,
+              27
+            ],
+            [
+              60000,
+              21
+            ],
+            [
+              105000,
+              18
+            ],
+            [
+              90000,
+              18
+            ],
+            [
+              75000,
+              18
+            ],
+            [
+              200000,
+              13
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_zar": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_zar": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "15000",
+          "max": "15000",
+          "top": [
+            [
+              15000,
+              20000
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_clp": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 13,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "1500000",
+          "top": [
+            [
+              0,
+              19971
+            ],
+            [
+              100000,
+              6
+            ],
+            [
+              50000,
+              5
+            ],
+            [
+              150000,
+              3
+            ],
+            [
+              300000,
+              3
+            ],
+            [
+              200000,
+              2
+            ],
+            [
+              1000000,
+              2
+            ],
+            [
+              350000,
+              2
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_clp": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 13,
+          "unique_in_sample": false,
+          "min": "50000",
+          "max": "2000000",
+          "top": [
+            [
+              50000,
+              19971
+            ],
+            [
+              150000,
+              6
+            ],
+            [
+              100000,
+              5
+            ],
+            [
+              200000,
+              3
+            ],
+            [
+              350000,
+              3
+            ],
+            [
+              250000,
+              2
+            ],
+            [
+              1500000,
+              2
+            ],
+            [
+              400000,
+              2
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_min_mxn": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 22,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "700000",
+          "top": [
+            [
+              0,
+              19879
+            ],
+            [
+              1000,
+              48
+            ],
+            [
+              2000,
+              21
+            ],
+            [
+              5000,
+              8
+            ],
+            [
+              7000,
+              8
+            ],
+            [
+              3000,
+              7
+            ],
+            [
+              10000,
+              5
+            ],
+            [
+              8000,
+              4
+            ]
+          ],
+          "flags": []
+        },
+        "spend_range_max_mxn": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 22,
+          "unique_in_sample": false,
+          "min": "1000",
+          "max": "800000",
+          "top": [
+            [
+              1000,
+              19879
+            ],
+            [
+              2000,
+              48
+            ],
+            [
+              3000,
+              21
+            ],
+            [
+              6000,
+              8
+            ],
+            [
+              8000,
+              8
+            ],
+            [
+              4000,
+              7
+            ],
+            [
+              15000,
+              5
+            ],
+            [
+              9000,
+              4
+            ]
+          ],
+          "flags": []
+        }
+      }
+    },
+    "geo_spend": {
+      "rows": 1297,
+      "bytes": 255978,
+      "modified": "2026-12-04T06:14:40.541000+00:00",
+      "partitioning": null,
+      "sampled": 1280,
+      "columns": {
+        "country": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 12,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "US",
+              1118
+            ],
+            [
+              "IN",
+              37
+            ],
+            [
+              "MX",
+              32
+            ],
+            [
+              "BR",
+              28
+            ],
+            [
+              "AR",
+              25
+            ],
+            [
+              "CL",
+              16
+            ],
+            [
+              "AU",
+              10
+            ],
+            [
+              "ZA",
+              10
+            ]
+          ],
+          "flags": []
+        },
+        "country_subdivision_primary": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 1.4,
+          "distinct_in_sample": 201,
+          "unique_in_sample": false,
+          "top": [
+            [
+              "US-CA",
+              155
+            ],
+            [
+              "US-TX",
+              110
+            ],
+            [
+              "US-FL",
+              82
+            ],
+            [
+              "US-NY",
+              78
+            ],
+            [
+              "US-NC",
+              55
+            ],
+            [
+              "US-OH",
+              45
+            ],
+            [
+              "US-GA",
+              42
+            ],
+            [
+              "US-PA",
+              35
+            ]
+          ],
+          "flags": []
+        },
+        "country_subdivision_secondary": {
+          "type": "STRING",
+          "model_type": "text",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1280,
+          "unique_in_sample": true,
+          "top": [
+            [
+              "Argentina",
+              1
+            ],
+            [
+              "Salta Province",
+              1
+            ],
+            [
+              "Buenos Aires Province",
+              1
+            ],
+            [
+              "Buenos Aires",
+              1
+            ],
+            [
+              "San Luis Province",
+              1
+            ],
+            [
+              "Entre Rios Province",
+              1
+            ],
+            [
+              "La Rioja Province",
+              1
+            ],
+            [
+              "Santiago del Estero Province",
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_usd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1109,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "61348100",
+          "top": null,
+          "flags": []
+        },
+        "spend_eur": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              1280
+            ]
+          ],
+          "flags": []
+        },
+        "spend_inr": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 38,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "1446771500",
+          "top": [
+            [
+              0,
+              1243
+            ],
+            [
+              641500,
+              1
+            ],
+            [
+              582272250,
+              1
+            ],
+            [
+              250,
+              1
+            ],
+            [
+              1909500,
+              1
+            ],
+            [
+              501343250,
+              1
+            ],
+            [
+              1846750,
+              1
+            ],
+            [
+              204472000,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_bgn": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              1280
+            ]
+          ],
+          "flags": []
+        },
+        "spend_czk": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              1280
+            ]
+          ],
+          "flags": []
+        },
+        "spend_dkk": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              1280
+            ]
+          ],
+          "flags": []
+        },
+        "spend_huf": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              1280
+            ]
+          ],
+          "flags": []
+        },
+        "spend_pln": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              1280
+            ]
+          ],
+          "flags": []
+        },
+        "spend_ron": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              1280
+            ]
+          ],
+          "flags": []
+        },
+        "spend_sek": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 1,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "0",
+          "top": [
+            [
+              0,
+              1280
+            ]
+          ],
+          "flags": []
+        },
+        "spend_gbp": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "12788900",
+          "top": [
+            [
+              0,
+              1279
+            ],
+            [
+              12788900,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_nzd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "4480200",
+          "top": [
+            [
+              0,
+              1279
+            ],
+            [
+              4480200,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_ils": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "12725000",
+          "top": [
+            [
+              0,
+              1279
+            ],
+            [
+              12725000,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_aud": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 11,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "27634800",
+          "top": [
+            [
+              0,
+              1270
+            ],
+            [
+              150,
+              1
+            ],
+            [
+              7500,
+              1
+            ],
+            [
+              1135200,
+              1
+            ],
+            [
+              24622200,
+              1
+            ],
+            [
+              676200,
+              1
+            ],
+            [
+              17568900,
+              1
+            ],
+            [
+              5906250,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_twd": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 2,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "42459000",
+          "top": [
+            [
+              0,
+              1279
+            ],
+            [
+              42459000,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_brl": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 29,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "32559000",
+          "top": [
+            [
+              0,
+              1252
+            ],
+            [
+              500,
+              1
+            ],
+            [
+              262500,
+              1
+            ],
+            [
+              2372500,
+              1
+            ],
+            [
+              2554000,
+              1
+            ],
+            [
+              284500,
+              1
+            ],
+            [
+              5333000,
+              1
+            ],
+            [
+              7357000,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_ars": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 26,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "2851740000",
+          "top": [
+            [
+              0,
+              1255
+            ],
+            [
+              4650000,
+              1
+            ],
+            [
+              155220000,
+              1
+            ],
+            [
+              2851740000,
+              1
+            ],
+            [
+              852720000,
+              1
+            ],
+            [
+              58410000,
+              1
+            ],
+            [
+              280815000,
+              1
+            ],
+            [
+              43635000,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_zar": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 11,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "5190000",
+          "top": [
+            [
+              0,
+              1270
+            ],
+            [
+              15000,
+              1
+            ],
+            [
+              480000,
+              1
+            ],
+            [
+              270000,
+              1
+            ],
+            [
+              5190000,
+              1
+            ],
+            [
+              285000,
+              1
+            ],
+            [
+              105000,
+              1
+            ],
+            [
+              1125000,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_clp": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 17,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "698600000",
+          "top": [
+            [
+              0,
+              1264
+            ],
+            [
+              27000000,
+              1
+            ],
+            [
+              39550000,
+              1
+            ],
+            [
+              33350000,
+              1
+            ],
+            [
+              18450000,
+              1
+            ],
+            [
+              27250000,
+              1
+            ],
+            [
+              48600000,
+              1
+            ],
+            [
+              79600000,
+              1
+            ]
+          ],
+          "flags": []
+        },
+        "spend_mxn": {
+          "type": "INTEGER",
+          "model_type": "int",
+          "mode": "NULLABLE",
+          "null_pct": 0.0,
+          "distinct_in_sample": 33,
+          "unique_in_sample": false,
+          "min": "0",
+          "max": "24757000",
+          "top": [
+            [
+              0,
+              1248
+            ],
+            [
+              2501000,
+              1
+            ],
+            [
+              9790000,
+              1
+            ],
+            [
+              1057000,
+              1
+            ],
+            [
+              1675000,
+              1
+            ],
+            [
+              8187000,
+              1
+            ],
+            [
+              2873000,
+              1
+            ],
+            [
+              6106000,
+              1
+            ]
+          ],
+          "flags": []
+        }
+      }
+    }
+  },
+  "relations": {
+    "keys": {
+      "advertiser_declared_stats": [
+        "advertiser_id"
+      ],
+      "advertiser_geo_spend": [],
+      "advertiser_stats": [
+        "advertiser_id"
+      ],
+      "advertiser_weekly_spend": [],
+      "creative_stats": [
+        "ad_id",
+        "ad_url"
+      ],
+      "geo_spend": [
+        "country_subdivision_secondary"
+      ]
+    },
+    "foreign_keys": [
+      {
+        "from": "advertiser_geo_spend.advertiser_id",
+        "to": "advertiser_declared_stats",
+        "to_key": "advertiser_id"
+      },
+      {
+        "from": "advertiser_geo_spend.advertiser_id",
+        "to": "advertiser_stats",
+        "to_key": "advertiser_id"
+      },
+      {
+        "from": "advertiser_weekly_spend.advertiser_id",
+        "to": "advertiser_declared_stats",
+        "to_key": "advertiser_id"
+      },
+      {
+        "from": "advertiser_weekly_spend.advertiser_id",
+        "to": "advertiser_stats",
+        "to_key": "advertiser_id"
+      },
+      {
+        "from": "creative_stats.advertiser_id",
+        "to": "advertiser_declared_stats",
+        "to_key": "advertiser_id"
+      },
+      {
+        "from": "creative_stats.advertiser_id",
+        "to": "advertiser_stats",
+        "to_key": "advertiser_id"
+      }
+    ],
+    "cycles": [
+      [
+        {
+          "from": "advertiser_weekly_spend.advertiser_id",
+          "to": "advertiser_declared_stats",
+          "to_key": "advertiser_id"
+        },
+        {
+          "from": "advertiser_geo_spend.advertiser_id",
+          "to": "advertiser_declared_stats",
+          "to_key": "advertiser_id"
+        },
+        {
+          "from": "advertiser_geo_spend.advertiser_id",
+          "to": "advertiser_stats",
+          "to_key": "advertiser_id"
+        },
+        {
+          "from": "advertiser_weekly_spend.advertiser_id",
+          "to": "advertiser_stats",
+          "to_key": "advertiser_id"
+        }
+      ],
+      [
+        {
+          "from": "creative_stats.advertiser_id",
+          "to": "advertiser_declared_stats",
+          "to_key": "advertiser_id"
+        },
+        {
+          "from": "advertiser_geo_spend.advertiser_id",
+          "to": "advertiser_declared_stats",
+          "to_key": "advertiser_id"
+        },
+        {
+          "from": "advertiser_geo_spend.advertiser_id",
+          "to": "advertiser_stats",
+          "to_key": "advertiser_id"
+        },
+        {
+          "from": "creative_stats.advertiser_id",
+          "to": "advertiser_stats",
+          "to_key": "advertiser_id"
+        }
+      ]
+    ]
+  }
+}

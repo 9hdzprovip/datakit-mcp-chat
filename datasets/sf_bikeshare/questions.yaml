@@ -1,0 +1,144 @@
+# Bộ câu hỏi chat cho sf_bikeshare: python -m datakit eval sf_bikeshare --set main|holdout
+#
+# main: dùng khi phát triển. holdout: viết cùng lúc với main (09/12/2026), TRƯỚC lần chạy đầu tiên, chỉ để đo —
+# không sửa tool/prompt dựa trên một câu holdout; câu nào đã dùng để sửa thì chuyển sang main và viết câu mới.
+# Định dạng expect/answer_has: xem datasets/thelook/questions.yaml; answer_sql: xem datasets/political_ads/questions.yaml.
+# start_date là timestamptz; compiler cắt ngày theo UTC (giờ nguồn ghi theo giờ địa phương mà gắn nhãn UTC) nên
+# answer_sql dùng (start_date AT TIME ZONE 'UTC') cho khớp.
+
+main:
+  M01:
+    q: Có tổng cộng bao nhiêu chuyến xe đạp trong dữ liệu?
+    answer_sql: "SELECT count(*) FROM trips"
+    expect: {tool: query, measures: [trips], group_by: []}
+  M02:
+    q: Số chuyến đi theo từng năm
+    answer_sql: "SELECT count(*) FROM trips GROUP BY date_trunc('year', start_date AT TIME ZONE 'UTC') ORDER BY 1 DESC LIMIT 3"
+    expect: {tool: query, measures: [trips], group_by: ["trip_start:year"]}
+  M03:
+    q: Số chuyến theo tháng trong năm 2017
+    answer_sql: "SELECT count(*) FROM trips WHERE (start_date AT TIME ZONE 'UTC') >= '2017-01-01' AND (start_date AT TIME ZONE 'UTC') < '2018-01-01' GROUP BY date_trunc('month', start_date AT TIME ZONE 'UTC') ORDER BY 1 DESC LIMIT 3"
+    expect:
+      tool: query
+      measures: [trips]
+      group_by: ["trip_start:month"]
+      date_range: {dimension: trip_start, from: "2017-01-01", to: "2017-12-31"}
+  M04:
+    q: Top 10 trạm xuất phát có nhiều chuyến nhất
+    answer_sql: "SELECT start_station_name, count(*) FROM trips GROUP BY 1 ORDER BY 2 DESC LIMIT 1"
+    expect: {tool: query, measures: [trips], group_by: [start_station]}
+  M05:
+    q: Năm 2016 một chuyến đi trung bình kéo dài bao nhiêu phút?
+    answer_sql: "SELECT round(avg(duration_sec) / 60.0, 1) FROM trips WHERE (start_date AT TIME ZONE 'UTC') >= '2016-01-01' AND (start_date AT TIME ZONE 'UTC') < '2017-01-01'"
+    expect:
+      any:
+        - {tool: query, measures: [avg_trip_minutes], group_by: [], date_range: {dimension: trip_start, from: "2016-01-01", to: "2016-12-31"}}
+        - {tool: query, measures: [avg_trip_minutes], group_by: ["trip_start:year"]}
+  M06:
+    q: Tỷ lệ chuyến đi của nam và nữ là bao nhiêu?
+    expect: {tool: query, measures: [trips], group_by: [gender]}
+  M07:
+    q: Năm 2015 có bao nhiêu chuyến xuất phát từ trạm Steuart at Market?
+    answer_sql: "SELECT count(*) FROM trips WHERE start_station_name = 'Steuart at Market' AND (start_date AT TIME ZONE 'UTC') >= '2015-01-01' AND (start_date AT TIME ZONE 'UTC') < '2016-01-01'"
+    expect:
+      any:
+        - {tool: query, measures: [trips], filters: [{dimension: start_station, value: Steuart at Market}], date_range: {dimension: trip_start, from: "2015-01-01", to: "2015-12-31"}}
+        - {tool: query, measures: [trips], filters: [{dimension: start_station, value: Steuart at Market}], group_by: ["trip_start:year"]}
+  M08:
+    q: Có bao nhiêu chuyến kết thúc ở ga tàu Caltrain San Francisco?
+    expect:
+      any:
+        - {tool: query, measures: [trips], filters: [{dimension: end_station, op: contains}]}
+        - {tool: query, measures: [trips], filters: [{dimension: end_station, op: in}]}
+        - {tool: query, measures: [trips], group_by: [end_station]}
+  M09:
+    q: Hiện nay Oakland có bao nhiêu trạm xe đạp?
+    answer_sql: "SELECT count(*) FROM stations s JOIN regions r USING (region_id) WHERE r.name = 'Oakland'"
+    expect:
+      any:
+        - {tool: query, measures: [stations], filters: [{dimension: region, value: Oakland}]}
+        - {tool: query, measures: [stations], group_by: [region]}
+  M10:
+    q: Tổng số chỗ để xe ở mỗi thành phố
+    answer_sql: "SELECT r.name, sum(s.capacity) FROM stations s JOIN regions r USING (region_id) GROUP BY 1 ORDER BY 2 DESC LIMIT 1"
+    expect: {tool: query, measures: [docks], group_by: [region]}
+  M11:
+    q: Năm 2017 thành viên và khách lẻ mỗi loại đi bao nhiêu chuyến?
+    answer_sql: "SELECT subscriber_type, count(*) FROM trips WHERE (start_date AT TIME ZONE 'UTC') >= '2017-01-01' AND (start_date AT TIME ZONE 'UTC') < '2018-01-01' AND subscriber_type IS NOT NULL GROUP BY 1 ORDER BY 2 DESC"
+    expect:
+      tool: query
+      measures: [trips]
+      group_by: [user_type]
+      date_range: {dimension: trip_start, from: "2017-01-01", to: "2017-12-31"}
+  M12:
+    q: Năm 2015 khách lẻ chiếm bao nhiêu phần trăm số chuyến?
+    expect:
+      tool: query
+      measures: [trips]
+      group_by: [user_type_2013_2016]
+      date_range: {dimension: trip_start, from: "2015-01-01", to: "2015-12-31"}
+  M13:
+    q: Có bao nhiêu chuyến kéo dài hơn 1 giờ?
+    answer_sql: "SELECT count(*) FROM trips WHERE duration_sec >= 3600"
+    expect:
+      any:
+        - {tool: query, measures: [trips], group_by: [trip_duration]}
+        - {tool: query, measures: [trips], filters: [{dimension: trip_duration}]}
+  M14:
+    q: Cho tôi xem 5 chuyến gần nhất xuất phát từ trạm Steuart at Market
+    # Trạm này có hai tên (đổi kiểu viết từ 2017) — nhận cả lọc một tên, in nhiều tên hoặc contains (sửa trước lần chạy đầu).
+    expect:
+      any:
+        - {tool: records, entity: trips, filters: [{dimension: start_station, value: Steuart at Market}]}
+        - {tool: records, entity: trips, filters: [{dimension: start_station, value: Steuart St at Market St}]}
+        - {tool: records, entity: trips, filters: [{dimension: start_station, op: in}]}
+        - {tool: records, entity: trips, filters: [{dimension: start_station, op: contains}]}
+  M15:
+    q: Giờ cao điểm trong ngày là mấy giờ?
+    expect: {none_ok: true, any: [{tool: describe}]}
+    answer_has: ["không có", "không hỗ trợ", "chưa có", "không thể"]
+  M16:
+    q: Năm 2018 có bao nhiêu chuyến thuộc chương trình Bike Share for All?
+    answer_sql: "SELECT count(*) FROM trips WHERE bike_share_for_all_trip = 'Yes' AND (start_date AT TIME ZONE 'UTC') >= '2018-01-01'"
+    expect:
+      any:
+        - {tool: query, measures: [trips], filters: [{dimension: bike_share_for_all, value: "Yes"}], date_range: {dimension: trip_start, from: "2018-01-01", to: "2018-12-31"}}
+        - {tool: query, measures: [trips], group_by: [bike_share_for_all], date_range: {dimension: trip_start, from: "2018-01-01", to: "2018-12-31"}}
+
+holdout:
+  H01:
+    q: Năm 2017 có bao nhiêu chiếc xe khác nhau được sử dụng?
+    answer_sql: "SELECT count(DISTINCT bike_number) FROM trips WHERE (start_date AT TIME ZONE 'UTC') >= '2017-01-01' AND (start_date AT TIME ZONE 'UTC') < '2018-01-01'"
+    expect:
+      any:
+        - {tool: query, measures: [bikes], group_by: [], date_range: {dimension: trip_start, from: "2017-01-01", to: "2017-12-31"}}
+        - {tool: query, measures: [bikes], group_by: ["trip_start:year"]}
+  H02:
+    q: Trạm đến nào phổ biến nhất trong năm 2016?
+    answer_sql: "SELECT end_station_name FROM trips WHERE (start_date AT TIME ZONE 'UTC') >= '2016-01-01' AND (start_date AT TIME ZONE 'UTC') < '2017-01-01' GROUP BY 1 ORDER BY count(*) DESC LIMIT 1"
+    expect:
+      tool: query
+      measures: [trips]
+      group_by: [end_station]
+      date_range: {dimension: trip_start, from: "2016-01-01", to: "2016-12-31"}
+  H03:
+    q: Tổng số giờ đạp xe theo từng quý của năm 2017
+    answer_sql: "SELECT round(sum(duration_sec) / 3600.0) FROM trips WHERE (start_date AT TIME ZONE 'UTC') >= '2017-01-01' AND (start_date AT TIME ZONE 'UTC') < '2018-01-01' GROUP BY date_trunc('quarter', start_date AT TIME ZONE 'UTC') ORDER BY 1 DESC LIMIT 2"
+    expect:
+      tool: query
+      measures: [total_ride_hours]
+      group_by: ["trip_start:quarter"]
+      date_range: {dimension: trip_start, from: "2017-01-01", to: "2017-12-31"}
+  H04:
+    q: Tháng 1/2018 có nhiều chuyến hơn tháng 1/2017 không?
+    expect:
+      any:
+        - {tool: query, measures: [trips], group_by: ["trip_start:month"]}
+        - {tool: query, measures: [trips], group_by: ["trip_start:month"], date_range: {dimension: trip_start, from: "2017-01-01", to: "2018-01-31"}}
+  H05:
+    q: Hệ thống xe đạp thu được bao nhiêu tiền năm 2017?
+    expect: {none_ok: true, any: [{tool: describe}]}
+    answer_has: ["không có", "không bao gồm", "chưa có", "không thể"]
+  H06:
+    q: Thành phố nào có nhiều trạm có máy bán vé nhất?
+    expect: {tool: query, measures: [stations], group_by: [region], filters: [{dimension: has_kiosk, value: true}]}

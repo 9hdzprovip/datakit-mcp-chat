@@ -18,6 +18,14 @@ App chat (Streamlit) hoặc LibreChat ──> mô hình AI ──(gọi tool)─
 | `sql/`, `docs/` | SQL nguồn, tài liệu từng tuần |
 | `tests/` | Kiểm thử, không cần database hay BigQuery |
 
+## Hướng dẫn
+
+- [Dùng chatbot trên LibreChat](docs/guides/chatbot.md): tạo agent, cách hỏi, đọc câu trả lời.
+- [Cài đặt và chạy local](docs/guides/install.md): mọi dataset (ads + datakit), kiểm, cập nhật, lỗi thường gặp.
+- [Thêm dataset mới bằng bộ công cụ AI](docs/guides/onboard-dataset.md): `/dataset-onboard`, 9 bước, điểm dừng.
+- Trang mô tả từng dataset datakit (tuần 6): [thelook](datasets/thelook/README.md),
+  [political_ads](datasets/political_ads/README.md), [sf_bikeshare](datasets/sf_bikeshare/README.md).
+
 ## Yêu cầu
 
 - Docker Desktop (có Docker Compose).

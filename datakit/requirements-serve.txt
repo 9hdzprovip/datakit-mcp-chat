@@ -1,0 +1,4 @@
+# Thư viện tối thiểu cho image MCP của datakit (không gồm BigQuery/pyarrow của bước tải và nạp).
+mcp>=2,<3
+psycopg[binary]>=3.2,<4
+pyyaml>=6,<7
