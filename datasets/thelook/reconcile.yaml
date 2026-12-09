@@ -159,3 +159,42 @@ cases:
                [to_char(created_at AT TIME ZONE 'UTC', 'ID')::int],
              COUNT(*), COUNT(DISTINCT session_id), COUNT(*) FILTER (WHERE event_type = 'purchase')
       FROM {schema}.events GROUP BY 1
+
+  # Xếp hạng trong nhóm (per_group N): mỗi giá trị của chiều thứ nhất giữ N dòng có measure đầu lớn nhất (hòa thì
+  # theo chiều 2 tăng dần); nhóm có measure rỗng bị bỏ trước khi xếp. SQL tay dùng row_number() theo chiều 1.
+  # Đã kiểm bằng datakit sql: không có hòa ở ranh giới (khoảng cách hạng 2–3 nhỏ nhất 33,36 ở Pants & Capris;
+  # hạng 1–2 mỗi phòng ban cách nhau > 4000).
+  - label: top 2 thương hiệu doanh thu cao nhất mỗi danh mục (per_group 2, đi lên qua món hàng kho)
+    request: {measures: [revenue], group_by: [category, brand], per_group: 2, limit: 100}
+    sql: |
+      SELECT category, brand, r FROM (
+        SELECT g.*, row_number() OVER (PARTITION BY category ORDER BY r DESC, brand) AS rn
+        FROM (
+          SELECT p.category, p.brand,
+                 SUM(i.sale_price) FILTER (WHERE i.status NOT IN ('Cancelled', 'Returned')) AS r
+          FROM {schema}.order_items i
+          LEFT JOIN {schema}.inventory_items v ON v.id = i.inventory_item_id
+          LEFT JOIN {schema}.products p ON p.id = v.product_id
+          GROUP BY 1, 2
+        ) g
+        WHERE r IS NOT NULL
+      ) x
+      WHERE rn <= 2
+
+  - label: danh mục lãi nhất mỗi phòng ban (derived profit, per_group 1)
+    request: {measures: [profit], group_by: [department, category], per_group: 1, limit: 100}
+    sql: |
+      SELECT department, category, pr FROM (
+        SELECT g.*, row_number() OVER (PARTITION BY department ORDER BY pr DESC, category) AS rn
+        FROM (
+          SELECT p.department, p.category,
+                 SUM(i.sale_price) FILTER (WHERE i.status NOT IN ('Cancelled', 'Returned'))
+                 - SUM(v.cost) FILTER (WHERE i.status NOT IN ('Cancelled', 'Returned')) AS pr
+          FROM {schema}.order_items i
+          LEFT JOIN {schema}.inventory_items v ON v.id = i.inventory_item_id
+          LEFT JOIN {schema}.products p ON p.id = v.product_id
+          GROUP BY 1, 2
+        ) g
+        WHERE pr IS NOT NULL
+      ) x
+      WHERE rn <= 1

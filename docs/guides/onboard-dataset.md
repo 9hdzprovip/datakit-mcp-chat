@@ -96,6 +96,8 @@ Không muốn: ghi vào `not_available` của model để chatbot nói rõ là k
 
 ## 8. Sau khi xong
 
+- Tìm câu người dùng sẽ hỏi mà chatbot chưa trả lời được: `/dataset-discover <tên>`. Một agent viết ~30 câu chỉ
+  từ profile nguồn, Claude thử từng câu với tool thật, xếp loại và đề xuất; khả năng engine mới chỉ làm khi bạn duyệt.
 - Chấm lại sau khi sửa: `/dataset-eval <tên>`.
 - Build lại sau khi sửa `model.yaml` (image MCP chép `datasets/` lúc build): `/local-deploy <tên>-mcp`.
 - Chatbot trả lời kém, muốn thử mô hình khác: `/librechat-tune <vấn đề>`.

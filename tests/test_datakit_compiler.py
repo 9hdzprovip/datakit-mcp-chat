@@ -371,6 +371,48 @@ class TimePartTest(unittest.TestCase):
         self.assertEqual(c.params[-1], 3)
 
 
+class RankTest(unittest.TestCase):
+    """Nhóm 2 chiều: mặc định sắp theo chiều đầu; rank='overall' = top cặp toàn bộ; per_group = top N mỗi nhóm."""
+
+    def test_default_orders_by_first_dimension(self):
+        c = stats(["orders"], ["country", "status"])
+        self.assertIn('ORDER BY "g0" ASC NULLS LAST, "orders" DESC NULLS LAST', c.sql)
+
+    def test_overall_orders_by_measure_first(self):
+        c = stats(["orders"], ["country", "status"], rank="overall")
+        self.assertIn('ORDER BY "orders" DESC NULLS LAST, "g0" ASC NULLS LAST, "g1" ASC NULLS LAST', c.sql)
+        self.assertNotIn("_rank", c.sql)
+
+    def test_overall_ignores_time_order(self):
+        c = stats(["orders"], [("order_date", "month"), "status"], rank="overall")
+        self.assertIn('ORDER BY "orders" DESC NULLS LAST', c.sql)
+
+    def test_per_group_keeps_top_n_in_each_first_group(self):
+        c = stats(["revenue"], ["country", "category"], per_group=3, limit=50)
+        self.assertIn('ROW_NUMBER() OVER (PARTITION BY "g0" ORDER BY "revenue" DESC NULLS LAST, "g1" ASC NULLS LAST)', c.sql)
+        self.assertIn('WHERE "_rank" <= %s', c.sql)
+        self.assertIn('COUNT(*) OVER () AS "_n_groups" FROM ranked', c.sql)
+        self.assertEqual(c.params[-3:], [3, 50, 0])
+        self.assertIn('ORDER BY "g0" ASC NULLS LAST, "revenue" DESC NULLS LAST', c.sql)
+
+    def test_per_group_with_derived_first_measure(self):
+        c = stats(["margin", "revenue"], ["country", "category"], per_group=2)
+        self.assertIn("ROW_NUMBER() OVER (PARTITION BY \"g0\" ORDER BY (", c.sql)
+
+    def test_rank_errors(self):
+        for kw in ({"rank": "best"}, {"per_group": 0}, {"per_group": 3, "rank": "overall"}):
+            with self.subTest(kw=kw), self.assertRaises(CompileError):
+                stats(["orders"], ["country", "status"], **kw)
+        with self.assertRaises(CompileError):
+            stats(["orders"], ["country"], per_group=3)
+
+    def test_parse_request_accepts_rank(self):
+        req = parse_request({"measures": ["orders"], "group_by": ["country", "status"], "rank": "overall"})
+        self.assertEqual(req.rank, "overall")
+        req = parse_request({"measures": ["orders"], "group_by": ["country", "status"], "per_group": 2})
+        self.assertEqual(req.per_group, 2)
+
+
 class FilterTest(unittest.TestCase):
     def f(self, dim, op, value=None):
         return filter_sql(model(), Filter(dim, op, value))

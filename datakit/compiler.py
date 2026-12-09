@@ -58,6 +58,8 @@ class Request:
     sort: str = "desc"
     limit: int = 50
     offset: int = 0
+    rank: str = "auto"              # nhóm 2 chiều: auto (theo chiều đầu, rồi số đo) | overall (top cặp toàn bộ)
+    per_group: int | None = None    # nhóm 2 chiều: chỉ giữ N dòng đầu trong mỗi nhóm của chiều đầu
 
 
 @dataclass
@@ -463,6 +465,15 @@ def compile_stats(m, dataset, req: Request, apply_scope=True) -> Compiled:
         raise CompileError("nhóm theo tối đa 2 chiều")
     if req.sort not in ("desc", "asc"):
         raise CompileError("sort là 'desc' hoặc 'asc'")
+    if req.rank not in ("auto", "overall"):
+        raise CompileError("rank là 'auto' (sắp theo chiều đầu) hoặc 'overall' (top các cặp trên toàn bộ)")
+    if req.per_group is not None:
+        if len(req.group_by) != 2:
+            raise CompileError("per_group chỉ dùng khi nhóm theo đúng 2 chiều (top N trong mỗi nhóm của chiều đầu)")
+        if req.rank == "overall":
+            raise CompileError("per_group (top N mỗi nhóm) không đi cùng rank='overall' (top toàn bộ); chọn một")
+        if isinstance(req.per_group, bool) or not isinstance(req.per_group, int) or req.per_group < 1:
+            raise CompileError("per_group là số nguyên ≥ 1")
     for g in req.group_by:
         if g.dimension not in m.dimensions:
             raise CompileError(f"không có chiều '{g.dimension}'; chọn một trong {sorted(m.dimensions)}")
@@ -532,20 +543,34 @@ def compile_stats(m, dataset, req: Request, apply_scope=True) -> Compiled:
                                 f"AS {q(col)}")
             share_columns[name] = col
     select = out_groups + out_measures
-    if groups:
-        select.append(f"COUNT(*) OVER () AS {q('_n_groups')}")
-    sql = f"WITH r AS ({combined}) SELECT {', '.join(select)} FROM r"
-    if groups:
-        # Bỏ nhóm không có dòng nào thỏa điều kiện của mọi measure được hỏi (đếm = 0, tổng/trung bình = NULL).
-        nonempty = [f"{q(n)} > 0" if m.measures[n].agg in ("count", "count_distinct") else f"{q(n)} IS NOT NULL"
-                    for n in base_measures]
-        sql += " WHERE " + " OR ".join(nonempty)
+    direction = "DESC" if req.sort == "desc" else "ASC"
+    first_measure = q(req.measures[0])
+    # Bỏ nhóm không có dòng nào thỏa điều kiện của mọi measure được hỏi (đếm = 0, tổng/trung bình = NULL).
+    nonempty = " OR ".join(f"{q(n)} > 0" if m.measures[n].agg in ("count", "count_distinct") else f"{q(n)} IS NOT NULL"
+                           for n in base_measures)
+    n_groups = f"COUNT(*) OVER () AS {q('_n_groups')}"
+    if req.per_group is not None:
+        # Top N mỗi nhóm của chiều đầu: đánh số trong từng nhóm theo measure đầu (derived: dùng biểu thức, vì
+        # chưa có tên cột ở cùng lớp SELECT), rồi lọc ở lớp ngoài; tổng số nhóm đếm sau khi lọc.
+        ms = m.measures[req.measures[0]]
+        rank_key = _derived_sql(ms) if ms.agg == "derived" else first_measure
+        keep_cols = [c for c in group_cols if c not in select]
+        inner = select + keep_cols + [f"ROW_NUMBER() OVER (PARTITION BY {q('g0')} ORDER BY {rank_key} {direction} "
+                                      f"NULLS LAST, {q('g1')} ASC NULLS LAST) AS {q('_rank')}"]
+        outer = [q(g.dimension) for g in req.group_by] + [q(n) for n in req.measures] +             [q(c) for c in share_columns.values()]
+        sql = (f"WITH r AS ({combined}), ranked AS (SELECT {', '.join(inner)} FROM r WHERE {nonempty}) "
+               f"SELECT {', '.join(outer)}, {n_groups} FROM ranked WHERE {q('_rank')} <= %s")
+        params.append(req.per_group)
+    elif groups:
+        sql = f"WITH r AS ({combined}) SELECT {', '.join(select + [n_groups])} FROM r WHERE {nonempty}"
+    else:
+        sql = f"WITH r AS ({combined}) SELECT {', '.join(select)} FROM r"
 
     if groups:
-        direction = "DESC" if req.sort == "desc" else "ASC"
-        first_measure = q(req.measures[0])
         order = []
         for i, g in enumerate(req.group_by):
+            if req.rank == "overall":
+                break
             _, ord_expr, _ = groups[i]
             d = m.dimensions[g.dimension]
             natural = d.type in ("time", "bucket")
@@ -647,7 +672,7 @@ def _skipped(m, name, dim, skip):
 
 # --- Đọc yêu cầu từ dict (tool MCP, file reconcile.yaml) ---------------------------------------------------------
 
-_REQUEST_KEYS = {"measures", "group_by", "filters", "sort", "limit", "offset"}
+_REQUEST_KEYS = {"measures", "group_by", "filters", "sort", "limit", "offset", "rank", "per_group"}
 
 
 def parse_request(data) -> Request:
@@ -674,4 +699,4 @@ def parse_request(data) -> Request:
         dim, _, part = str(f["dimension"]).partition(":")
         filters.append(Filter(dim, f["op"], f.get("value"), part or None))
     return Request(list(measures), group_by, filters, data.get("sort", "desc"), int(data.get("limit", 50)),
-                   int(data.get("offset", 0)))
+                   int(data.get("offset", 0)), data.get("rank", "auto"), data.get("per_group"))

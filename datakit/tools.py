@@ -151,11 +151,11 @@ def build_tools(dataset, model=None):
 
     def query(measures: list[MeasureName], group_by: list[GroupName] | None = None,
               filters: list[FilterArg] | None = None, sort: Literal["desc", "asc"] = "desc", limit: int = 20,
-              offset: int = 0) -> dict:
+              offset: int = 0, rank: Literal["auto", "overall"] = "auto", per_group: int | None = None) -> dict:
         groups = [GroupBy(*(g.split(":", 1) if ":" in g else (g, None))) for g in (group_by or [])]
         time_first = bool(groups) and m.dimensions[groups[0].dimension].type == "time"
         _check_page(limit, offset, MAX_TIME_ROWS if time_first else MAX_ROWS)
-        req = Request(list(measures), groups, _filters(filters), sort, limit, offset)
+        req = Request(list(measures), groups, _filters(filters), sort, limit, offset, rank, per_group)
         try:
             comp = compile_stats(m, dataset, req)
             total_comp = compile_stats(m, dataset, Request(list(measures), [], req.filters)) if groups else None
@@ -187,6 +187,10 @@ def build_tools(dataset, model=None):
         if any(r.get(g.dimension) is None for r in out_rows for g in groups):
             notes.append("Nhóm null: không có giá trị, hoặc không có dòng liên quan (vd. không liên kết được tới "
                          "bảng của chiều đó).")
+        if len(groups) == 2 and rank == "auto" and per_group is None and n_groups > offset + len(out_rows):
+            notes.append(f"Đang sắp theo '{groups[0].dimension}' trước rồi mới tới số đo, nên trang này KHÔNG phải top "
+                         f"các cặp. Hỏi top cặp trên toàn bộ: gọi lại với rank='overall'; top N mỗi "
+                         f"'{groups[0].dimension}': per_group=N.")
         if len(groups) == 2 and comp.share_columns:
             notes.append(f"share_percent tính trong từng nhóm của '{groups[0].dimension}'.")
         if any(k.endswith("_percent_of_total") for r in out_rows for k in r):

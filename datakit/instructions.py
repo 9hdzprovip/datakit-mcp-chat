@@ -14,6 +14,8 @@ Chọn tool:
   Giờ trong ngày / thứ trong tuần (nếu chiều thời gian có grain đó trong describe): nhóm '<chiều>:hour_of_day' hoặc
   '<chiều>:day_of_week'; lọc {dimension:'<chiều>:day_of_week', op:'in', value:[6, 7]} (cuối tuần; 1 = thứ Hai),
   {dimension:'<chiều>:hour_of_day', op:'gte', value:7} (giờ 0–23).
+  Nhóm 2 chiều: mặc định sắp theo chiều đầu. "Top N cặp/tuyến" (cả hai chiều cùng lúc) → rank='overall';
+  "top N <chiều 2> trong mỗi <chiều 1>" → per_group=N.
 - values: khi không chắc tên chính xác của một giá trị (thương hiệu, thành phố...), tìm bằng search rồi mới lọc.
 - records: xem vài dòng cụ thể (vd. "cho xem 5 đơn gần nhất"); không dùng để đếm.
 - describe: khi người dùng hỏi hỏi được gì, dữ liệu mới đến đâu, hoặc khi chưa rõ dùng measure/dimension nào.

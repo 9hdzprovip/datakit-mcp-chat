@@ -226,6 +226,22 @@ phải hướng dẫn tay lần nào. Chi tiết: `datasets/sf_bikeshare/status.
 - Kết quả thật: đỉnh 8h (240.965 chuyến) và 17h (239.800), cuối tuần thấp hơn hẳn — khớp lần kiểm độc lập của
   agent data-auditor trước đó.
 
+## Skill `dataset-discover`: tự tìm câu chatbot chưa trả lời được (09/12)
+
+- Ý tưởng của người dùng: mỗi dataset khác nhau nên cần một skill tự khám phá dataset cần thêm gì. Thiết kế: phát
+  hiện thì tự động, mở rộng engine thì người dùng duyệt, và chỉ thêm khả năng CHUNG (không code riêng cho một
+  dataset).
+- Quy trình: agent `user-questions` viết 30 câu CHỈ từ profile nguồn (không đọc model, để không chiều theo tool) →
+  dịch từng câu sang lời gọi tool → gọi thật qua `mcp_smoke.py --cases` (không tốn token mô hình) → xếp loại A (được),
+  A* (mô hình phải tự tính), B (thiếu khai báo model), C (thiếu engine), D (dữ liệu không có) → `discovery.md` → hỏi duyệt.
+- Chạy trên sf_bikeshare: A 13, A* 6, B 0, C 8, D 3. Phát hiện quan trọng nhất: D21 "tuyến phổ biến nhất" gọi được
+  nhưng trả **sai ý** (nhóm 2 chiều sắp theo chiều đầu → ra tuyến của trạm đầu bảng chữ cái, 83 chuyến). Lỗi kiểu
+  này chỉ lộ ra khi gọi thật và đọc kết quả.
+- Người dùng duyệt "xếp hạng khi nhóm 2 chiều": `query(rank: "overall")` (top cặp toàn bộ) và `per_group: N` (top N
+  mỗi nhóm của chiều đầu); mặc định giữ cách sắp cũ, kèm ghi chú chỉ cách khi trang hiện tại không phải top cặp.
+  D21 → đúng (9.150 chuyến, Harry Bridges Plaza → Embarcadero at Sansome). Trung vị/phân vị, trung bình mỗi ngày,
+  so hai cột: để sau.
+
 ## Việc tiếp theo
 
 - Dọn phát hiện dữ liệu political_ads còn mở (`datasets/political_ads/status.md`): cận trên khoảng chi "≥ 3 triệu USD"

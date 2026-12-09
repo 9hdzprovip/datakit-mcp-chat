@@ -197,6 +197,7 @@ not_available:
   - tuổi, năm sinh, mã bưu chính của người đi (không nạp vì là thông tin cá nhân)
   - quãng đường, tọa độ, tuyến đường
   - giá vé, doanh thu
+  - mã khách hàng/người đi (không theo dõi được một người qua nhiều chuyến, vd. khách lẻ chuyển sang thành viên)
   - số xe đang có / chỗ trống ở trạm lúc này
   - thời tiết
 

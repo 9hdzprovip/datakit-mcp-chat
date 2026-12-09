@@ -159,3 +159,14 @@ cases:
       FROM {schema}.trips
       WHERE to_char(start_date AT TIME ZONE 'UTC', 'HH24')::int BETWEEN 7 AND 9
       GROUP BY 1
+
+  # Xếp hạng (rank overall): sắp theo measure đầu giảm dần trên mọi cặp (start_station, end_station), hòa thì theo
+  # end_station tăng dần, lấy 10. Đã kiểm bằng datakit sql: cặp thứ 10 (5959) và thứ 11 (5796) không hòa.
+  - label: top 10 tuyến trạm đầu → trạm cuối theo số chuyến (rank overall, 2 chiều)
+    request: {measures: [trips], group_by: [start_station, end_station], rank: overall, limit: 10}
+    sql: |
+      SELECT start_station_name, end_station_name, COUNT(*) AS n
+      FROM {schema}.trips
+      GROUP BY 1, 2
+      ORDER BY n DESC, end_station_name
+      LIMIT 10

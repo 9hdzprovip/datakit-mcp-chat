@@ -46,5 +46,33 @@ class TimePartToolTest(unittest.TestCase):
         self.assertIsNone(tools.to_filter("country", "eq", "VN").part)
 
 
+class RankToolTest(unittest.TestCase):
+    def run_query(self, **kw):
+        calls = []
+
+        def fake_run(dataset, sql, params=None, cache=False):
+            calls.append(sql)
+            if "GROUP BY" not in sql:
+                return [{"orders": 9}]
+            return [{"country": "VN", "status": "done", "orders": 5, "orders_share_percent": 50, "_n_groups": 30}]
+
+        query = tools.build_tools("shop", part_model())["query"][0]
+        with mock.patch("datakit.db.run", side_effect=fake_run):
+            return query(["orders"], ["country", "status"], limit=1, **kw), calls
+
+    def test_auto_with_more_pages_hints_overall(self):
+        out, _ = self.run_query()
+        self.assertTrue(any("rank='overall'" in n for n in out["notes"]))
+
+    def test_overall_has_no_hint_and_orders_by_measure(self):
+        out, calls = self.run_query(rank="overall")
+        self.assertFalse(any("rank='overall'" in n for n in out["notes"]))
+        self.assertIn('ORDER BY "orders" DESC', calls[0])
+
+    def test_per_group(self):
+        _, calls = self.run_query(per_group=2)
+        self.assertIn("ROW_NUMBER() OVER (PARTITION BY", calls[0])
+
+
 if __name__ == "__main__":
     unittest.main()
