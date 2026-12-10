@@ -70,7 +70,8 @@ synonyms: {<measure/dimension>: [<từ người dùng hay dùng>]}
 - Điều kiện nghiệp vụ (bỏ đơn hủy...) đặt ở `where` của measure, KHÔNG ở source (để vẫn đếm được đơn hủy).
   Định nghĩa này là quyết định của người dùng → hỏi ở bước 2.
 - Cột của bảng cha: `column: <entity cha>.<cột>` (vd. giá vốn của món đã bán tính theo dòng bán).
-- Tỷ lệ/hiệu: `agg: derived, formula: "revenue - cogs"` (chỉ measure cùng entity, không lồng derived).
+- Tỷ lệ/hiệu: `{entity: <entity>, agg: derived, formula: "revenue - cogs"}`: vẫn phải khai `entity` (cùng entity
+  với các measure trong formula); chỉ measure cùng entity, không lồng derived.
 - `format: money` cho tiền, `decimal` cho trung bình không phải tiền.
 - `count_distinct` cho thứ không phải khóa (vd. số phiên trong bảng sự kiện).
 
@@ -87,6 +88,8 @@ synonyms: {<measure/dimension>: [<từ người dùng hay dùng>]}
 - Tên dimension trùng ý giữa hai entity (vd. kênh lúc đăng ký và kênh của lượt truy cập) → đặt tên phân biệt
   (`traffic_source`, `visit_traffic_source`) và mô tả rõ khác nhau ở đâu.
 - Mô tả bằng tiếng Việt, kèm ví dụ giá trị thật (lấy từ profile), ghi chú chính tả lạ (vd. "Brasil").
+- Profile chỉ là MẪU (đọc theo khối liền nhau, không ngẫu nhiên): mốc ngày, tỷ lệ trống, "chỉ có từ năm X" viết từ
+  profile là nháp. Ghi `(chưa kiểm)` sau các ý đó; bước 5 kiểm trên dữ liệu đã nạp rồi thay bằng số thật.
 
 **not_available / synonyms**
 - `not_available`: thứ người dùng dễ hỏi mà không có (chi phí, lợi nhuận nếu không có giá vốn, cột cá nhân đã bỏ).
