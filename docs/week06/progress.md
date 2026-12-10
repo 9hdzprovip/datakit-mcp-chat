@@ -242,6 +242,54 @@ phải hướng dẫn tay lần nào. Chi tiết: `datasets/sf_bikeshare/status.
   D21 → đúng (9.150 chuyến, Harry Bridges Plaza → Embarcadero at Sansome). Trung vị/phân vị, trung bình mỗi ngày,
   so hai cột: để sau.
 
+## Chấm lại 3 dataset + dataset-discover trên thelook, political_ads (10/12)
+
+**Eval qua LibreChat sau giờ/thứ và xếp hạng 2 chiều** (deepseek-flash):
+
+| Dataset | Main | Holdout | TB s/câu (main / holdout) | Lần trước |
+|---|---|---|---|---|
+| sf_bikeshare | 16/16 | 5/6 | 4,8 / 4,2 | 16/16, 6/6 |
+| thelook | 15/15 | 6/6 | 5,4 / 6,7 | 15/15, 5/6 |
+| political_ads | 17/17 | 6/6 | 11,1 / 8,7 | 17/17, 6/6 |
+
+Không câu nào tụt vì thay đổi engine. Câu trượt duy nhất (sf H05 "thu bao nhiêu tiền") trả lời đúng là không có dữ
+liệu doanh thu, nhưng gọi thêm `query` để đưa số chuyến nên bộ chấm đánh trượt. Mọi số "không thấy trong kết quả tool"
+đã kiểm tay: là phép cộng/trừ mô hình tự tính và có ghi "tự tính".
+Người dùng duyệt nới bộ chấm: câu về dữ liệu không có dùng `expect: {any_call: true}` (gọi tool gì cũng được, chấm
+bằng `answer_has`), áp cho cả 4 câu kiểu này ở 3 dataset. Chấm lại file đã lưu: sf_bikeshare holdout 5/6 → 6/6, các bộ
+khác không đổi.
+
+**dataset-discover** (mỗi dataset 30 câu tự sinh, chỉ từ profile; gọi thật, không tốn token mô hình):
+
+| Dataset | A | A* | B | C | D |
+|---|---|---|---|---|---|
+| sf_bikeshare (09/12, sau khi sửa) | 14 | 6 | 0 | 6 | 4 |
+| thelook | 12 | 9 | 2 | 5 | 2 |
+| political_ads | 10 | 7 | 2 | 5 | 6 |
+
+"Xếp hạng khi nhóm 2 chiều" (làm 09/12 từ sf_bikeshare) trả lời thẳng thêm 4 câu ở hai dataset kia: top 3 danh mục
+mỗi nước, top 5 sản phẩm tồn mỗi kho, cặp kho → nước, top 3 nhà quảng cáo mỗi nước. Đây là bằng chứng khả năng
+thêm cho một dataset dùng được cho dataset khác.
+
+Khả năng còn thiếu, gom trên cả ba dataset:
+
+| Khả năng (chung) | Câu cần (sf / thelook / political) | Ghi chú |
+|---|---|---|
+| Trung vị / phân vị | 2 / 2 / 2 | cả ba dataset; measure `agg: percentile` |
+| So sánh hai kỳ (% thay đổi) | 1 / 2 / 3 (đang A*: mô hình tự tính) | tham số kiểu "so với kỳ trước" khi nhóm theo thời gian |
+| Cohort / quay lại / giao hai kỳ | 1 / 2 / 3 | khó, để sau |
+| Nhóm không phát sinh (sản phẩm không bán được) | 0 / 1 / 0 | để sau |
+| `records` cắt chuỗi dài | — / — / 1 (36.000 ký tự cho 10 dòng) | tốn token mô hình |
+
+Loại B (sửa model, không đụng engine), người dùng duyệt và đã làm: thelook thêm grain tuần cho ngày đăng ký và chiều
+`items_per_order`; political_ads thêm giờ/thứ cho ngày bắt đầu chạy quảng cáo. Gọi lại: 4 câu B → A/A*. Measure tỷ lệ
+(hoàn hàng, biên lãi gộp, mua mỗi phiên): chưa làm.
+
+**Bộ công cụ AI, sửa lỗi gặp khi chạy thật:** test `tests/test_deploy_config.py` kiểm service datakit có đủ ở
+`compose.yaml` / `librechat.yaml` / `mcp_smoke.py` / bảng `local-deploy` (trước đây sf_bikeshare thiếu, phải thêm sau);
+`dataset-onboard`: mô tả viết từ profile gắn `(chưa kiểm)` và bước 5 phải xác nhận trên dữ liệu thật; snapshot bị
+ngắt để lại `.partial`; `model-guide`: derived vẫn khai `entity`.
+
 ## Việc tiếp theo
 
 - Dọn phát hiện dữ liệu political_ads còn mở (`datasets/political_ads/status.md`): cận trên khoảng chi "≥ 3 triệu USD"

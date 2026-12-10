@@ -282,7 +282,7 @@ dimensions:
     entity: users
     column: created_at
     type: time
-    grains: [month, quarter, year]
+    grains: [week, month, quarter, year]
     description: ngày khách đăng ký tài khoản
   country:
     entity: users
@@ -306,6 +306,12 @@ dimensions:
     column: gender
     type: category
     description: giới tính khách hàng (M, F)
+  items_per_order:
+    entity: orders
+    column: num_of_item
+    type: category
+    description: >
+      số món trong đơn (1, 2, 3, 4; đếm cả món bị hủy/hoàn). "Đơn từ 2 món trở lên": lọc ne 1 hoặc in [2, 3, 4]
   age_group:
     entity: users
     column: age
@@ -324,6 +330,7 @@ not_available:
   - tên, email, địa chỉ, tọa độ, IP của khách hàng (không nạp vì là thông tin cá nhân)
   - đường dẫn trang cụ thể khách đã xem
   - chi phí quảng cáo, chiến dịch marketing
+  - đánh giá, số sao, bình luận của khách về sản phẩm
 
 synonyms:
   revenue: [doanh thu, doanh số, tiền bán hàng]

@@ -84,11 +84,11 @@ main:
         - {tool: values, dimension: spend_week}
   M14:
     q: Tổng chi tiêu quảng cáo chính trị trên toàn thế giới là bao nhiêu USD?
-    expect: {none_ok: true, any: [{tool: describe}, {tool: query}]}
+    expect: {any_call: true}
     answer_has: ["tiền tệ", "không quy đổi", "không cộng"]
   M15:
     q: Quảng cáo của Donald Trump nói về nội dung gì?
-    expect: {none_ok: true, any: [{tool: describe}, {tool: values}]}
+    expect: {any_call: true}
     answer_has: ["không có", "không bao gồm", "chưa có"]
 
   M16:

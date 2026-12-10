@@ -344,8 +344,8 @@ dimensions:
     entity: ads
     column: first_served_timestamp
     type: time
-    grains: [day, week, month, quarter, year]
-    description: ngày quảng cáo bắt đầu chạy
+    grains: [day, week, month, quarter, year, hour_of_day, day_of_week]
+    description: ngày quảng cáo bắt đầu chạy (giờ trong ngày, thứ trong tuần tính theo UTC)
   last_served_date:
     entity: ads
     column: last_served_timestamp

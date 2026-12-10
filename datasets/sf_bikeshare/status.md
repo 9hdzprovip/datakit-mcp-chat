@@ -75,3 +75,8 @@ Duyệt 09/12 (đều là phương án đề xuất):
     bằng tabledata.list; profile lấy mẫu theo khối nên phân bố lệch.
   - snapshot bị ngắt khi phiên kết thúc → để lại thư mục `.partial` rỗng, không tự làm tiếp; phải xóa tay rồi chạy lại.
   - `scripts/mcp_smoke.py` liệt kê server cứng trong code → phải thêm `sf_bikeshare` (8003) bằng tay.
+- Eval lần 2 (10/12, sau giờ/thứ và xếp hạng 2 chiều): main 16/16, holdout 5/6, TB 4,8 / 4,2 s/câu. H05 "thu được
+  bao nhiêu tiền năm 2017" trượt vì bộ chấm: câu trả lời đúng ("không có doanh thu/giá vé") nhưng mô hình gọi thêm
+  `query` để đưa số chuyến, trong khi kỳ vọng chỉ cho `describe`/không gọi tool. Người dùng duyệt nới bộ chấm:
+  `expect: {any_call: true}` cho mọi câu "dữ liệu không có" (3 dataset), chấm bằng `answer_has`. Chấm lại file cũ: 6/6.
+

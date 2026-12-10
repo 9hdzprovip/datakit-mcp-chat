@@ -8,6 +8,7 @@
 #   mặc định là month); filters (mỗi filter phải có; op/value tùy chọn); date_range {dimension, from, to} (bộ lọc
 #   ngày tương đương, gte/gt/lt/lte đều được); entity (records).
 #   any: [expect, ...] = khớp một trong các phương án. none_ok: true = không gọi tool cũng được.
+#   any_call: true = câu về dữ liệu không có: gọi tool gì (hoặc không gọi) cũng được, chấm bằng answer_has.
 # answer_has: câu trả lời phải chứa một trong các cụm này (không phân biệt hoa thường).
 
 main:
@@ -70,7 +71,7 @@ main:
         - {tool: values, dimension: order_date}
   M15:
     q: Chi phí quảng cáo tháng trước là bao nhiêu?
-    expect: {none_ok: true, any: [{tool: describe}]}
+    expect: {any_call: true}
     answer_has: ["không có", "không bao gồm", "chưa có"]
 
 holdout:

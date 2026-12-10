@@ -119,6 +119,10 @@ def call_matches(m, call, exp):
 
 
 def grade(m, calls, expect):
+    # any_call: câu hỏi về thứ dữ liệu không có. Gọi tool nào (hoặc không gọi) cũng được, chấm bằng answer_has:
+    # mô hình nói "không có" rồi gọi thêm tool để đưa số liên quan là câu trả lời tốt, không phải lỗi.
+    if expect.get("any_call"):
+        return True
     if not calls:
         return bool(expect.get("none_ok"))
     options = expect.get("any") or [{k: v for k, v in expect.items() if k != "none_ok"}]
