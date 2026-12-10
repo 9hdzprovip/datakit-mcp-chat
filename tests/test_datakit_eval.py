@@ -75,6 +75,12 @@ class GradeTest(unittest.TestCase):
         self.assertTrue(ev.grade(M, [call("describe")], exp))
         self.assertFalse(ev.grade(M, [], {"tool": "query", "measures": ["orders"]}))
 
+    def test_any_call(self):
+        exp = {"any_call": True}
+        self.assertTrue(ev.grade(M, [], exp))
+        self.assertTrue(ev.grade(M, [call("query", measures=["orders"])], exp))
+        self.assertFalse(ev.grade(M, [call("query", measures=["orders"])], {"none_ok": True, "any": [{"tool": "describe"}]}))
+
     def test_records_entity(self):
         exp = {"tool": "records", "entity": "orders", "filters": [{"dimension": "order_status", "value": "Returned"}]}
         self.assertTrue(ev.grade(M, [call("records", entity="orders", filters=[

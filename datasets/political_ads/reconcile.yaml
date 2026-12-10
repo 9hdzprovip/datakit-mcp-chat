@@ -129,3 +129,13 @@ cases:
       SELECT coalesce(s.m, a.m), s.spend, coalesce(a.n, 0)
       FROM s FULL JOIN a ON a.m = s.m
       WHERE s.spend IS NOT NULL OR a.n > 0
+
+  - label: số ngày chạy trung vị theo định dạng quảng cáo (percentile)
+    request:
+      measures: [median_days_running]
+      group_by: [ad_type]
+      limit: 100
+    sql: |
+      SELECT ad_type, percentile_cont(0.5) WITHIN GROUP (ORDER BY num_of_days)
+      FROM {schema}.ads
+      GROUP BY 1

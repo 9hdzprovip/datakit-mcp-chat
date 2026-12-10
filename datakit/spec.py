@@ -72,15 +72,17 @@ class Measure(_Strict):
     column = '<entity cha>.<cột>': lấy cột của entity đi tới được theo quan hệ nhiều → một (mỗi dòng đúng một
       giá trị), vd. giá vốn của món hàng tính theo từng dòng bán.
     derived: tính từ các measure khác cùng entity bằng formula, vd. 'revenue - cogs' (+ - * / ngoặc, số).
+    percentile: phân vị p (0 < p < 1) của cột số, vd. p: 0.5 = trung vị. Không cộng được giữa các nhóm.
     scope: {<chiều>: <giá trị>} — mọi dòng có giá trị của measure đều thỏa <chiều> = <giá trị> theo đường nối của
       compiler (vd. measure tiền tệ chỉ có ở một nước). Bộ lọc trùng phạm vi là thừa: compiler bỏ đi cho measure
       này. `reconcile` kiểm khai báo trên dữ liệu đã nạp (có lọc = không lọc).
     """
 
     entity: str
-    agg: Literal["count", "count_distinct", "sum", "avg", "min", "max", "derived"]
+    agg: Literal["count", "count_distinct", "sum", "avg", "min", "max", "percentile", "derived"]
     column: str | None = None
     formula: str | None = None
+    p: float | None = None
     where: list[Condition] = []
     description: str
     format: Literal["number", "money", "decimal"] = "number"
@@ -348,6 +350,12 @@ def _check_measures(m, errors):
         if entity is None:
             errors.append(f"{label}: entity '{ms.entity}' chưa khai báo")
             continue
+        if ms.agg == "percentile" and ms.p is None:
+            errors.append(f"{label}: percentile cần p, vd. 0.5 (trung vị)")
+        elif ms.agg == "percentile" and not 0 < ms.p < 1:
+            errors.append(f"{label}: p trong khoảng (0, 1), vd. 0.5 hoặc 0.9")
+        elif ms.agg != "percentile" and ms.p is not None:
+            errors.append(f"{label}: chỉ percentile mới có p")
         if ms.agg == "derived":
             _check_derived(m, name, ms, label, errors)
             if ms.scope:
@@ -372,7 +380,7 @@ def _check_measures(m, errors):
             errors.append(f"{label}: cột '{column}' không có trong entity '{owner}'")
         else:
             col_type = source.columns[column]
-            if ms.agg in ("sum", "avg") and col_type not in NUMERIC:
+            if ms.agg in ("sum", "avg", "percentile") and col_type not in NUMERIC:
                 errors.append(f"{label}: '{ms.agg}' cần cột số, '{ms.column}' là '{col_type}'")
             if ms.agg in ("min", "max") and col_type not in NUMERIC | TEMPORAL:
                 errors.append(f"{label}: '{ms.agg}' cần cột số hoặc ngày, '{ms.column}' là '{col_type}'")

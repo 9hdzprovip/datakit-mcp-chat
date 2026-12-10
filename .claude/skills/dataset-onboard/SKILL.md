@@ -67,7 +67,9 @@ partition: nói rõ mỗi lần quét tốn trọn bảng.
 .\.venv\Scripts\python.exe -m datakit load <tên> [--replace khi model đổi cột]
 ```
 Bảng lớn (> 1 triệu dòng) thì chạy snapshot ở nền (`run_in_background`; snapshot chưa in tiến độ, có thể mất
-hàng chục phút) và làm tiếp việc khác (viết nháp questions.yaml, reconcile.yaml). Xong thì kiểm: số dòng = manifest, khóa ngoại mồ côi = 0
+hàng chục phút) và làm tiếp việc khác (viết nháp questions.yaml, reconcile.yaml). Tiến trình nền chết khi phiên
+Claude kết thúc: còn sót thư mục `data/datakit/<tên>/<thời điểm>.partial` (không có manifest nên `load` bỏ qua) →
+xóa nó rồi chạy lại snapshot. Xong thì kiểm: số dòng = manifest, khóa ngoại mồ côi = 0
 (khác 0 thì ghi lại và hỏi người dùng có chấp nhận không), load_log success, đã cấp quyền cho tài khoản chỉ đọc.
 
 ### 5. Kiểm dữ liệu sau khi nạp (agent data-auditor)
@@ -80,6 +82,8 @@ Tối thiểu phải có:
 - Hai bảng có quan hệ mà cùng có cột ngày: lệch nhau bao nhiêu (phân vị 1/50/99%), bao nhiêu % rơi sang tháng khác
   → chọn mốc thời gian, ghi vào `description` của model.
 - Ngày ở tương lai, ngày quá sớm bất thường; tỷ lệ null của các dimension chính.
+- Mọi ý `(chưa kiểm)` trong `model.yaml` (viết từ profile ở bước 2): chạy SQL, thay bằng số/mốc thật, bỏ nhãn.
+  Còn nhãn này thì chưa sang bước 6 (`grep -n "chưa kiểm" datasets/<tên>/model.yaml` phải rỗng).
 - Khi bỏ một quan hệ trong vòng: kiểm hai đường cho cùng kết quả (0 dòng lệch) trước khi bỏ hẳn.
 - Giá trị giữ chỗ: một nhóm (nước, loại...) mà gần như mọi dòng có cùng một giá trị số → measure vô nghĩa ở nhóm
   đó; thêm `where` cho measure (hỏi người dùng nếu đổi định nghĩa đã duyệt) và ghi vào `description`.
@@ -103,6 +107,7 @@ test, chạy lại reconcile của MỌI dataset); lỗi SQL tay → sửa SQL t
   máy (8002, 8003...); thêm vào `depends_on` của librechat.
 - `librechat/librechat.yaml`: thêm tên service vào `mcpSettings.allowedDomains`, thêm mục `mcpServers.<tên>`.
 - `scripts/mcp_smoke.py` (`SERVERS`) và bảng service của skill `local-deploy`: thêm server mới với cổng máy.
+- Kiểm đủ các file trên: `.\.venv\Scripts\python.exe -m unittest tests.test_deploy_config` (báo file nào còn thiếu).
 - `docker compose --profile chat up -d --build <service>` rồi `docker restart dac-librechat`; kiểm log LibreChat có
   `[MCP][<tên>] Tools: describe, query, records, values`.
 

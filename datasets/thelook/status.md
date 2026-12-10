@@ -36,3 +36,10 @@ datakit; các bước sau này được viết thành skill `/dataset-onboard`).
 ## Việc còn mở
 
 - Số phiên theo loại sự kiện (count_distinct trên 2,4 triệu dòng) ~8 giây; chưa cần tối ưu thêm.
+- Eval lần 2 (10/12, sau giờ/thứ và xếp hạng 2 chiều): main 15/15, holdout 6/6, TB 5,4 / 6,7 s/câu. 2 câu có số
+  không thấy trong kết quả tool (M05 chênh lợi nhuận 285 nghìn, M12 "chênh ~190 đơn"): mô hình tự trừ, có ghi "tự
+  tính", đã kiểm tay đúng.
+- 10/12 `/dataset-discover` (30 câu tự sinh, gọi thật): A 12, A* 9, B 2, C 5, D 2. Chi tiết `discovery.md`.
+- 10/12 trung vị/phân vị (#31): `median_item_price`; reconcile khớp. Giá trị đơn trung vị vẫn chưa có (hai tầng).
+
+

@@ -64,6 +64,11 @@ Nguồn: `bigquery-public-data.google_political_ads`. Bắt đầu 04/12/2026 (d
   nghĩa thật là "chi tiêu của nhà quảng cáo có ít nhất một quảng cáo ở nước đó". Lọc chi tiêu theo chiều của quảng cáo
   (vd. định dạng VIDEO) cũng cho nghĩa đó, mô hình có thể đọc nhầm thành "chi cho quảng cáo video".
 - Bộ chấm báo nhầm "số không có trong kết quả tool": nhãn khoảng ("0-1000") và số viết tắt "3,471 tỷ".
+- Eval lần 4 (10/12, sau giờ/thứ và xếp hạng 2 chiều): main 17/17, holdout 6/6, TB 11,1 / 8,7 s/câu. Số không thấy
+  trong kết quả tool: M05 (làm tròn triệu), M09 (56.364 = 49.463 + 6.901, có ghi tự cộng), đúng. M17: mô hình lọc
+  `ad_region = "Brazil"` (giá trị đúng là `BR`) rồi tự gọi lại không lọc, vẫn đúng số.
+- 10/12 `/dataset-discover` (30 câu tự sinh, gọi thật): A 10, A* 7, B 2, C 5, D 6. Chi tiết `discovery.md`.
+- 10/12 trung vị/phân vị (#31): `median_days_running`; reconcile khớp; discover D17 → A.
 
 ## Phát hiện của agent data-auditor + eval-analyst (04/12, chạy mù, chưa sửa trừ khi ghi "đã sửa")
 

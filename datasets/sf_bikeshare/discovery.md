@@ -77,3 +77,15 @@ per_group=N". Loại D: thêm "mã khách hàng/người đi" vào `not_availabl
 | D25 | D | D | đã ghi vào `not_available` |
 
 Tổng sau: A 14, A* 6, C 6 (D18, D19 trung vị/phân vị; D23 hai cột; D24, D26, D27 để sau), D 4 (thêm D20).
+
+## Trung vị / phân vị (10/12, issue #31)
+
+Người dùng duyệt khả năng #2. Engine có `agg: percentile` (`percentile_cont`); model khai `median_trip_minutes`,
+`p90_trip_minutes` (derived từ phân vị theo giây / 60). Reconcile SQL tay: khớp.
+
+| ID | Trước | Sau | Kết quả |
+|---|---|---|---|
+| D18 | C | A | trung vị 9,05 phút (trung bình 16,8 phút, bị chuyến dài kéo lên) |
+| D19 | C | A | p90 = 21,43 phút |
+
+Tổng sau: A 16, A* 6, C 4, D 4.

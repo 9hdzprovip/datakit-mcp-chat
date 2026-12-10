@@ -35,6 +35,9 @@ MODEL = {
         "margin": {"entity": "items", "agg": "derived", "formula": "(revenue - cogs) / revenue * 100",
                    "description": "biên"},
         "statuses": {"entity": "orders", "agg": "count_distinct", "column": "status", "description": "số trạng thái"},
+        "median_price": {"entity": "items", "agg": "percentile", "column": "price", "p": 0.5,
+                         "description": "giá trung vị", "where": [{"column": "status", "op": "ne", "value": "cancelled"}]},
+        "p90_age": {"entity": "customers", "agg": "percentile", "column": "age", "p": 0.9, "description": "tuổi p90"},
     },
     "dimensions": {
         "country": {"entity": "customers", "column": "country", "type": "category", "description": "nước"},
@@ -476,6 +479,31 @@ class FilterTest(unittest.TestCase):
         with self.assertRaises(CompileError):
             self.f("city", "eq", "Hanoi")
 
+
+
+
+class PercentileTest(unittest.TestCase):
+    def test_sql(self):
+        c = stats(["median_price"], ["category"])
+        self.assertIn('percentile_cont(0.5) WITHIN GROUP (ORDER BY "v0") FILTER (WHERE "c0") AS "median_price"', c.sql)
+        self.assertEqual(c.params[0], "cancelled")
+
+    def test_not_additive(self):
+        """Phân vị không cộng được giữa các nhóm: không share_percent."""
+        c = stats(["median_price", "revenue"], ["category"])
+        self.assertNotIn("median_price", c.share_columns)
+        self.assertIn("revenue", c.share_columns)
+
+    def test_fanout_counts_each_row_once(self):
+        """Lọc ở phía "nhiều": mỗi khách vẫn một giá trị tuổi (DISTINCT theo khóa trước khi tính phân vị)."""
+        c = stats(["p90_age"], filters=[("category", "eq", "Jeans")])
+        self.assertIn("SELECT DISTINCT", c.sql)
+        self.assertIn('"t_customers"."id" AS "_k0"', c.sql)
+        self.assertIn("percentile_cont(0.9)", c.sql)
+
+    def test_per_group_ranks_by_percentile(self):
+        c = stats(["median_price"], ["country", "category"], per_group=2)
+        self.assertIn('ORDER BY "median_price" DESC', c.sql)
 
 if __name__ == "__main__":
     unittest.main()

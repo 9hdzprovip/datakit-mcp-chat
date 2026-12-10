@@ -170,3 +170,15 @@ cases:
       GROUP BY 1, 2
       ORDER BY n DESC, end_station_name
       LIMIT 10
+
+  - label: trung vị và p90 thời lượng chuyến (phút) theo năm (percentile + derived)
+    request:
+      measures: [median_trip_minutes, p90_trip_minutes]
+      group_by: ["trip_start:year"]
+      limit: 100
+    sql: |
+      SELECT date_trunc('year', start_date AT TIME ZONE 'UTC')::date,
+             percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_sec) / 60.0,
+             percentile_cont(0.9) WITHIN GROUP (ORDER BY duration_sec) / 60.0
+      FROM {schema}.trips
+      GROUP BY 1
