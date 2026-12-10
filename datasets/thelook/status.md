@@ -40,4 +40,6 @@ datakit; các bước sau này được viết thành skill `/dataset-onboard`).
   không thấy trong kết quả tool (M05 chênh lợi nhuận 285 nghìn, M12 "chênh ~190 đơn"): mô hình tự trừ, có ghi "tự
   tính", đã kiểm tay đúng.
 - 10/12 `/dataset-discover` (30 câu tự sinh, gọi thật): A 12, A* 9, B 2, C 5, D 2. Chi tiết `discovery.md`.
+- 10/12 trung vị/phân vị (#31): `median_item_price`; reconcile khớp. Giá trị đơn trung vị vẫn chưa có (hai tầng).
+
 

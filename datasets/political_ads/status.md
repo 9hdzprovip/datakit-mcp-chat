@@ -68,6 +68,7 @@ Nguồn: `bigquery-public-data.google_political_ads`. Bắt đầu 04/12/2026 (d
   trong kết quả tool: M05 (làm tròn triệu), M09 (56.364 = 49.463 + 6.901, có ghi tự cộng), đúng. M17: mô hình lọc
   `ad_region = "Brazil"` (giá trị đúng là `BR`) rồi tự gọi lại không lọc, vẫn đúng số.
 - 10/12 `/dataset-discover` (30 câu tự sinh, gọi thật): A 10, A* 7, B 2, C 5, D 6. Chi tiết `discovery.md`.
+- 10/12 trung vị/phân vị (#31): `median_days_running`; reconcile khớp; discover D17 → A.
 
 ## Phát hiện của agent data-auditor + eval-analyst (04/12, chạy mù, chưa sửa trừ khi ghi "đã sửa")
 

@@ -67,3 +67,14 @@ Người dùng duyệt loại B "giờ/thứ": `first_served_date` thêm `hour_o
 | D16 | B (lỗi) | A | `ads` × `first_served_date:day_of_week` |
 
 Tổng sau: A 12, A* 7, B 0, C 5, D 6.
+
+## Trung vị / phân vị (10/12, issue #31)
+
+Engine có `agg: percentile`; model khai `median_days_running`. Reconcile SQL tay: khớp.
+
+| ID | Trước | Sau | Kết quả |
+|---|---|---|---|
+| D17 | C | A | trung vị số ngày chạy: TEXT 14, IMAGE 9, VIDEO 7 (trung bình 40 / 14,5 / 11,8) |
+
+D18 (chi tiêu trung vị *của nhà quảng cáo*) vẫn C: cần gộp theo nhà quảng cáo trước (hai tầng). Tổng sau: A 13, A* 7,
+C 4, D 6.

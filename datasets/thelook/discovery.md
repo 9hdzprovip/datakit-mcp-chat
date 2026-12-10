@@ -69,3 +69,9 @@ Người dùng duyệt loại B "tuần + số món/đơn"; 3 measure tỷ lệ 
 | D12 | B | A* | `orders` × `items_per_order`, mô hình cộng 3 nhóm 2/3/4 món (hoặc lọc `ne 1`) |
 
 Tổng sau: A 13, A* 10, B 0, C 5, D 2. Loại D: thêm "đánh giá, số sao của sản phẩm" vào `not_available`.
+
+## Trung vị / phân vị (10/12, issue #31)
+
+Engine có `agg: percentile`; model khai `median_item_price` (giá bán trung vị một dòng hàng: 39,99 so với trung bình
+59,74). D17 (giá trị **đơn** trung vị) và D18 (thời gian giao trung vị) vẫn C: cần gộp theo đơn trước rồi mới lấy
+phân vị (hai tầng), hoặc cột tính từ hai cột ngày; để sau (#32).

@@ -388,6 +388,8 @@ def _agg_sql(m, name, idx, has_value, has_cond):
         return f"COUNT({v if has_value else '*'}){filt}"
     if ms.agg == "count_distinct":
         return f"COUNT(DISTINCT {v}){filt}"
+    if ms.agg == "percentile":
+        return f"percentile_cont({float(ms.p)!r}) WITHIN GROUP (ORDER BY {v}){filt}"
     return f"{ms.agg.upper()}({v}){filt}"
 
 
@@ -397,6 +399,8 @@ def _result_type(m, name):
     ms = m.measures[name]
     if ms.agg in ("count", "count_distinct"):
         return "bigint"
+    if ms.agg == "percentile":
+        return "double precision"
     owner, col = measure_column(m, ms)
     col_type = m.entities[owner].columns[col]
     if ms.agg in ("min", "max"):

@@ -263,6 +263,26 @@ class ParentColumnAndDerivedTest(unittest.TestCase):
                           b={"entity": "orders", "agg": "derived", "formula": "a + 1", "description": "x"})
         self.assertIn("cũng là derived", err)
 
+    def test_percentile_is_valid(self):
+        m = self.parse(median_amount={"entity": "orders", "agg": "percentile", "column": "amount", "p": 0.5,
+                                      "description": "x", "format": "money"})
+        self.assertEqual(m.measures["median_amount"].p, 0.5)
+
+    def test_percentile_errors(self):
+        cases = [
+            ({"column": "amount"}, "percentile cần p"),
+            ({"column": "amount", "p": 1.5}, "p trong khoảng (0, 1)"),
+            ({"column": "amount", "p": 0}, "p trong khoảng (0, 1)"),
+            ({"column": "status", "p": 0.5}, "cần cột số"),
+            ({"p": 0.5}, "cần column"),
+        ]
+        for extra, expected in cases:
+            with self.subTest(extra=extra):
+                err = self.errors(x={"entity": "orders", "agg": "percentile", "description": "x", **extra})
+                self.assertIn(expected, err)
+        err = self.errors(x={"entity": "orders", "agg": "avg", "column": "amount", "p": 0.5, "description": "x"})
+        self.assertIn("chỉ percentile mới có p", err)
+
     def test_formula_only_on_derived(self):
         err = self.errors(x={"entity": "orders", "agg": "count", "formula": "revenue", "description": "x"})
         self.assertIn("chỉ derived mới có formula", err)

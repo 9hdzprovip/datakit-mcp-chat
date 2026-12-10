@@ -33,7 +33,7 @@ entities:
 relationships:                      # luôn nhiều → một; mỗi cặp entity chỉ MỘT đường
   - {from: <entity con>.<khóa ngoại>, to: <entity cha>}
 measures:
-  <tên>: {entity, agg: count|count_distinct|sum|avg|min|max|derived, column, where, description, format, scope}
+  <tên>: {entity, agg: count|count_distinct|sum|avg|min|max|percentile|derived, column, where, description, format, scope, p}
                                     # scope: {<chiều category/boolean>: <giá trị>} khi MỌI dòng của measure đã thuộc
                                     # giá trị đó (vd. measure một tiền tệ chỉ có ở một nước). Người dùng nói "ở <nước>"
                                     # thì mô hình hay lọc thêm; có scope, compiler bỏ bộ lọc trùng (nhanh, không đổi
@@ -72,6 +72,9 @@ synonyms: {<measure/dimension>: [<từ người dùng hay dùng>]}
 - Cột của bảng cha: `column: <entity cha>.<cột>` (vd. giá vốn của món đã bán tính theo dòng bán).
 - Tỷ lệ/hiệu: `{entity: <entity>, agg: derived, formula: "revenue - cogs"}`: vẫn phải khai `entity` (cùng entity
   với các measure trong formula); chỉ measure cùng entity, không lồng derived.
+- Trung vị / phân vị: `{entity, agg: percentile, column: <cột số>, p: 0.5}` (p: 0.9 = phân vị 90). Khai cho cột người
+  dùng hay hỏi "điển hình", "đa số" (thời lượng, giá, số ngày) khi trung bình bị giá trị cực lớn kéo lệch. Không cộng
+  được giữa các nhóm (tool không trả share_percent). Đổi đơn vị: derived `"<measure phân vị> / 60"`.
 - `format: money` cho tiền, `decimal` cho trung bình không phải tiền.
 - `count_distinct` cho thứ không phải khóa (vd. số phiên trong bảng sự kiện).
 

@@ -290,6 +290,20 @@ Loại B (sửa model, không đụng engine), người dùng duyệt và đã l
 `dataset-onboard`: mô tả viết từ profile gắn `(chưa kiểm)` và bước 5 phải xác nhận trên dữ liệu thật; snapshot bị
 ngắt để lại `.partial`; `model-guide`: derived vẫn khai `entity`.
 
+## Trung vị / phân vị (10/12, skill `datakit-extend`, issue #31)
+
+- Nhu cầu: 6 câu discover ở cả 3 dataset hỏi trung vị/p90; trung bình bị giá trị cực lớn kéo lệch (chuyến xe ≥ 24
+  giờ, quảng cáo chạy hàng năm).
+- Thiết kế: measure `agg: percentile, column, p` → `percentile_cont(p) WITHIN GROUP (ORDER BY cột)`, có `where`
+  (FILTER) như measure khác; fan-out xử lý như `avg` (DISTINCT theo khóa trước khi tính). Không cộng được → không
+  `share_percent`. Derived dùng được để đổi đơn vị (`<phân vị theo giây> / 60`). Model cũ không đổi.
+- Test: 2 test spec (hợp lệ, 6 lỗi), 4 test compiler (SQL, không share, fan-out, xếp hạng per_group).
+- Khai: sf_bikeshare `median_trip_minutes`, `p90_trip_minutes`; thelook `median_item_price`; political_ads
+  `median_days_running`. Reconcile thêm 1 câu SQL tay mỗi dataset: khớp.
+- Kết quả: 3 câu discover C → A (sf trung vị 9,05 phút so với TB 16,8; p90 21,4 phút; political trung vị ngày
+  chạy TEXT 14 / IMAGE 9 / VIDEO 7). Còn C: phân vị hai tầng (giá trị **đơn** trung vị, chi tiêu trung vị **của
+  nhà quảng cáo**) → #32.
+
 ## Việc tiếp theo
 
 - Dọn phát hiện dữ liệu political_ads còn mở (`datasets/political_ads/status.md`): cận trên khoảng chi "≥ 3 triệu USD"

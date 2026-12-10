@@ -88,6 +88,32 @@ measures:
       Chuyến ≥ 24 giờ chỉ có ở 2013–2015 (đẩy TB năm 2014 lên ~2 phút); so giữa các năm thì lọc trip_duration
       dưới 86400
     format: decimal
+  median_trip_seconds:
+    entity: trips
+    agg: percentile
+    column: duration_sec
+    p: 0.5
+    description: thời lượng trung vị một chuyến (giây); dùng median_trip_minutes để trả lời theo phút
+  p90_trip_seconds:
+    entity: trips
+    agg: percentile
+    column: duration_sec
+    p: 0.9
+    description: 90% chuyến ngắn hơn hoặc bằng mức này (giây); dùng p90_trip_minutes để trả lời theo phút
+  median_trip_minutes:
+    entity: trips
+    agg: derived
+    formula: "median_trip_seconds / 60"
+    description: >
+      thời lượng trung vị một chuyến (phút): một nửa số chuyến ngắn hơn. Không bị chuyến dài bất thường kéo lệch
+      như avg_trip_minutes
+    format: decimal
+  p90_trip_minutes:
+    entity: trips
+    agg: derived
+    formula: "p90_trip_seconds / 60"
+    description: phân vị 90 thời lượng chuyến (phút) — 90% chuyến kết thúc trong khoảng này
+    format: decimal
   bikes:
     entity: trips
     agg: count_distinct
@@ -204,6 +230,8 @@ not_available:
 synonyms:
   trips: [chuyến, chuyến đi, lượt thuê, lượt đi]
   avg_trip_minutes: [thời gian đi trung bình, chuyến dài bao lâu]
+  median_trip_minutes: [trung vị thời gian chuyến, thời gian đi điển hình]
+  p90_trip_minutes: [phân vị 90, p90, 90% chuyến]
   total_ride_hours: [tổng thời gian sử dụng, tổng giờ đạp xe]
   bikes: [số xe đạp]
   user_type: [loại người dùng, thành viên, khách lẻ, subscriber, customer]

@@ -128,6 +128,13 @@ measures:
     column: num_of_days
     description: số ngày chạy trung bình của một quảng cáo
     format: decimal
+  median_days_running:
+    entity: ads
+    agg: percentile
+    column: num_of_days
+    p: 0.5
+    description: số ngày chạy trung vị của một quảng cáo (một nửa số quảng cáo chạy ngắn hơn)
+    format: decimal
   spend_usd:
     entity: weekly_spend
     agg: sum

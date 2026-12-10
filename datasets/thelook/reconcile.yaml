@@ -198,3 +198,19 @@ cases:
         WHERE pr IS NOT NULL
       ) x
       WHERE rn <= 1
+
+  - label: giá bán trung vị một dòng hàng theo danh mục (percentile + where, đi lên qua tồn kho → sản phẩm)
+    request:
+      measures: [median_item_price]
+      group_by: [category]
+      limit: 100
+    sql: |
+      SELECT p.category,
+             percentile_cont(0.5) WITHIN GROUP (ORDER BY oi.sale_price)
+               FILTER (WHERE oi.status NOT IN ('Cancelled', 'Returned'))
+      FROM {schema}.order_items oi
+      LEFT JOIN {schema}.inventory_items ii ON ii.id = oi.inventory_item_id
+      LEFT JOIN {schema}.products p ON p.id = ii.product_id
+      GROUP BY 1
+      HAVING percentile_cont(0.5) WITHIN GROUP (ORDER BY oi.sale_price)
+               FILTER (WHERE oi.status NOT IN ('Cancelled', 'Returned')) IS NOT NULL

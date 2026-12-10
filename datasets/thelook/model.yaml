@@ -141,6 +141,17 @@ measures:
       - {column: status, op: not_in, value: [Cancelled, Returned]}
     description: giá bán trung bình một dòng hàng (bỏ dòng bị hủy hoặc hoàn)
     format: money
+  median_item_price:
+    entity: order_items
+    agg: percentile
+    column: sale_price
+    p: 0.5
+    where:
+      - {column: status, op: not_in, value: [Cancelled, Returned]}
+    description: >
+      giá bán trung vị một dòng hàng (bỏ dòng bị hủy hoặc hoàn). Là trung vị theo MÓN, không phải theo đơn (giá
+      trị đơn trung vị chưa có)
+    format: money
   cogs:
     entity: order_items
     agg: sum

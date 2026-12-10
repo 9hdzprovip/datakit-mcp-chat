@@ -79,4 +79,6 @@ Duyệt 09/12 (đều là phương án đề xuất):
   bao nhiêu tiền năm 2017" trượt vì bộ chấm: câu trả lời đúng ("không có doanh thu/giá vé") nhưng mô hình gọi thêm
   `query` để đưa số chuyến, trong khi kỳ vọng chỉ cho `describe`/không gọi tool. Người dùng duyệt nới bộ chấm:
   `expect: {any_call: true}` cho mọi câu "dữ liệu không có" (3 dataset), chấm bằng `answer_has`. Chấm lại file cũ: 6/6.
+- 10/12 trung vị/phân vị (#31): `median_trip_minutes`, `p90_trip_minutes`; reconcile khớp; discover D18, D19 → A.
+
 
