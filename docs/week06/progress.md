@@ -323,6 +323,18 @@ measure): `num_of_days` là số ngày CÓ hiển thị (43% ít hơn khoảng �
 vùng không có mã; 506 tên chỉ khác hoa/thường là tài khoản khác nhau (không gộp, lọc `contains`); ZAR theo vùng
 thấp hơn theo tuần 19%. Deploy `political-ads-mcp`, gọi thử 3 lời gọi đạt. Còn mở: `geo_area`, lọc qua một-nhiều.
 
+## `records` cắt chuỗi dài (11/12, issue #32)
+
+- Vấn đề: `records` trả nguyên mọi cột chữ. political_ads có 503 nghìn quảng cáo với danh sách vùng nhắm dài hơn
+  200 ký tự (dài nhất 304.640 ký tự, là danh sách mã bưu chính), vừa tốn token vừa dễ vượt giới hạn ngữ cảnh.
+- Sửa trong lõi, dùng chung cho mọi dataset (`datakit/tools.py`): khi trả từ 2 dòng trở lên, chuỗi dài hơn
+  `MAX_TEXT = 200` ký tự bị cắt còn 200 ký tự đầu + "…(còn N ký tự)", kèm `notes` ghi cột nào bị cắt và cách xem
+  đủ. Chỉ có 1 dòng (lọc đúng 1 bản ghi hoặc `limit=1`) thì trả đủ. Không đổi SQL, không đổi `model.yaml`.
+- Test: 3 test (cắt khi nhiều dòng, 1 dòng giữ nguyên, chuỗi ngắn không có note); 321 test đạt.
+- Đo thật trên DB local (political_ads, 10 quảng cáo nhắm theo mã bưu chính New York): **2.338.476 → 7.702 ký
+  tự**. 10 quảng cáo mới nhất (chuỗi ngắn): 5.598 ký tự, không đổi.
+- Còn mở: 1 dòng vẫn có thể dài tới ~300 nghìn ký tự (đo `limit=1`: 82.115 ký tự).
+
 ## Việc tiếp theo
 
 - Phát hiện dữ liệu political_ads: đã dọn 11/12 (xem mục trên); còn `geo_area` và lọc qua một-nhiều.

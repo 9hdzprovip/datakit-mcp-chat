@@ -20,6 +20,18 @@ MAX_RECORDS = 20
 MAX_VALUES = 50
 MAX_OFFSET = 5000
 SPLIT_PARTS = 12        # số phần tối đa liệt kê trong kế hoạch chia khi quá giờ
+MAX_TEXT = 200          # records nhiều dòng: chuỗi dài hơn bị cắt (1 dòng thì trả đủ)
+
+
+def _cut_text(rows):
+    """Cắt chuỗi dài hơn MAX_TEXT ký tự (tại chỗ); trả danh sách cột đã bị cắt."""
+    cut = set()
+    for r in rows:
+        for k, v in r.items():
+            if isinstance(v, str) and len(v) > MAX_TEXT:
+                r[k] = f"{v[:MAX_TEXT]}…(còn {len(v) - MAX_TEXT} ký tự)"
+                cut.add(k)
+    return sorted(cut)
 
 
 def _round(value, fmt):
@@ -264,8 +276,13 @@ def build_tools(dataset, model=None):
         total = rows[0]["_total"] if rows else 0
         for r in rows:
             r.pop("_total", None)
-        return {"entity": entity, "description": ent.description, "rows": rows,
-                "page": _page(offset, len(rows), total, limit)}
+        result = {"entity": entity, "description": ent.description, "rows": rows,
+                  "page": _page(offset, len(rows), total, limit)}
+        cut = _cut_text(rows) if len(rows) > 1 else []
+        if cut:
+            result["notes"] = [f"Cột {', '.join(cut)} có chuỗi dài, đã cắt còn {MAX_TEXT} ký tự đầu. Xem đủ: gọi lại "
+                               "records lọc đúng một bản ghi (hoặc limit=1)."]
+        return result
 
     # --- values ---------------------------------------------------------------------------------------------
 

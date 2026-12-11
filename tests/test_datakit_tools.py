@@ -76,3 +76,30 @@ class RankToolTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RecordsTextCutTest(unittest.TestCase):
+    def run_records(self, rows, **kw):
+        def fake_run(dataset, sql, params=None, cache=False):
+            return [dict(r, _total=len(rows)) for r in rows]
+
+        records = tools.build_tools("shop", part_model())["records"][0]
+        with mock.patch("datakit.db.run", side_effect=fake_run):
+            return records("orders", **kw)
+
+    def test_long_text_is_cut_when_many_rows(self):
+        long = "x" * (tools.MAX_TEXT + 50)
+        out = self.run_records([{"id": 1, "status": long}, {"id": 2, "status": "done"}])
+        self.assertEqual(out["rows"][0]["status"], "x" * tools.MAX_TEXT + "…(còn 50 ký tự)")
+        self.assertEqual(out["rows"][1]["status"], "done")
+        self.assertIn("status", out["notes"][0])
+
+    def test_single_row_keeps_full_text(self):
+        long = "x" * (tools.MAX_TEXT + 50)
+        out = self.run_records([{"id": 1, "status": long}], limit=1)
+        self.assertEqual(out["rows"][0]["status"], long)
+        self.assertNotIn("notes", out)
+
+    def test_short_text_has_no_note(self):
+        out = self.run_records([{"id": 1, "status": "done"}, {"id": 2, "status": "new"}])
+        self.assertNotIn("notes", out)
