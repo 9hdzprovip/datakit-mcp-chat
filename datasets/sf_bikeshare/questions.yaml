@@ -143,3 +143,46 @@ holdout:
   H06:
     q: Thành phố nào có nhiều trạm có máy bán vé nhất?
     expect: {tool: query, measures: [stations], group_by: [region], filters: [{dimension: has_kiosk, value: true}]}
+  # 11/12: sinh bằng user-questions (đề, chỉ đọc profile) + eval-writer (answer_sql, không đọc model/compiler);
+  # expect viết trước lần chạy đầu. D05 gộp hai cột loại khách toàn kỳ, D12 theo tên trạm gốc (người dùng chốt).
+  H07:
+    q: "Khách thuê lẻ (Customer) đi trung bình lâu hơn thành viên (Subscriber) bao nhiêu phút?"
+    answer_sql: "SELECT round((avg(duration_sec) FILTER (WHERE coalesce(subscriber_type, c_subscription_type) = 'Customer') - avg(duration_sec) FILTER (WHERE coalesce(subscriber_type, c_subscription_type) = 'Subscriber')) / 60.0, 2) AS chenh_lech_phut FROM trips"
+    expect:
+      any:
+        - {tool: query, measures: [avg_trip_minutes], group_by: [user_type]}
+        - {tool: query, measures: [avg_trip_minutes], group_by: [user_type_2013_2016]}
+  H08:
+    q: "Tháng 3/2018 so với tháng 2/2018 số chuyến tăng hay giảm bao nhiêu %?"
+    answer_sql: "SELECT round(100.0 * (count(*) FILTER (WHERE start_date AT TIME ZONE 'UTC' >= '2018-03-01' AND start_date AT TIME ZONE 'UTC' < '2018-04-01') - count(*) FILTER (WHERE start_date AT TIME ZONE 'UTC' >= '2018-02-01' AND start_date AT TIME ZONE 'UTC' < '2018-03-01')) / count(*) FILTER (WHERE start_date AT TIME ZONE 'UTC' >= '2018-02-01' AND start_date AT TIME ZONE 'UTC' < '2018-03-01'), 2) AS tang_pct FROM trips"
+    expect:
+      any:
+        - {tool: query, measures: [trips], group_by: ["trip_start:month"]}
+        - {tool: query, measures: [trips], group_by: ["trip_start:month"], filters: [{dimension: trip_start}]}
+  H09:
+    q: "Ngày thường thì khung giờ nào đông khách nhất, cuối tuần thì sao?"
+    answer_sql: "WITH g AS (SELECT CASE WHEN extract(isodow FROM start_date AT TIME ZONE 'UTC') IN (6, 7) THEN 2 ELSE 1 END AS k, extract(hour FROM start_date AT TIME ZONE 'UTC')::int AS gio, count(*) AS n FROM trips GROUP BY 1, 2), r AS (SELECT *, rank() OVER (PARTITION BY k ORDER BY n DESC) AS rk FROM g) SELECT gio FROM r WHERE rk = 1 ORDER BY k"
+    expect:
+      any:
+        - {tool: query, measures: [trips], group_by: ["trip_start:day_of_week", "trip_start:hour_of_day"]}
+        - {tool: query, measures: [trips], group_by: ["trip_start:hour_of_day"], filters: [{dimension: "trip_start:day_of_week"}]}
+  H10:
+    q: "Thời lượng chuyến trung vị là bao nhiêu phút? 90% số chuyến dưới bao nhiêu phút?"
+    answer_sql: "SELECT round((percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_sec) / 60.0)::numeric, 2) AS trung_vi_phut, round((percentile_cont(0.9) WITHIN GROUP (ORDER BY duration_sec) / 60.0)::numeric, 2) AS p90_phut FROM trips"
+    expect:
+      any:
+        - {tool: query, measures: [median_trip_minutes, p90_trip_minutes], group_by: []}
+        - {tool: query, measures: [median_trip_seconds, p90_trip_seconds], group_by: []}
+  H11:
+    q: "Tuyến nào (trạm đi → trạm đến) được đi nhiều nhất?"
+    answer_sql: "SELECT start_station_name, end_station_name, count(*) AS so_chuyen FROM trips GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 1"
+    expect: {tool: query, measures: [trips], group_by: [start_station, end_station]}
+  H12:
+    q: "Bao nhiêu % chuyến trả xe ngay tại trạm mượn?"
+    answer_sql: "SELECT round(100.0 * count(*) FILTER (WHERE start_station_name = end_station_name) / count(*), 2) AS pct FROM trips"
+    # Engine không có phép so trạm đi = trạm đến trong một chuyến: gọi gì cũng được, chấm bằng số.
+    expect: {any_call: true}
+  H13:
+    q: "Doanh thu tháng 4/2018 là bao nhiêu, và trời mưa có làm giảm số chuyến không?"
+    answer_has: ["không có", "doanh thu", "thời tiết"]
+    expect: {any_call: true}

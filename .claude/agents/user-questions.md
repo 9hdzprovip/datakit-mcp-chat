@@ -29,7 +29,8 @@ nào mô tả chatbot làm được gì. Mục đích là tìm chỗ chatbot CH�
 
 ## Đầu ra
 
-Ghi `data/datakit/discover/<tên>_questions.json` (thư mục không commit):
+Ghi `data/datakit/discover/<tên>_questions.json` (thư mục không commit), hoặc đường dẫn khác nếu được giao (vd. khi
+viết câu holdout mới: `data/datakit/eval_drafts/<tên>_questions.json`):
 
 ```json
 [{"id": "D01", "q": "Giờ cao điểm trong ngày là mấy giờ?", "kind": "giờ/thứ", "why": "xếp ca vận hành"}]

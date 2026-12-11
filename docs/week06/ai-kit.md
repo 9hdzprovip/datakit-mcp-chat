@@ -13,7 +13,7 @@ phải được chứng minh là dùng được trên việc thật, không ch�
 | Dựng chatbot cho dataset mới | `dataset-onboard` | `model-reviewer`, `data-auditor`, `reconcile-writer` | `privacy`, `datakit-core` |
 | Tìm câu chatbot chưa trả lời được, lấp bằng khả năng chung | `dataset-discover` → `datakit-extend` | `user-questions` | `datakit-core`, `eval-integrity` |
 | Viết/sửa tool MCP | `mcp-tool`, `datakit-extend` | `mcp-tester` | hook hỏi khi sửa code ads; hook chạy test rò tên sau khi sửa lõi |
-| Cải tiến chatbot trên LibreChat | `librechat-tune`, `dataset-eval` | `eval-analyst` | `eval-integrity` |
+| Cải tiến chatbot trên LibreChat | `librechat-tune`, `dataset-eval` | `eval-analyst`, `user-questions` + `eval-writer` (câu holdout mới: đề và đáp án độc lập với chatbot) | `eval-integrity` |
 | Deploy và test local (Docker) | `local-deploy` | `stack-doctor` | `docker-local`; hook hỏi duyệt lệnh xóa volume |
 
 Script dùng chung mới: `scripts/mcp_smoke.py` gọi thật tool của MCP server qua HTTP (không tốn token): dùng ở bước kiểm
@@ -71,6 +71,7 @@ một measure; khóa nhiều cột; snapshot bảng lớn chạy nền; kiểm g
 | `data-auditor` | 5 | đọc + `datakit sql` (chỉ đọc) | chạy hàng chục câu SQL; phiên chính chỉ cần danh sách phát hiện |
 | `reconcile-writer` | 6 | đọc + ghi reconcile.yaml + `datakit reconcile` | bị CẤM đọc compiler → SQL tay độc lập thật (phiên chính đã đọc compiler nên không độc lập được) |
 | `eval-analyst` | 8 | đọc + `datakit sql` | đọc JSON kết quả lớn, kiểm số, phân loại lỗi, gom nguyên nhân |
+| `eval-writer` | 8 (câu holdout mới) | đọc profile/status + `datakit sql` | viết `answer_sql` cho câu do `user-questions` viết, KHÔNG đọc `model.yaml`/compiler/bộ câu cũ → đáp án độc lập với chatbot (như `reconcile-writer` cho đối chiếu) |
 
 Agent chỉ đọc (trừ reconcile-writer ghi đúng một file). Lệnh `python -m datakit sql` mở phiên PostgreSQL
 `default_transaction_read_only=on` + `statement_timeout` + `search_path=ds_<tên>`: thử `DELETE` bị PostgreSQL từ

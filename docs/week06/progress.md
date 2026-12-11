@@ -370,7 +370,24 @@ thấp hơn theo tuần 19%. Deploy `political-ads-mcp`, gọi thử 3 lời g�
   vẫn chấm ĐẠT vì số chính (205.564) đúng. Bằng chứng thêm cho cách làm từ tuần 5: phép tính nên nằm trong SQL, không
   để mô hình tự tính; bộ chấm đã đánh dấu đúng số này để người đọc kiểm.
 
+## Agent `eval-writer`: câu holdout có đề và đáp án độc lập với chatbot (11/12)
+
+- Vấn đề: `questions.yaml` do phiên chính viết, mà phiên chính đã đọc `model.yaml` và compiler → dễ ra câu "vừa
+  vặn" với tool, và nếu compiler tính sai một kiểu thì đáp án tay cũng dễ sai theo.
+- Tách ba vai (skill `dataset-eval`, mục "Viết câu holdout mới"): đề do `user-questions` (chỉ đọc profile); đáp án
+  `answer_sql` do agent mới `eval-writer` (KHÔNG đọc `model.yaml`, compiler, bộ câu cũ; chạy thử từng SQL trên dữ liệu;
+  giả định nghĩa nghiệp vụ chưa chốt thì báo để hỏi người dùng); `expect` do phiên chính viết trước lần chạy đầu.
+- Thử trên sf_bikeshare: 20 câu → chọn 7 theo kiểu (so sánh nhóm, so sánh hai kỳ, giờ/thứ, phân vị, tuyến, phễu,
+  dữ liệu không có) → H07–H13. `eval-writer` hỏi lại 2 giả định, người dùng chốt. Đáp án độc lập trùng số đã
+  reconcile trước đó (trung vị 9,05 phút, p90 21,43) dù agent không đọc tài liệu đó.
+- Chạy 3 lần: **17/21**. Tìm ra **lỗ hổng thật** mà 22 câu cũ không bắt: "% chuyến trả xe tại trạm mượn" (so hai
+  cột trong cùng một dòng) — engine không làm được, mô hình gọi 20–30 lần rồi hết lượt, không trả lời (0/3).
+  Chi tiết: `datasets/sf_bikeshare/status.md`.
+
 ## Việc tiếp theo
+
+- Engine: so hai chiều trong cùng một dòng (vd. trạm đi = trạm đến) để trả lời H12 sf_bikeshare; và khi tool không
+  làm được, mô hình nên nói "không tính trực tiếp được" thay vì gọi vòng tới hết lượt.
 
 - Phát hiện dữ liệu political_ads: đã dọn 11/12 (xem mục trên); còn `geo_area` và lọc qua một-nhiều.
 - Ý tưởng (09/12): bước tùy chọn tìm kiểu câu hỏi 4 tool không trả lời được (tăng trưởng kỳ trước, phễu, cohort,
