@@ -43,3 +43,5 @@ datakit; các bước sau này được viết thành skill `/dataset-onboard`).
 - 10/12 trung vị/phân vị (#31): `median_item_price`; reconcile khớp. Giá trị đơn trung vị vẫn chưa có (hai tầng).
 
 
+- 11/12 measure tỷ lệ (đã duyệt ở discover): `gross_margin_percent`, `return_rate_percent`, `purchases_per_100_sessions`;
+  reconcile 20/20. Discover D10, D11, D23: A* → A. Tổng: A 16, A* 7, B 0, C 5, D 2.

@@ -166,12 +166,26 @@ measures:
     formula: revenue - cogs
     description: lợi nhuận gộp = doanh thu - giá vốn hàng bán
     format: money
+  gross_margin_percent:
+    entity: order_items
+    agg: derived
+    formula: "(revenue - cogs) / revenue * 100"
+    description: >
+      biên lợi nhuận gộp (%) = (doanh thu - giá vốn) / doanh thu × 100, chỉ tính dòng hàng không bị hủy/hoàn
+    format: decimal
   returned_items:
     entity: order_items
     agg: count
     where:
       - {column: status, op: eq, value: Returned}
     description: số dòng hàng bị hoàn
+  return_rate_percent:
+    entity: order_items
+    agg: derived
+    formula: "returned_items / items * 100"
+    description: >
+      tỷ lệ hoàn hàng (%) = số dòng hàng bị hoàn / tổng số dòng hàng × 100 (mẫu số gồm mọi dòng, kể cả bị hủy)
+    format: decimal
   avg_customer_age:
     entity: users
     agg: avg
@@ -211,6 +225,14 @@ measures:
     where:
       - {column: event_type, op: eq, value: purchase}
     description: số sự kiện mua hàng trên web
+  purchases_per_100_sessions:
+    entity: events
+    agg: derived
+    formula: "purchase_events / sessions * 100"
+    description: >
+      số lượt mua trên 100 phiên truy cập = sự kiện mua / số phiên × 100 (bằng tỷ lệ chuyển đổi % nếu mỗi phiên mua tối đa một lần).
+      Đếm phiên khác nhau trên bảng sự kiện nên chậm (~20 s khi nhóm theo nguồn traffic)
+    format: decimal
 
 dimensions:
   category:
@@ -350,6 +372,9 @@ synonyms:
   items: [sản phẩm bán ra, số món]
   returned_items: [hàng hoàn, trả hàng]
   profit: [lợi nhuận, lãi, lãi gộp]
+  gross_margin_percent: [biên lợi nhuận, biên lãi gộp, tỷ suất lợi nhuận, margin]
+  return_rate_percent: [tỷ lệ hoàn hàng, tỷ lệ trả hàng, return rate]
+  purchases_per_100_sessions: [tỷ lệ chuyển đổi, tỷ lệ mua trên phiên, conversion rate]
   cogs: [giá vốn]
   units_in_stock: [tồn kho, hàng tồn]
   sessions: [lượt truy cập, phiên, visit]
