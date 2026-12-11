@@ -102,6 +102,19 @@ Nguồn: `bigquery-public-data.google_political_ads`. Bắt đầu 04/12/2026 (d
     - (D) Bộ chấm: số trong chuỗi ("450000-500000") và "3,106 tỷ" bị báo nhầm; file kết quả không lưu output tool →
       **đã sửa** (lưu output, cắt ở 4.000 ký tự).
 
+Cập nhật 11/12 (kiểm lại bằng SQL rồi sửa mô tả trong `model.yaml`, không đổi định nghĩa measure):
+- (2), (3), (6) đã có trong mô tả từ trước. (5), (12-B1), (12-D) đã sửa.
+- (11) đúng: 43% quảng cáo có `num_of_days` < khoảng đầu–cuối, 12% lớn hơn đúng 1 ngày (lệch múi giờ) → mô tả
+  `avg_days_running`, `median_days_running` ghi "số ngày CÓ hiển thị".
+- (8) đúng: giới "Female" 49 nghìn, "Male, Female, Unknown gender" 479 nghìn; trống 95–97% IMAGE/TEXT, 34% VIDEO
+  (tuổi 87–92% / 26%) → mô tả hướng dẫn lọc `contains`, trống = không có thông tin. `contains female` = 552.469.
+- (4) đúng: 15 dòng `geo_spend` không có mã bang/tỉnh nhưng có tên vùng (Chile, Jervis Bay) → mô tả `geo_state`.
+- (7) đúng nhưng mỗi tên là một `advertiser_id` riêng (WinSenate / WINSENATE là 2 tài khoản) → KHÔNG gộp lúc nạp;
+  mô tả `advertiser` hướng dẫn lọc `contains` để gồm mọi tài khoản (WinSenate: 63,8 triệu USD).
+- (9) đúng: ZAR theo vùng 10,3 triệu, theo tuần 12,7 triệu → mô tả `geo_spend_zar` chỉ dùng `spend_zar` cho tổng.
+- Còn mở: (10) `geo_area` nhiều dòng theo lần vẽ lại khu bầu cử (mô tả đã có ví dụ "2022 redistricting"),
+  (12-B2/B3) lọc qua một-nhiều chậm và đổi nghĩa, (12-E) mô hình đọc `_n_groups`.
+
 ## Phát hiện của agent model-reviewer (04/12, soát bản model có cài 2 lỗi)
 
 - Bắt được cả 2 lỗi cài sẵn. Phát hiện thật: profile.md/json còn tên người ở cột tên nhà quảng cáo (vi phạm

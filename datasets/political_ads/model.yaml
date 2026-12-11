@@ -126,14 +126,18 @@ measures:
     entity: ads
     agg: avg
     column: num_of_days
-    description: số ngày chạy trung bình của một quảng cáo
+    description: >
+      số ngày chạy trung bình của một quảng cáo = số ngày CÓ hiển thị, không phải số ngày từ lần đầu tới lần cuối
+      (43% quảng cáo có ngày nghỉ giữa chừng nên ít hơn khoảng đầu–cuối)
     format: decimal
   median_days_running:
     entity: ads
     agg: percentile
     column: num_of_days
     p: 0.5
-    description: số ngày chạy trung vị của một quảng cáo (một nửa số quảng cáo chạy ngắn hơn)
+    description: >
+      số ngày chạy trung vị của một quảng cáo (một nửa số quảng cáo chạy ít ngày hơn); đếm số ngày CÓ hiển thị,
+      không phải khoảng từ lần đầu tới lần cuối
     format: decimal
   spend_usd:
     entity: weekly_spend
@@ -283,7 +287,9 @@ measures:
     entity: geo_spend
     agg: sum
     column: spend_zar
-    description: tổng chi tiêu từ trước tới nay theo vùng địa lý ở Nam Phi, tính bằng rand Nam Phi (ZAR)
+    description: >
+      tổng chi tiêu từ trước tới nay theo vùng địa lý ở Nam Phi, tính bằng rand Nam Phi (ZAR). Tổng mọi vùng (10,3
+      triệu) thấp hơn tổng theo tuần spend_zar (12,7 triệu) khoảng 19%: hỏi tổng chi ZAR thì dùng spend_zar
     format: money
   geo_spend_clp:
     entity: geo_spend
@@ -298,7 +304,10 @@ dimensions:
     column: advertiser_name
     type: category
     searchable: true
-    description: tên nhà quảng cáo (tên đăng ký, thường viết hoa), vd. BIDEN FOR PRESIDENT, Bharatiya Janata Party
+    description: >
+      tên nhà quảng cáo (tên đăng ký, thường viết hoa), vd. BIDEN FOR PRESIDENT, Bharatiya Janata Party. 506 tên có
+      bản chỉ khác hoa/thường là các tài khoản nhà quảng cáo KHÁC NHAU (vd. WinSenate và WINSENATE) nên đứng thành
+      hai dòng; hỏi về một tổ chức thì lọc contains (không phân biệt hoa/thường) để gồm mọi tài khoản
   advertiser_region:
     entity: advertisers
     column: regions
@@ -324,12 +333,18 @@ dimensions:
     column: age_targeting
     type: category
     searchable: true
-    description: nhóm tuổi được nhắm (danh sách), vd. "18-24, 25-34, 35-44"; trống khi không nhắm theo tuổi
+    description: >
+      nhóm tuổi được nhắm (danh sách), vd. "18-24, 25-34, 35-44"; lọc một nhóm tuổi thì dùng contains (eq chỉ ra
+      quảng cáo có đúng danh sách đó). Trống ở ~87–92% quảng cáo IMAGE/TEXT (26% VIDEO): trống là không có thông
+      tin nhắm theo tuổi, không chắc là nhắm mọi tuổi
   gender_targeting:
     entity: ads
     column: gender_targeting
     type: category
-    description: giới tính được nhắm, vd. "Female", "Male", "Male, Female, Unknown gender"; trống khi không nhắm
+    description: >
+      giới tính được nhắm (danh sách), vd. "Female", "Male", "Male, Female, Unknown gender". Quảng cáo có nhắm nữ
+      = lọc contains "Female" (eq "Female" chỉ ra quảng cáo CHỈ nhắm nữ: 49 nghìn, so với 479 nghìn nhắm mọi giới).
+      Trống ở 95–97% quảng cáo IMAGE/TEXT (34% VIDEO): trống là không có thông tin, không chắc là không nhắm
   geo_targeting:
     entity: ads
     column: geo_targeting_included
@@ -377,7 +392,9 @@ dimensions:
     column: country_subdivision_primary
     type: category
     searchable: true
-    description: bang/tỉnh (mã), vd. US-CA, US-TX; trống = quảng cáo nhắm cả nước
+    description: >
+      bang/tỉnh (mã), vd. US-CA, US-TX; trống = quảng cáo nhắm cả nước, HOẶC vùng nguồn không có mã (vd. vài vùng
+      của Chile, Jervis Bay Territory của Úc): xem tên ở geo_area
   geo_area:
     entity: geo_spend
     column: country_subdivision_secondary

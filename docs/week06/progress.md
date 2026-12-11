@@ -304,10 +304,17 @@ ngắt để lại `.partial`; `model-guide`: derived vẫn khai `entity`.
   chạy TEXT 14 / IMAGE 9 / VIDEO 7). Còn C: phân vị hai tầng (giá trị **đơn** trung vị, chi tiêu trung vị **của
   nhà quảng cáo**) → #32.
 
+## Dọn phát hiện dữ liệu political_ads (11/12)
+
+Kiểm lại bằng SQL 5 phát hiện còn mở của `data-auditor` (04/12), đều đúng; sửa mô tả trong `model.yaml` (không đổi
+measure): `num_of_days` là số ngày CÓ hiển thị (43% ít hơn khoảng đầu–cuối); nhắm giới/tuổi là danh sách → lọc
+`contains` (nhắm nữ 552 nghìn so với 49 nghìn nếu dùng eq) và trống = không có thông tin; `geo_state` trống còn là
+vùng không có mã; 506 tên chỉ khác hoa/thường là tài khoản khác nhau (không gộp, lọc `contains`); ZAR theo vùng
+thấp hơn theo tuần 19%. Deploy `political-ads-mcp`, gọi thử 3 lời gọi đạt. Còn mở: `geo_area`, lọc qua một-nhiều.
+
 ## Việc tiếp theo
 
-- Dọn phát hiện dữ liệu political_ads còn mở (`datasets/political_ads/status.md`): cận trên khoảng chi "≥ 3 triệu USD"
-  = 0, nguồn chỉ giữ 7 năm, tên chỉ khác hoa/thường, giá trị danh sách ở nhắm giới tính/tuổi.
+- Phát hiện dữ liệu political_ads: đã dọn 11/12 (xem mục trên); còn `geo_area` và lọc qua một-nhiều.
 - Ý tưởng (09/12): bước tùy chọn tìm kiểu câu hỏi 4 tool không trả lời được (tăng trưởng kỳ trước, phễu, cohort,
   thời lượng, trung vị) → kiểu chung thêm vào lõi; kiểu riêng khai báo trong YAML (`analyses:`), bắt buộc kèm
   reconcile + câu eval. Thử trước với phễu trên `thelook.events`.
