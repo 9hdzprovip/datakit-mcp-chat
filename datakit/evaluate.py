@@ -394,3 +394,17 @@ def run(dataset, case_set="main", only=None, url="http://127.0.0.1:3080", provid
     if db is not None:
         db.close()
     return results
+
+
+def summarize(results):
+    """Gộp kết quả nhiều lần chạy (mỗi dòng có 'run'): tỷ lệ đạt tổng và câu lúc đạt lúc trượt."""
+    by_code = {}
+    for r in results:
+        by_code.setdefault(r["code"], []).append(r["ok"])
+    passed = sum(sum(v) for v in by_code.values())
+    total = sum(len(v) for v in by_code.values())
+    return {"passed": passed, "total": total,
+            "percent": round(100 * passed / total, 1) if total else 0.0,
+            "always_ok": sorted(c for c, v in by_code.items() if all(v)),
+            "unstable": {c: f"{sum(v)}/{len(v)}" for c, v in sorted(by_code.items()) if 0 < sum(v) < len(v)},
+            "always_fail": sorted(c for c, v in by_code.items() if not any(v))}
