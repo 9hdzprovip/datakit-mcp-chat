@@ -80,5 +80,12 @@ Duyệt 09/12 (đều là phương án đề xuất):
   `query` để đưa số chuyến, trong khi kỳ vọng chỉ cho `describe`/không gọi tool. Người dùng duyệt nới bộ chấm:
   `expect: {any_call: true}` cho mọi câu "dữ liệu không có" (3 dataset), chấm bằng `answer_has`. Chấm lại file cũ: 6/6.
 - 10/12 trung vị/phân vị (#31): `median_trip_minutes`, `p90_trip_minutes`; reconcile khớp; discover D18, D19 → A.
-
-
+- 11/12 eval 3 lần mỗi câu (`--repeat 3`): main 48/48, holdout 17/18 (H04 lần 3: hỏi riêng từng tháng, số đúng).
+- 11/12 thêm 7 câu holdout H07–H13, sinh độc lập với chatbot: đề do agent `user-questions` (chỉ đọc profile, 20 câu,
+  chọn 7 theo kiểu, bỏ câu trùng ý), `answer_sql` do agent `eval-writer` (không đọc model/compiler, chạy thử trên dữ
+  liệu), `expect` viết trước lần chạy đầu. Người dùng chốt: H07 (khách lẻ vs thành viên) tính toàn kỳ, gộp hai cột
+  loại khách → 39,51 phút; H11 (tuyến nhiều nhất) theo tên trạm gốc, không gộp cách viết → 9.150 chuyến.
+  Chạy 3 lần: **17/21**. H07 2/3 (lần 1 nhóm cùng lúc theo cả hai cột loại khách, ngoài `expect`; số gộp tự tính
+  vẫn đúng 39,5). **H12 "bao nhiêu % chuyến trả xe tại trạm mượn" 0/3**: engine không có phép so trạm đi = trạm
+  đến; mô hình gọi 20–30 lần dò từng trạm rồi hết lượt, không trả lời (41–75 s). Lỗ hổng engine thật (kiểu C), bộ
+  câu cũ không bắt được. Chưa sửa: holdout chỉ để đo.

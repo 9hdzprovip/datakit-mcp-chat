@@ -47,6 +47,22 @@ Báo người dùng: điểm main/holdout, các vấn đề, đề xuất. Ngư�
 - Câu holdout đã được dùng để phân tích/sửa → chuyển sang `main`, viết câu holdout mới cùng kiểu (khác giá trị,
   khác cách hỏi). Ghi việc xoay vòng vào `status.md`.
 
+### Viết câu holdout mới (đề và đáp án độc lập với chatbot)
+
+Phiên chính đã đọc `model.yaml` và compiler nên câu nó tự viết dễ "vừa vặn" với tool. Tách ba vai:
+
+1. **Đề**: agent `user-questions` ("viết 20 câu hỏi cho <tên>, ghi vào `data/datakit/eval_drafts/<tên>_questions.json`").
+   Không dùng file `data/datakit/discover/`: câu ở đó đã dùng để tìm và sửa lỗ hổng.
+2. **Chọn câu**: phiên chính chọn K câu (thường 6) theo độ đa dạng kiểu (`kind`), bỏ câu trùng ý với `questions.yaml`.
+   KHÔNG chọn theo "chatbot có trả lời được không"; giữ ít nhất 1 câu về thứ dữ liệu không có.
+3. **Đáp án**: agent `eval-writer` ("viết đáp án cho <tên>, câu ở <file đã lọc>") → `answer_sql` chạy thử trên dữ liệu
+   thật, hoặc `answer_has` cho câu dữ liệu không có. Giả định nghĩa nghiệp vụ chưa chốt → hỏi người dùng.
+4. **Đường gọi tool** (`expect`): phiên chính viết, vì phải biết `model.yaml`. Viết TRƯỚC khi chạy chatbot; nhận mọi
+   cách gọi đúng nghĩa (`any:`). Sau khi đã chạy thì không nới `expect` cho vừa câu trả lời.
+5. Thêm vào `holdout` kèm comment nguồn (`# sinh <ngày>: user-questions + eval-writer`), chạy
+   `datakit eval <tên> --set holdout --only <mã mới>` để đo. Câu trượt phân tích như bước 3, nhưng không sửa theo câu
+   holdout (luật eval-integrity).
+
 ## 6. Ghi lại
 
 `datasets/<tên>/status.md` mục bước 8: lần chạy n, điểm main/holdout, câu trượt + nhóm lỗi, đã sửa gì, điểm trước
