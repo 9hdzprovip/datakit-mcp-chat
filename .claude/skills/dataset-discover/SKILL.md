@@ -57,6 +57,11 @@ Ghi `datasets/<tên>/discovery.md` (tiếng Việt, commit):
   dataset khác nào cũng hưởng lợi, cú pháp đề xuất trong `model.yaml`/tham số tool, ước lượng công.
 - Sửa model đề xuất (loại B), mục `not_available` thêm (loại D).
 
+Số câu theo loại KHÔNG đếm tay: viết bảng từng câu (mục `## Từng câu`, cột `Loại`; câu hai loại ghi `C + D`, tính
+vào loại đầu) rồi chạy `.\.venv\Scripts\python.exe scripts/discovery_count.py <tên>` và chép số vào bảng tổng hợp.
+Test `tests/test_discovery_count.py` báo lỗi nếu hai bảng lệch. Số "trước → sau" ở mục sau khi lấp cũng đếm lại
+bằng cách này.
+
 Hỏi người dùng (AskUserQuestion): làm khả năng engine nào (multiSelect; ưu tiên cái nhiều câu cần và nhiều dataset
 dùng), có sửa model như đề xuất không. KHÔNG sửa `datakit/` trước khi được duyệt.
 
