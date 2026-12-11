@@ -311,7 +311,9 @@ ngắt để lại `.partial`; `model-guide`: derived vẫn khai `entity`.
   Chỉ sửa `model.yaml` (derived không lồng nhau nên biên lãi viết lại từ revenue, cogs).
 - Lượt mua mỗi phiên làm tròn 2 chữ số chỉ còn 0,26/0,27 cho 5 kênh → đổi sang trên 100 phiên (26,3–26,8).
 - Reconcile thelook 20/20 (thêm 3 câu SQL tay); gọi thật qua server chạy local. Discover D10, D11, D23: A* → A.
-- Chưa build lại container `thelook-mcp` (Docker trên máy này chưa bật): cần `/local-deploy thelook-mcp`.
+- Deploy `thelook-mcp` (4 phép kiểm đạt; lượt mua theo kênh 30,7 s trong container). Eval lần 3: main 14/15,
+  holdout 6/6; M06 dùng measure mới; M10 trượt vì mô hình chọn bảng dòng hàng thay vì đơn, chạy lại 2 lần đều đạt
+  (dao động mô hình, để mở).
 
 ## Việc tiếp theo
 
