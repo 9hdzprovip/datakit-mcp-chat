@@ -9,6 +9,8 @@
 \usepackage{tabularx}
 \usepackage{array}
 \usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,babel}
 \usepackage[hidelinks]{hyperref}
 
 \setlist{nosep,leftmargin=1.4em}
@@ -18,6 +20,8 @@
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \newcolumntype{C}{>{\centering\arraybackslash}X}
 \definecolor{headgray}{gray}{0.88}
+\definecolor{stepblue}{RGB}{225,236,250}
+\definecolor{stopline}{RGB}{220,110,20}
 \newcommand{\head}{\rowcolor{headgray}}
 
 % Mã nguồn trong dòng: giữ nguyên dấu _ { } [ ]
@@ -34,143 +38,133 @@
 \vspace{-4pt}
 \noindent\rule{\linewidth}{0.6pt}
 
-Tuần 6 đã hoàn thành: bộ công cụ \code{datakit} dựng chatbot hỏi đáp số liệu cho một dataset bất kỳ chỉ từ một file
-YAML, chạy thật trên 3 dataset BigQuery; và bộ công cụ AI (skills, agents, rules, hook) cho mọi phần việc của dự án.
+Tuần 6 đã hoàn thành: bộ công cụ AI (skills, agents, rules, hook) cho mọi phần việc của dự án, và dùng nó dựng
+chatbot hỏi đáp số liệu cho 3 dataset BigQuery mới chỉ bằng file mô tả YAML, không viết code riêng cho dataset nào.
 
-% ---------------- 1. datakit ----------------
-\section*{1. \code{datakit}: từ một file YAML ra một chatbot}
+% ---------------- 1. Bộ công cụ AI ----------------
+\section*{1. Bộ công cụ AI}
+
+Bộ công cụ chạy trong Claude Code, gồm 4 loại thành phần:
+
+{\small
+\begin{tabularx}{\linewidth}{|p{2.6cm}|p{1.2cm}|Y|}
+\hline
+\head \textbf{Thành phần} & \textbf{Số} & \textbf{Vai trò} \\ \hline
+Skill & 8 & Quy trình từng bước cho một loại việc, gọi bằng lệnh (vd. \code{/dataset-onboard thelook}); dừng hỏi người
+dùng ở các điểm cần quyết định \\ \hline
+Agent & 7 & ``Người kiểm độc lập'': chỉ đọc đúng phần được giao, tìm lỗi mà người làm dễ bỏ qua \\ \hline
+Rule & 5 & Luật bằng lời, có lý do: chi phí BigQuery, dữ liệu cá nhân, lõi dùng chung, tính trung thực của eval,
+Docker \\ \hline
+Hook & 1 & Luật ép bằng máy cho việc hậu quả lớn nếu quên: hỏi duyệt query tính tiền và xóa volume, chặn đưa
+\code{.env} vào git, tự chạy test sau khi sửa lõi \\ \hline
+\end{tabularx}
+}
+
+% ---------------- 2. Luồng chính ----------------
+\section*{2. Luồng chính: dựng chatbot cho một dataset mới}
+
+Chỉ cần gõ \texttt{/dataset-onboard <tên> <bảng BigQuery>}; skill ghi lại đang ở bước nào nên có thể dừng và làm tiếp
+ở phiên khác. Hàng trên chuẩn bị dữ liệu (đi từ trái sang phải); góc phải dưới là vòng cải tiến
+Deploy $\to$ Eval $\to$ Tìm câu thiếu $\to$ Mở rộng, lặp tới khi eval đạt thì ra chatbot.
 
 \begin{center}
-\small
-BigQuery $\rightarrow$ Parquet snapshot $\rightarrow$ PostgreSQL (schema \texttt{ds\_<tên>}) $\rightarrow$ compiler SQL
-$\rightarrow$ 4 tool MCP $\rightarrow$ LibreChat\\[2pt]
-\textit{mô tả dataset:} \texttt{datasets/<tên>/model.yaml} + \code{source.yaml}
+\begin{tikzpicture}[
+    font=\footnotesize,
+    box/.style={rounded corners=3pt, align=center, text width=2.65cm, minimum height=1.6cm, inner sep=3pt},
+    stp/.style={box, draw=black!60, fill=stepblue},
+    stop/.style={stp, draw=stopline, line width=1.3pt},
+    done/.style={box, draw=green!50!black, fill=green!8, line width=1pt, double, double distance=1pt},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, black!70},
+    lbl/.style={font=\scriptsize, text=black!70}
+  ]
+  % Lưới: cột x = 0, 3.45, 6.9, 10.35, 13.8; hàng y = 0, -2.3, -4.6
+  % Hàng 1: chuẩn bị dữ liệu (trái -> phải)
+  \node[stp] (s1) at (0, 0) {\textbf{1. Profile nguồn}\\miễn phí, che cột cá nhân};
+  \node[stop] (s2) at (3.45, 0) {\textbf{2. Viết model.yaml}\\\textit{model-reviewer}};
+  \node[stp] (s3) at (6.9, 0) {\textbf{3. Tải + nạp}\\0 byte tính tiền};
+  \node[stp] (s4) at (10.35, 0) {\textbf{4. Kiểm dữ liệu}\\\textit{data-auditor}};
+  \node[stp] (s5) at (13.8, 0) {\textbf{5. Đối chiếu số}\\SQL viết tay\\\textit{reconcile-writer}};
+
+  % Vòng cải tiến (góc phải dưới, ngược chiều kim đồng hồ)
+  \node[stp] (s6) at (13.8, -2.3)   {\textbf{6. Deploy}\\\textit{local-deploy}\\\textit{stack-doctor}};
+  \node[stop] (s7) at (10.35, -2.3)   {\textbf{7. Eval LibreChat}\\main + holdout\\\textit{eval-analyst}};
+  \node[stop] (s8) at (10.35, -4.6) {\textbf{8. Tìm câu chưa trả lời được}\\\textit{dataset-discover}};
+  \node[stp] (s9) at (13.8, -4.6) {\textbf{9. Mở rộng}\\model.yaml / lõi\\\textit{datakit-extend}};
+
+  % Kết quả
+  \node[done] (out) at (3.45, -2.3) {\textbf{Chatbot trên LibreChat}\\4 tool MCP chung};
+
+  % Chú thích
+  \node[stop, text width=0.5cm, minimum height=0.4cm, inner sep=1pt] (lg1) at (-0.95, -4.3) {};
+  \node[lbl, anchor=west, text width=4.6cm] at (lg1.east) {dừng chờ người duyệt};
+  \node[lbl, anchor=west, text width=5.2cm] at (-1.25, -4.9)
+       {\textit{chữ nghiêng}: agent/skill kiểm bước đó};
+
+  % Mũi tên
+  \draw[arr] (s1) -- (s2);
+  \draw[arr] (s2) -- (s3);
+  \draw[arr] (s3) -- (s4);
+  \draw[arr] (s4) -- (s5);
+  \draw[arr] (s5) -- (s6);
+  \draw[arr] (s6) -- (s7);
+  \draw[arr] (s7) -- node[lbl, left, align=right] {chưa đạt} (s8);
+  \draw[arr] (s8) -- (s9);
+  \draw[arr] (s9) -- node[lbl, right] {lặp lại} (s6);
+  \draw[arr, green!40!black] (s7) -- node[lbl, above] {đạt} (out);
+\end{tikzpicture}
 \end{center}
 
+\vspace{-4pt}
+Điểm chính của luồng:
 \begin{itemize}
-  \item Mỗi dataset chỉ có \code{model.yaml} (bảng, quan hệ, measure, dimension) và \code{source.yaml} (bảng nguồn).
-        Code lõi \code{datakit/} không chứa tên bảng/cột của dataset nào (có test kiểm, hook tự chạy test này mỗi lần
-        sửa lõi).
-  \item Mô hình không viết SQL: chỉ chọn measure $\times$ nhóm $\times$ bộ lọc có trong YAML; compiler sinh SQL, giá trị
-        đi qua tham số.
-  \item 4 tool chung: \code{describe} (dataset có gì), \code{query} (số liệu), \code{records} (xem từng dòng),
-        \code{values} (giá trị của một chiều).
-  \item Giữ bài học từ ads: không trả \code{share_percent} khi một dòng có thể nằm ở nhiều nhóm (join phía ``nhiều''),
-        phân trang, timeout, tài khoản chỉ đọc.
-  \item Tải bảng không có điều kiện lọc bằng \code{tabledata.list} (không tạo query job) $\rightarrow$ cả 3 dataset tốn
-        \textbf{0 byte} tính tiền.
-  \item Mỗi lần nạp kiểm khóa trùng/NULL, đếm khóa ngoại ``mồ côi'', ghi \code{load_log}; nạp lại (upsert) cho cùng
-        số dòng.
+  \item \textbf{Mô hình không viết SQL:} chỉ chọn số đo, chiều, bộ lọc có trong \code{model.yaml}; code lõi sinh SQL.
+        Code lõi không chứa tên bảng/cột của dataset nào (có test kiểm).
+  \item \textbf{Số liệu được kiểm 2 lần độc lập:} đối chiếu với SQL viết tay (agent viết SQL không được đọc code
+        lõi), rồi eval qua LibreChat có bộ holdout chỉ dùng để đo, không dùng để sửa.
+  \item \textbf{Cải tiến theo nhu cầu thật:} agent đóng vai người dùng tự đặt câu hỏi (không biết chatbot làm được
+        gì), câu chưa trả lời được thì sửa \code{model.yaml} hoặc thêm khả năng chung cho mọi dataset.
 \end{itemize}
 
-% ---------------- 2. Ba dataset ----------------
-\section*{2. Ba dataset đã chạy}
+% ---------------- 3. Các skill khác ----------------
+\section*{3. Các skill cho phần việc khác}
 
 {\small
-\begin{tabularx}{\linewidth}{|p{3.3cm}|Y|Y|p{1.8cm}|p{2.1cm}|}
+\begin{tabularx}{\linewidth}{|p{3.6cm}|p{3.4cm}|Y|}
 \hline
-\head \textbf{Dataset} & \textbf{Dữ liệu} & \textbf{Đặc điểm khó} & \textbf{Đối chiếu SQL tay} & \textbf{Eval main / holdout} \\ \hline
-\code{thelook_ecommerce} & 7 bảng, 125 nghìn đơn, 2,4 triệu lượt web & join nhiều tầng, lợi nhuận = doanh thu $-$ giá vốn & 17/17 khớp & 15/15 · 6/6 \\ \hline
-\code{google_political_ads} & 4 bảng, 1,64 triệu quảng cáo & khóa nhiều cột, nhiều tiền tệ (không cộng lẫn), chi tiêu là khoảng & 13/13 khớp & 17/17 · 6/6 \\ \hline
-\code{san_francisco_bikeshare} & 3 bảng, 1,95 triệu chuyến & hai thời kỳ ghi dữ liệu, mã trạm bị dùng lại & 17/17 khớp & 16/16 · 6/6 \\ \hline
+\head \textbf{Phần việc} & \textbf{Skill / agent} & \textbf{Làm gì} \\ \hline
+Crawl dữ liệu ads & \code{crawl-data} & pilot, dry run, snapshot, nạp, đối chiếu; dừng trước mọi bước tính tiền \\ \hline
+Thêm/sửa tool MCP & \code{mcp-tool}, \textit{mcp-tester} & thiết kế tham số, SQL, test, đo thời gian, gọi thử thật \\ \hline
+Cải tiến chatbot & \code{librechat-tune} & đổi mô hình/cấu hình từng thứ một, đo trước và sau \\ \hline
+Deploy local & \code{local-deploy}, \textit{stack-doctor} & build lại đúng service, 4 phép kiểm; lỗi thì agent đọc log
+chẩn đoán \\ \hline
+\end{tabularx}
+}
+
+% ---------------- 4. Kết quả ----------------
+\section*{4. Kết quả đạt được}
+
+{\small
+\begin{tabularx}{\linewidth}{|>{\raggedright\arraybackslash}p{4.4cm}|Y|>{\centering\arraybackslash}p{2.1cm}|>{\centering\arraybackslash}p{2.3cm}|}
+\hline
+\head \textbf{Dataset} & \textbf{Dữ liệu} & \textbf{Đối chiếu SQL tay} & \textbf{Eval main / holdout} \\ \hline
+\code{thelook_ecommerce} & bán hàng online: 7 bảng, 125 nghìn đơn, 2,4 triệu lượt web & 20/20 khớp & 14/15 · 6/6 \\ \hline
+\code{google_political_ads} & quảng cáo chính trị: 4 bảng, 1,64 triệu quảng cáo, nhiều tiền tệ & 13/13 khớp & 17/17 · 6/6 \\ \hline
+\code{san_francisco_bikeshare} & xe đạp công cộng: 3 bảng, 1,95 triệu chuyến & 17/17 khớp & 16/16 · 6/6 \\ \hline
 \end{tabularx}
 }
 
 \begin{itemize}
-  \item \textbf{Đối chiếu:} câu SQL viết tay độc lập với compiler (agent \code{reconcile-writer} bị cấm đọc compiler),
-        so từng số.
-  \item \textbf{Eval} qua LibreChat, mô hình \code{deepseek-flash}, chấm lại ngày 10/12. Holdout viết trước lần chạy đầu
-        và chỉ dùng để đo, không dùng để sửa. Bộ chấm kiểm cả tham số gọi tool lẫn số trong câu trả lời (so với SQL
-        tính đáp án).
-  \item Thời gian trả lời trung bình 4--11 giây/câu.
-  \item Dataset 3 dựng trong một phiên Claude Code mới chỉ bằng lệnh \code{/dataset-onboard}; tôi chỉ trả lời 4 câu ở
-        điểm dừng duyệt model, không phải hướng dẫn tay lần nào.
-\end{itemize}
-
-% ---------------- 3. Mở rộng engine ----------------
-\section*{3. Mở rộng engine theo nhu cầu thật}
-
-Mỗi khả năng mới xuất phát từ câu hỏi chatbot trả lời sai/không được, viết \textbf{chung} cho mọi dataset (không code
-riêng), có test, chạy lại đối chiếu cả 3 dataset; model cũ không phải sửa.
-
-{\small
-\begin{tabularx}{\linewidth}{|p{3.4cm}|Y|Y|}
-\hline
-\head \textbf{Khả năng} & \textbf{Xuất phát từ} & \textbf{Kết quả} \\ \hline
-Khóa nhiều cột & political\_ads (chi tiêu theo tuần $\times$ nhà quảng cáo) & spec, nạp, compiler, tool đều hỗ trợ \\ \hline
-\code{scope} của measure & mô hình lọc thừa ``nước = Mỹ'' vào chi tiêu USD & bỏ bộ lọc thừa: 21,6 s $\rightarrow$ 0,1 s; đối chiếu bắt được 3 khai báo sai \\ \hline
-Giờ trong ngày, thứ trong tuần & sf\_bikeshare: ``giờ cao điểm?'' trả lời ``không có'' & đỉnh 8h và 17h; bật cho cả thelook \\ \hline
-Xếp hạng khi nhóm 2 chiều & ``tuyến phổ biến nhất'' trả sai ý (sắp theo tên trạm) & \code{rank: overall}, \code{per_group: N}; trả lời thêm 4 câu ở 2 dataset kia \\ \hline
-Trung vị / phân vị & 6 câu ở cả 3 dataset; trung bình bị giá trị cực lớn kéo lệch & trung vị chuyến xe 9,05 phút (trung bình 16,8) \\ \hline
-\end{tabularx}
-}
-
-Cách tìm nhu cầu là skill \code{dataset-discover}: agent \code{user-questions} đóng vai người dùng, viết 30 câu chỉ từ
-mô tả nguồn (không biết tool làm được gì) $\rightarrow$ gọi thật tool (không tốn token mô hình) $\rightarrow$ xếp loại:
-trả lời được / thiếu khai báo model / thiếu engine / dữ liệu không có $\rightarrow$ người dùng duyệt rồi mới mở rộng
-engine.
-
-{\small
-\begin{tabularx}{\linewidth}{|p{2.9cm}|C|C|C|C|C|}
-\hline
-\head \textbf{Dataset (30 câu)} & \textbf{Trả lời được} & \textbf{Mô hình phải tự tính} & \textbf{Thiếu khai báo model} & \textbf{Thiếu engine} & \textbf{Dữ liệu không có} \\ \hline
-sf\_bikeshare & 13 $\rightarrow$ 16 & 6 $\rightarrow$ 6 & 0 $\rightarrow$ 0 & 8 $\rightarrow$ 4 & 3 $\rightarrow$ 4 \\ \hline
-thelook & 12 $\rightarrow$ 13 & 9 $\rightarrow$ 10 & 2 $\rightarrow$ 0 & 5 $\rightarrow$ 5 & 2 $\rightarrow$ 2 \\ \hline
-political\_ads & 10 $\rightarrow$ 13 & 7 $\rightarrow$ 7 & 2 $\rightarrow$ 0 & 5 $\rightarrow$ 4 & 6 $\rightarrow$ 6 \\ \hline
-\end{tabularx}
-}
-
-{\small (Lúc chạy discover $\rightarrow$ sau khi sửa model, thêm xếp hạng và trung vị/phân vị. 4 câu ``thiếu khai
-báo'' và 4 câu ``thiếu engine'' đã trả lời được; 1 câu sf chuyển từ ``thiếu engine'' sang ``dữ liệu không có''. Số
-đếm bằng \code{scripts/discovery_count.py}, có test so với bảng từng câu.)}
-
-% ---------------- 4. Bộ công cụ AI ----------------
-\section*{4. Bộ công cụ AI cho mọi phần việc}
-
-{\small
-\begin{tabularx}{\linewidth}{|p{3.3cm}|Y|Y|Y|}
-\hline
-\head \textbf{Phần việc} & \textbf{Skill (quy trình)} & \textbf{Agent (người kiểm độc lập)} & \textbf{Rule / hook (luật)} \\ \hline
-Crawl dữ liệu ads & \code{crawl-data} & --- & \code{cost-safety}; hook hỏi duyệt query tính tiền \\ \hline
-Dựng chatbot cho dataset mới & \code{dataset-onboard} & \code{model-reviewer}, \code{data-auditor}, \code{reconcile-writer} & \code{privacy}, \code{datakit-core} \\ \hline
-Tìm câu chưa trả lời được & \code{dataset-discover} $\rightarrow$ \code{datakit-extend} & \code{user-questions} & \code{datakit-core}, \code{eval-integrity} \\ \hline
-Viết/sửa tool MCP & \code{mcp-tool}, \code{datakit-extend} & \code{mcp-tester} & hook hỏi khi sửa code ads, tự chạy test sau khi sửa lõi \\ \hline
-Cải tiến chatbot trên LibreChat & \code{librechat-tune}, \code{dataset-eval} & \code{eval-analyst} & \code{eval-integrity} \\ \hline
-Deploy và test local (Docker) & \code{local-deploy} & \code{stack-doctor} & \code{docker-local}; hook hỏi trước khi xóa volume \\ \hline
-\end{tabularx}
-}
-
-Tổng: 8 skill, 7 agent, 5 rule, 1 hook. Rule giải thích lý do (vd. holdout chỉ để đo); hook ép bằng máy những điều
-kiểm được và hậu quả lớn nếu quên (query tính tiền, đưa \code{.env} vào git).
-
-Bằng chứng đã dùng thật (agent kiểm trên đáp án biết trước, rồi tìm thêm lỗi mà unit test và eval không bắt):
-
-\begin{itemize}
-  \item \code{data-auditor}: tìm đúng giá trị giữ chỗ trong khoảng chi tiêu, thêm 11 phát hiện, vd. tuần bắt đầu Chủ
-        nhật bị gắn nhãn thứ Hai $\rightarrow$ đã sửa engine.
-  \item \code{eval-analyst}: phát hiện một câu được chấm ĐẠT nhưng trả lời sai ngày, và một lỗi compiler khi trộn
-        $\geq$ 3 bảng gốc $\rightarrow$ đã sửa kèm test.
-  \item \code{model-reviewer}: phát hiện file profile đã commit còn tên người thật $\rightarrow$ đã che.
-  \item \code{mcp-tester}: 3 lỗi tool thật (vd. lọc trùng scope vẫn hiện các nước khác với số 0) $\rightarrow$ đã sửa,
-        deploy lại.
-  \item Hook: đã chặn thật một lệnh trong lúc làm (báo nhầm $\rightarrow$ sửa + test hồi quy).
-\end{itemize}
-
-Chạy thật cũng lộ 8 lỗi của chính bộ công cụ (issue \#34): 6 đã sửa, vd. thêm dataset phải sửa tay 4 file cấu hình
-$\rightarrow$ test CI báo file thiếu; script gọi thẳng API BigQuery không đặt trần byte (hook không thấy)
-$\rightarrow$ test quét code báo; đếm tay sai số câu theo loại $\rightarrow$ script đếm + test. 2 còn mở: tự nhận ra
-và che tên người trong profile, chặn hẳn agent \code{user-questions} đọc file model.
-
-Kiểm thử: 318 unit test (CI chạy mỗi PR), không cần database, BigQuery hay khóa API.
-
-% ---------------- 5. Giới hạn ----------------
-\section*{5. Giới hạn còn lại}
-
-\begin{itemize}
-  \item Chưa có: so sánh hai kỳ (\% thay đổi, hiện mô hình tự tính), cohort / khách quay lại, phân vị hai tầng (trung
-        vị của tổng theo nhà quảng cáo) (issue \#32).
-  \item political\_ads: vài câu nặng (chi tiêu USD theo định dạng) gần giới hạn thời gian khi máy bận.
-  \item Eval mỗi bộ chỉ 15--17 câu main + 6 câu holdout, một mô hình; chưa so sánh nhiều mô hình.
+  \item \textbf{Dataset thứ 3 dựng hoàn toàn bằng} \code{/dataset-onboard} trong một phiên mới; tôi chỉ trả lời 4 câu ở
+        điểm duyệt model. Tải dữ liệu cả 3 dataset tốn 0 byte BigQuery.
+  \item \textbf{Chatbot trả lời được nhiều hơn nhờ luồng tìm câu thiếu:} trên 30 câu tự sinh mỗi dataset, số câu trả
+        lời thẳng được tăng từ 13/12/10 lên 16/16/13 (sf\_bikeshare / thelook / political\_ads). Khả năng thêm vào
+        lõi, dùng chung cho mọi dataset: giờ trong ngày và thứ trong tuần, xếp hạng khi nhóm 2 chiều, trung vị/phân vị.
+  \item \textbf{Các agent kiểm tra tìm ra 6 lỗi mà test thông thường bỏ sót, đã sửa hết.} Ví dụ: số liệu theo tuần
+        ghi sai ngày đầu tuần (dữ liệu tính tuần từ Chủ nhật nhưng chatbot ghi thứ Hai); một câu trả lời được chấm
+        ``đúng'' nhưng thực ra sai ngày; một file đã đưa lên git còn tên người thật.
+  \item \textbf{Bản thân bộ công cụ cũng được kiểm tra khi dùng thật.} Dùng nó làm dataset thứ 3 lộ ra 8 chỗ chưa
+        tốt (issue \#34), đã sửa 6. Ví dụ: trước đây chỉ chặn được lệnh tốn tiền khi gõ đúng một số cú pháp; nay có
+        kiểm tra tự động để không đoạn code nào chạy truy vấn BigQuery mà thiếu giới hạn chi phí.
 \end{itemize}
 
 \end{document}
