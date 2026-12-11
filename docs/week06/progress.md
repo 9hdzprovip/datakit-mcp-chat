@@ -335,6 +335,41 @@ thấp hơn theo tuần 19%. Deploy `political-ads-mcp`, gọi thử 3 lời g�
   tự**. 10 quảng cáo mới nhất (chuỗi ngắn): 5.598 ký tự, không đổi.
 - Còn mở: 1 dòng vẫn có thể dài tới ~300 nghìn ký tự (đo `limit=1`: 82.115 ký tự).
 
+## Eval chạy 3 lần mỗi câu: đo độ ổn định (11/12)
+
+- Vì sao: mô hình không tất định (thelook M10 từng trượt rồi chạy lại đạt), nên một lần chạy 15/15 chưa nói được
+  nhiều. Thêm `python -m datakit eval <tên> --repeat N` (mặc định 1): chạy cả bộ N lần, in tỷ lệ đạt và câu lúc
+  đạt lúc trượt (`evaluate.summarize`, 2 test). Skill `dataset-eval` ghi cách dùng.
+- Chạy sau khi deploy bản `records` cắt chuỗi. deepseek-flash, 3 dataset × main + holdout × 3 lần = 198 lượt hỏi
+  (`data/datakit/eval/*_r3.json`, log `run_r3_20261211.log`):
+
+| Dataset | Main | Holdout | Câu lúc đạt lúc trượt |
+|---|---|---|---|
+| thelook | 43/45 | 18/18 | M05 2/3, M10 2/3 |
+| political_ads | 50/51 | 17/18 | M01 2/3, H07 2/3 |
+| sf_bikeshare | 48/48 | 17/18 | H04 2/3 |
+| **Tổng** | **141/144 (97,9%)** | **52/54 (96,3%)** | **193/198 (97,5%)**; không câu nào luôn trượt |
+
+- Đọc câu trả lời thật của cả 5 lượt trượt:
+
+| Lượt trượt | Mô hình làm gì | Câu trả lời | Loại |
+|---|---|---|---|
+| thelook M05 lần 3 | nhóm theo giới tính người mua thay vì `department` | số **đúng** (khách nam chỉ mua hàng Men nên hai cách ra cùng số) | mô hình chọn chiều khác; số trùng nhờ dữ liệu |
+| thelook M10 lần 3 | `records` của dòng hàng thay vì đơn | **sai ý**: liệt kê 5 dòng hàng (2 dòng cùng một đơn), không phải 5 đơn | mô hình (lỗi đã biết từ eval lần 3) |
+| political_ads M01 lần 2 | nhóm theo `ad_region` thay vì không nhóm | số **đúng** (3,47 tỷ USD, khớp `answer_sql`) | bộ chấm chặt đường gọi tool |
+| political_ads H07 lần 1 | nhóm theo nước nhà quảng cáo + theo quý | số **đúng** (2,45 tỷ ARS, khớp `answer_sql`) | bộ chấm chặt đường gọi tool |
+| sf_bikeshare H04 lần 3 | hỏi riêng từng tháng thay vì một khoảng | **đúng** (1/2017 không có dữ liệu, khoảng trống 09/2016–06/2017) | bộ chấm chặt đường gọi tool |
+
+  → Câu trả lời đúng: **197/198**. Chỉ M10 sai thật.
+- **Giữ bộ chấm như cũ (người dùng quyết 11/12):** đạt phải gọi đúng tool, số đúng mà đi đường khác vẫn tính trượt.
+  Điểm báo cáo là 193/198; 197/198 chỉ là số câu trả lời đúng, ghi kèm để giải thích. (Đã thử nới "số khớp
+  `answer_sql` thì đạt": 193 → 195/198, rồi hoàn lại.)
+- 17 lượt có "số không thấy trong kết quả tool": 8 lượt ghi rõ "tự tính". 9 lượt còn lại đã kiểm tay: đổi đơn vị
+  (₹2,459 tỷ = 245,9 crore), ví dụ minh họa ("100–200 USD"), phép cộng đúng (49.463 + 6.901 = 56.364). **Một phép
+  cộng sai**: sf_bikeshare M08 lần 3 ghi "152.334 chuyến (tự cộng: 92.014 + 30.160)", đúng là 122.174; lượt này
+  vẫn chấm ĐẠT vì số chính (205.564) đúng. Bằng chứng thêm cho cách làm từ tuần 5: phép tính nên nằm trong SQL, không
+  để mô hình tự tính; bộ chấm đã đánh dấu đúng số này để người đọc kiểm.
+
 ## Việc tiếp theo
 
 - Phát hiện dữ liệu political_ads: đã dọn 11/12 (xem mục trên); còn `geo_area` và lọc qua một-nhiều.

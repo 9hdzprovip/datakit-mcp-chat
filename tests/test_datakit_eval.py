@@ -158,3 +158,19 @@ class AnswerSqlTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SummarizeTest(unittest.TestCase):
+    def test_pass_rate_and_unstable_cases(self):
+        rows = [{"run": run, "code": code, "ok": ok} for run, code, ok in [
+            (1, "M01", True), (2, "M01", True), (3, "M01", True),
+            (1, "M02", True), (2, "M02", False), (3, "M02", True),
+            (1, "M03", False), (2, "M03", False), (3, "M03", False)]]
+        s = ev.summarize(rows)
+        self.assertEqual((s["passed"], s["total"], s["percent"]), (5, 9, 55.6))
+        self.assertEqual(s["always_ok"], ["M01"])
+        self.assertEqual(s["unstable"], {"M02": "2/3"})
+        self.assertEqual(s["always_fail"], ["M03"])
+
+    def test_empty(self):
+        self.assertEqual(ev.summarize([])["percent"], 0.0)

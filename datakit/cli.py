@@ -138,10 +138,19 @@ def cmd_eval(args):
     from . import evaluate
 
     only = {c.strip() for c in args.only.split(",")} if args.only else None
-    results = evaluate.run(args.dataset, args.set, only, provider=args.provider, model_name=args.model)
+    results = []
+    for i in range(1, args.repeat + 1):
+        if args.repeat > 1:
+            print(f"--- lần {i}/{args.repeat} ---")
+        for r in evaluate.run(args.dataset, args.set, only, provider=args.provider, model_name=args.model):
+            results.append({"run": i, **r})
     ok = sum(r["ok"] for r in results)
     flagged = sum(bool(r["unverified_numbers"]) for r in results)
     print(f"{ok}/{len(results)} đạt; {flagged} câu có số không thấy trong kết quả tool (xem lại: tự tính hay bịa)")
+    if args.repeat > 1:
+        s = evaluate.summarize(results)
+        print(f"Tỷ lệ đạt {s['percent']}% qua {args.repeat} lần; lúc đạt lúc trượt: {s['unstable'] or 'không'}; "
+              f"luôn trượt: {s['always_fail'] or 'không'}")
     if args.output:
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -194,6 +203,8 @@ def main(argv=None):
             p.add_argument("--output", help="ghi kết quả đầy đủ ra file JSON")
             p.add_argument("--provider", default="DeepSeek")
             p.add_argument("--model", default="deepseek-flash")
+            p.add_argument("--repeat", type=int, default=1,
+                           help="chạy cả bộ N lần để đo độ ổn định (mô hình không tất định)")
         if name == "reconcile":
             p.add_argument("--file", help="file đối chiếu khác (mặc định datasets/<tên>/reconcile.yaml)")
             p.add_argument("--no-scope", action="store_true", help="bỏ qua bước kiểm scope của measure")

@@ -23,6 +23,8 @@ Mỗi lần chạy tốn token mô hình (cần `librechat/.env.test`); báo ng�
 .\.venv\Scripts\python.exe -m datakit eval <tên> --set holdout --output data/datakit/eval/<tên>_holdout_<n>.json
 ```
 Chỉ chạy lại vài câu: `--only M03,M07` (ghi file riêng, không ghi đè lần chạy đủ).
+Đo độ ổn định (mô hình không tất định, một lần chạy 15/15 chưa nói được nhiều): `--repeat 3` chạy cả bộ 3 lần, in tỷ
+lệ đạt và các câu lúc đạt lúc trượt; mỗi dòng trong file kết quả có `run`. Báo số này (vd. 44/45) thay cho điểm một lần.
 
 ## 3. Phân tích (agent eval-analyst)
 
