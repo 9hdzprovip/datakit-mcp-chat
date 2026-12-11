@@ -43,3 +43,9 @@ datakit; các bước sau này được viết thành skill `/dataset-onboard`).
 - 10/12 trung vị/phân vị (#31): `median_item_price`; reconcile khớp. Giá trị đơn trung vị vẫn chưa có (hai tầng).
 
 
+- 11/12 measure tỷ lệ (đã duyệt ở discover): `gross_margin_percent`, `return_rate_percent`, `purchases_per_100_sessions`;
+  reconcile 20/20. Discover D10, D11, D23: A* → A. Tổng: A 16, A* 7, B 0, C 5, D 2.
+- 11/12 eval lần 3 (sau measure tỷ lệ, deepseek-flash): main 14/15, holdout 6/6. M06 gọi `return_rate_percent` (đạt);
+  H03 tự dùng `gross_margin_percent` cho "lãi ít nhất". M10 trượt: mô hình chọn `records order_items` (5 dòng hàng)
+  thay vì `orders` (5 đơn); chạy lại riêng M10 hai lần đều đạt → dao động của mô hình (2/3), không sửa prompt, để mở.
+  Ghi nhận dữ liệu: 48 dòng hàng có `returned_at` sau hôm nay (dữ liệu giả lập sinh ngày tương lai).

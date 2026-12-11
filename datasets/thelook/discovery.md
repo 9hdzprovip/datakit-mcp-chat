@@ -75,3 +75,17 @@ Tổng sau: A 13, A* 10, B 0, C 5, D 2. Loại D: thêm "đánh giá, số sao c
 Engine có `agg: percentile`; model khai `median_item_price` (giá bán trung vị một dòng hàng: 39,99 so với trung bình
 59,74). D17 (giá trị **đơn** trung vị) và D18 (thời gian giao trung vị) vẫn C: cần gộp theo đơn trước rồi mới lấy
 phân vị (hai tầng), hoặc cột tính từ hai cột ngày; để sau (#32).
+
+## Measure tỷ lệ (11/12)
+
+Người dùng duyệt 3 measure tỷ lệ đề xuất ở trên (derived cùng entity, không đụng engine). Reconcile thêm 3 câu SQL
+tay: 20/20 khớp.
+
+| ID | Trước | Sau | Lời gọi / kết quả |
+|---|---|---|---|
+| D10 | A* | A | `return_rate_percent` × `category` (mẫu số gồm mọi dòng hàng); toàn bộ 9,98 % |
+| D11 | A* | A | `gross_margin_percent` × `category`; toàn bộ 51,95 % |
+| D23 | A* | A | `purchases_per_100_sessions` × `visit_traffic_source`: Adwords, YouTube 26,8 … Facebook 26,3; ~20 s lần đầu |
+
+`purchases_per_session` đổi thành trên 100 phiên vì làm tròn 2 chữ số thì 5 kênh chỉ còn 0,26/0,27, không so được.
+Tổng sau: A 16, A* 7, B 0, C 5, D 2.

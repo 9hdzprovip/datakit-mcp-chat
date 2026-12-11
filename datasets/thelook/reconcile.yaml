@@ -214,3 +214,43 @@ cases:
       GROUP BY 1
       HAVING percentile_cont(0.5) WITHIN GROUP (ORDER BY oi.sale_price)
                FILTER (WHERE oi.status NOT IN ('Cancelled', 'Returned')) IS NOT NULL
+
+  - label: biên lợi nhuận gộp % theo danh mục (derived chia, tử và mẫu cùng bỏ dòng hủy/hoàn)
+    request:
+      measures: [gross_margin_percent]
+      group_by: [category]
+      limit: 100
+    sql: |
+      SELECT p.category,
+             100 * (SUM(oi.sale_price) - SUM(ii.cost))::numeric / NULLIF(SUM(oi.sale_price), 0)::numeric
+      FROM {schema}.order_items oi
+      JOIN {schema}.inventory_items ii ON ii.id = oi.inventory_item_id
+      JOIN {schema}.products p ON p.id = ii.product_id
+      WHERE oi.status NOT IN ('Cancelled', 'Returned')
+      GROUP BY 1
+
+  - label: tỷ lệ hoàn hàng % theo danh mục (mẫu số gồm mọi dòng hàng)
+    request:
+      measures: [return_rate_percent]
+      group_by: [category]
+      limit: 100
+    sql: |
+      SELECT p.category,
+             100.0 * COUNT(*) FILTER (WHERE oi.status = 'Returned') / COUNT(*)
+      FROM {schema}.order_items oi
+      JOIN {schema}.inventory_items ii ON ii.id = oi.inventory_item_id
+      JOIN {schema}.products p ON p.id = ii.product_id
+      GROUP BY 1
+
+  - label: số lượt mua trên 100 phiên theo kênh truy cập (derived trên count + count_distinct)
+    request:
+      measures: [purchases_per_100_sessions]
+      group_by: [visit_traffic_source]
+      limit: 100
+    sql: |
+      SELECT traffic_source,
+             (SELECT COUNT(*) FROM {schema}.events e2
+               WHERE e2.event_type = 'purchase' AND e2.traffic_source IS NOT DISTINCT FROM e.traffic_source)::numeric
+             * 100 / COUNT(DISTINCT session_id)
+      FROM {schema}.events e
+      GROUP BY 1

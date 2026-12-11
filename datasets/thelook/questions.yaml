@@ -33,7 +33,7 @@ main:
     expect: {tool: query, measures: [profit], group_by: [department]}
   M06:
     q: Tỷ lệ hàng bị hoàn theo từng danh mục
-    expect: {tool: query, measures: [returned_items, items], group_by: [category]}
+    expect: {tool: query, measures: [return_rate_percent], group_by: [category]}
   M07:
     q: Mỗi kho hàng còn tồn bao nhiêu món?
     expect: {tool: query, measures: [units_in_stock], group_by: [distribution_center]}
