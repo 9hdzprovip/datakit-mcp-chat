@@ -361,11 +361,9 @@ thấp hơn theo tuần 19%. Deploy `political-ads-mcp`, gọi thử 3 lời g�
 | sf_bikeshare H04 lần 3 | hỏi riêng từng tháng thay vì một khoảng | **đúng** (1/2017 không có dữ liệu, khoảng trống 09/2016–06/2017) | bộ chấm chặt đường gọi tool |
 
   → Câu trả lời đúng: **197/198**. Chỉ M10 sai thật.
-- **Nới bộ chấm (người dùng duyệt 11/12, tổng quát, không theo câu):** câu có `answer_sql` mà mọi số trong đáp án
-  đều có trong câu trả lời thì đạt, dù mô hình gọi tool theo đường khác (`evaluate.passed`, 1 test). Câu không có
-  `answer_sql` vẫn chấm theo đường gọi tool. Chấm lại file đã lưu: **193/198 → 195/198** (political_ads M01 lần 2,
-  H07 lần 1 thành đạt; không lượt nào tụt); main 143/144, holdout 52/54. M05, H04 không có `answer_sql` nên vẫn
-  trượt dù số đúng; không thêm `answer_sql` cho riêng hai câu này (H04 là holdout).
+- **Giữ bộ chấm như cũ (người dùng quyết 11/12):** đạt phải gọi đúng tool, số đúng mà đi đường khác vẫn tính trượt.
+  Điểm báo cáo là 193/198; 197/198 chỉ là số câu trả lời đúng, ghi kèm để giải thích. (Đã thử nới "số khớp
+  `answer_sql` thì đạt": 193 → 195/198, rồi hoàn lại.)
 - 17 lượt có "số không thấy trong kết quả tool": 8 lượt ghi rõ "tự tính". 9 lượt còn lại đã kiểm tay: đổi đơn vị
   (₹2,459 tỷ = 245,9 crore), ví dụ minh họa ("100–200 USD"), phép cộng đúng (49.463 + 6.901 = 56.364). **Một phép
   cộng sai**: sf_bikeshare M08 lần 3 ghi "152.334 chuyến (tự cộng: 92.014 + 30.160)", đúng là 122.174; lượt này

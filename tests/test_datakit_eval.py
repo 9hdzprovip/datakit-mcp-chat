@@ -174,12 +174,3 @@ class SummarizeTest(unittest.TestCase):
 
     def test_empty(self):
         self.assertEqual(ev.summarize([])["percent"], 0.0)
-
-
-class PassedTest(unittest.TestCase):
-    def test_tool_path_or_sql_checked(self):
-        self.assertTrue(ev.passed(True, True, False))
-        self.assertTrue(ev.passed(False, True, True))      # đường gọi khác, số khớp answer_sql
-        self.assertFalse(ev.passed(False, True, False))    # không có answer_sql: chấm theo đường gọi
-        self.assertFalse(ev.passed(True, False, True))     # số sai thì trượt
-        self.assertFalse(ev.passed(False, False, True))

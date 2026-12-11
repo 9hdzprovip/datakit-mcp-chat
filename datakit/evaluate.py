@@ -341,15 +341,6 @@ class LibreChat:
         return calls, "\n".join(texts).strip() or (message.get("text") or "")
 
 
-def passed(tool_ok, answer_ok, sql_checked):
-    """Đạt = câu trả lời đúng và (gọi tool đúng kỳ vọng, hoặc số đã khớp answer_sql).
-
-    Câu có answer_sql thì số trong câu trả lời đã được kiểm với SQL tay: mô hình đi đường gọi tool khác (vd. nhóm
-    thêm một chiều rồi đọc đúng dòng) mà số vẫn khớp thì vẫn đạt. Câu không có answer_sql chấm theo đường gọi tool.
-    """
-    return answer_ok and (tool_ok or sql_checked)
-
-
 def run(dataset, case_set="main", only=None, url="http://127.0.0.1:3080", provider="DeepSeek",
         model_name="deepseek-flash", server=None, progress=print):
     m = spec.load_model(dataset)
@@ -382,14 +373,12 @@ def run(dataset, case_set="main", only=None, url="http://127.0.0.1:3080", provid
             calls, answer, error = [], "", str(exc)
         ok_tool = not error and grade(m, calls, case["expect"])
         ok_answer = not case.get("answer_has") or any(s.casefold() in answer.casefold() for s in case["answer_has"])
-        missing, sql_checked = [], False
+        missing = []
         if case.get("answer_sql") and not error:
-            expected = expected_values(db, case["answer_sql"])
-            missing = missing_values(answer, expected)
+            missing = missing_values(answer, expected_values(db, case["answer_sql"]))
             ok_answer = ok_answer and not missing
-            sql_checked = bool(expected)
         bad_numbers = unverified_numbers(answer, calls)
-        r = {"code": code, "question": case["q"], "ok": passed(ok_tool, ok_answer, sql_checked), "tool_ok": ok_tool,
+        r = {"code": code, "question": case["q"], "ok": ok_tool and ok_answer, "tool_ok": ok_tool,
              "answer_ok": ok_answer, "answer_missing": missing, "unverified_numbers": bad_numbers, "seconds": round(time.perf_counter() - started),
              "calls": [{"tool": c["tool"], "args": c["args"], "output": _clip(c.get("output"))} for c in calls],
              "answer": answer, "error": error}
