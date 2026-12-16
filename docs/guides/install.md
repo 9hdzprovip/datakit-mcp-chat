@@ -62,7 +62,41 @@ Mẫu có sẵn trong repo (2,7 MB, vài giây):
 .\.venv\Scripts\python.exe scripts\crawl.py --load-snapshot samples\oct2026_de_fr_es --truncate-first
 ```
 
-Dữ liệu đầy đủ (45,5 triệu dòng, ~1,5 giờ nạp + 22 phút dựng bảng): xem [README](../../README.md) mục "3. Dữ liệu".
+Mẫu gồm 37.526 creative (1/1000, chọn cố định theo `crc32(creative_id)`) với mọi bản ghi vùng của chúng: 45.497 dòng.
+Số đếm nhỏ hơn dữ liệu thật khoảng 1000 lần nhưng thứ hạng gần giống (top nhà quảng cáo DE vẫn là Booking.com,
+Idealo, Amazon). `crawl_log` ghi mode `sample` để không nhầm với nạp đủ. Tạo lại mẫu từ snapshot đầy đủ:
+`scripts\make_sample.py`.
+
+**Dữ liệu đầy đủ** (45,5 triệu dòng, DE/FR/ES, tháng 10/2026). File Parquet 2,3 GB không nằm trong git, lấy bằng một
+trong hai cách:
+
+- **Tải về**: [Google Drive](https://drive.google.com/drive/folders/1jB2ULYdrgqpoZKqh7NjSw4pk95oXj4gC) (cần quyền xem;
+  bị từ chối thì xin chủ thư mục). Đặt cả thư mục vào `data\snapshots\scope_de_fr_es_20261001_20261031\` (gồm
+  `snapshot.parquet` và `manifest.json`), rồi kiểm file nguyên vẹn:
+
+  ```powershell
+  certutil -hashfile data\snapshots\scope_de_fr_es_20261001_20261031\snapshot.parquet SHA256
+  # 13b3e8a46a12d82902d2cedb4254e5576626af7164ca0acdf32e73ba560d15e2
+  ```
+
+- **Tự quét BigQuery**: cần project GCP và `gcloud auth application-default login`; quét khoảng 73 GB (trong hạn mức
+  miễn phí 1 TB/tháng). Sửa `BQ_PROJECT` trong `crawler\settings.py`.
+
+  ```powershell
+  .\.venv\Scripts\python.exe scripts\crawl.py --snapshot             # dry run: xem số byte, không tốn tiền
+  .\.venv\Scripts\python.exe scripts\crawl.py --snapshot --execute   # quét thật, đúng 1 lần
+  ```
+
+Nạp vào PostgreSQL (chỉ đọc file, không đụng BigQuery):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\crawl.py --load-snapshot --limit 2000000   # thử 2 triệu dòng đầu
+.\.venv\Scripts\python.exe scripts\crawl.py --load-snapshot --truncate-first  # đủ 45,5 triệu dòng
+```
+
+Nạp đủ mất khoảng 1,5 giờ trên máy 16 GB RAM, database khoảng 17 GB. Sau khi nạp, crawler tự dựng bảng phẳng
+`ad_facts` cho MCP tool (khoảng 22 phút); dựng lại riêng: `scripts\crawl.py --refresh-facts`. Không mở bảng lớn bằng
+"View All Rows" trong pgAdmin (tải hết vào RAM); dùng "First 100 Rows".
 
 ### Dataset datakit (`thelook`, `political_ads`, `sf_bikeshare`)
 
@@ -142,6 +176,8 @@ MCP). PostgreSQL phải nhận kết nối từ Docker (`listen_addresses`, `pg_
 | `DefaultCredentialsError` khi snapshot | `gcloud auth application-default login` |
 | Container MCP `Restarting` | `docker logs dac-<tên>-mcp`; thường do sai mật khẩu `MCP_PGPASSWORD` |
 | Tool báo không có bảng / `relation ... does not exist` | Dataset chưa nạp (mục 4) |
+| Tool ads báo "Chưa có bảng ad_facts" | `scripts\crawl.py --refresh-facts` (mẫu: vài giây; đủ: ~22 phút) |
+| Tool ads báo "Bảng đang bị khóa" | Crawler đang nạp; chờ nạp xong |
 | Tool báo `permission denied for schema ds_<tên>` | Nạp trước khi tạo `ads_reader`: chạy lại `python -m datakit load <tên>` |
 | LibreChat không thấy một server | `docker restart dac-librechat`; xem log `[MCP]`; với Claude Code: agent `stack-doctor` |
 | Câu trả lời báo lỗi xác thực mô hình | Thiếu/sai API key trong `librechat\.env`, rồi chạy lại lệnh `up` |

@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCAN_DIRS = ("crawler", "datakit", "scripts", "mcp_server", "chat_app")
+SCAN_DIRS = ("crawler", "datakit", "scripts", "mcp_server")
 
 
 def bigquery_files():

@@ -17,9 +17,9 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from chat_app.mcp_client import call_tool, server_info  # noqa: E402
+from mcp_client import call_tool, server_info  # noqa: E402
 
 SERVERS = {"ads": "http://127.0.0.1:8000/mcp", "thelook": "http://127.0.0.1:8001/mcp",
            "political_ads": "http://127.0.0.1:8002/mcp", "sf_bikeshare": "http://127.0.0.1:8003/mcp"}

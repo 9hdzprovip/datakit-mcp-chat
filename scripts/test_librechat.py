@@ -400,7 +400,7 @@ def check_database(calls):
 
 
 def evaluate(question, expect, calls, answer, earlier_calls=()):
-    """Chấm một câu. calls: [{tool, args, output}]. Dùng chung với scripts/test_chat_app.py.
+    """Chấm một câu. calls: [{tool, args, output}].
 
     earlier_calls: lời gọi ở các lượt trước của cùng hội thoại (câu nối tiếp như "tiếp" được nhắc lại số cũ).
     """
