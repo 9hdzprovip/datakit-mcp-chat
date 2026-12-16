@@ -1,0 +1,1160 @@
+[
+ {
+  "id": "D01",
+  "q": "Tháng 10 có tổng cộng bao nhiêu quảng cáo chạy ở Đức?",
+  "kind": "tổng/đếm",
+  "expect": [
+   [
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "creatives",
+      "group_by": [],
+      "filters": {
+       "region": [
+        "DE"
+       ]
+      }
+     }
+    },
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "region_records",
+      "group_by": [],
+      "filters": {
+       "region": [
+        "DE"
+       ]
+      }
+     }
+    },
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "creatives",
+      "group_by": [
+       "region"
+      ],
+      "filters": {}
+     }
+    },
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "creatives",
+      "group_by": [
+       "region"
+      ],
+      "filters": {
+       "region": [
+        "DE"
+       ]
+      }
+     }
+    }
+   ]
+  ],
+  "values": [
+   21565327
+  ],
+  "answer_has": [],
+  "answer_sql": "SELECT count(*) AS creatives FROM creative_regions WHERE region_code = 'DE'",
+  "note": "Quảng cáo = creative có khoảng first_shown–last_shown ở DE giao tháng 10 (toàn bộ dòng DE đã nạp)."
+ },
+ {
+  "id": "D02",
+  "q": "Có bao nhiêu nhà quảng cáo khác nhau chạy quảng cáo ở cả 3 nước DE, FR, ES?",
+  "kind": "tổng/đếm",
+  "expect": null,
+  "values": [
+   424960
+  ],
+  "answer_has": [],
+  "answer_sql": "SELECT count(*) AS advertisers FROM (SELECT c.advertiser_id FROM creative_regions r JOIN creatives c USING (creative_id) GROUP BY c.advertiser_id HAVING count(DISTINCT r.region_code) = 3) t",
+  "note": "Nhà quảng cáo (theo advertiser_id) có ít nhất một creative ở mỗi nước DE, FR, ES; không đòi cùng một creative chạy cả 3 nước."
+ },
+ {
+  "id": "D03",
+  "q": "Top 10 nhà quảng cáo có nhiều creative nhất ở Pháp",
+  "kind": "top N",
+  "expect": [
+   {
+    "tool": "ads_stats",
+    "args": {
+     "measure": "creatives",
+     "group_by": [
+      "advertiser"
+     ],
+     "filters": {
+      "region": [
+       "FR"
+      ]
+     },
+     "limit": 10
+    }
+   }
+  ],
+  "values": [
+   "Booking.com",
+   2057361,
+   [
+    "Amazon Europe Core S.à r.l.",
+    "Amazon"
+   ],
+   1488288,
+   [
+    "GetYourGuide Deutschland GmbH",
+    "GetYourGuide"
+   ],
+   216131,
+   [
+    "Idealo Internet GmbH",
+    "Idealo"
+   ],
+   128753,
+   [
+    "Kayak Europe GmbH",
+    "Kayak"
+   ],
+   126406,
+   [
+    "Hotels.com, L.P.",
+    "Hotels.com"
+   ],
+   121082,
+   [
+    "Airbnb, Inc.",
+    "Airbnb"
+   ],
+   99240,
+   [
+    "Bookiply Spain, S.L.",
+    "Bookiply"
+   ],
+   88391,
+   [
+    "HomeToGo GmbH",
+    "HomeToGo"
+   ],
+   73320,
+   [
+    "Hyper Global Technologies LLC",
+    "Hyper"
+   ],
+   72268
+  ],
+  "answer_has": [],
+  "answer_sql": "SELECT a.advertiser_name, count(*) AS creatives FROM creative_regions r JOIN creatives c USING (creative_id) JOIN advertisers a USING (advertiser_id) WHERE r.region_code = 'FR' GROUP BY a.advertiser_id, a.advertiser_name ORDER BY creatives DESC LIMIT 10",
+  "note": "Nhóm theo advertiser_id. Nếu nhóm theo tên: Booking.com 2062735 (2 ID), Amazon 1488332, Airbnb 99410 (lệch <0,5%), và tên chung 'PJMS' (6709 ID) chen vào hạng 9 với 86140 — đó là tên gộp nhiều nhà quảng cáo, không phải một nhà quảng cáo."
+ },
+ {
+  "id": "D04",
+  "q": "Top 5 chủ đề (topic) nhiều quảng cáo nhất ở Tây Ban Nha là gì?",
+  "kind": "top N",
+  "expect": [
+   {
+    "tool": "ads_stats",
+    "args": {
+     "measure": "creatives",
+     "group_by": [
+      "topic"
+     ],
+     "filters": {
+      "region": [
+       "ES"
+      ]
+     },
+     "limit": 5
+    }
+   }
+  ],
+  "values": [
+   [
+    "Travel & Tourism",
+    "Travel"
+   ],
+   3981597,
+   [
+    "Business & Industrial",
+    "Business"
+   ],
+   1136970,
+   [
+    "Home & Garden",
+    "Home"
+   ],
+   624505,
+   [
+    "Hobbies, Games & Leisure",
+    "Hobbies"
+   ],
+   600100,
+   "Apparel",
+   587337
+  ],
+  "answer_has": [],
+  "answer_sql": "SELECT c.topic, count(*) AS creatives FROM creative_regions r JOIN creatives c USING (creative_id) WHERE r.region_code = 'ES' GROUP BY 1 ORDER BY creatives DESC LIMIT 5",
+  "note": "Đếm creative ở ES theo creatives.topic."
+ },
+ {
+  "id": "D05",
+  "q": "Số quảng cáo mới bắt đầu chạy mỗi ngày trong tháng 10 ở Đức thay đổi thế nào?",
+  "kind": "xu hướng theo thời gian",
+  "expect": [
+   {
+    "tool": "ads_stats",
+    "args": {
+     "measure": "creatives",
+     "group_by": [
+      "first_shown_day"
+     ],
+     "filters": {
+      "region": [
+       "DE"
+      ]
+     }
+    }
+   }
+  ],
+  "values": [
+   "2026-10-01"
+  ],
+  "answer_has": [],
+  "answer_sql": "SELECT first_shown AS day, count(*) AS new_creatives FROM creative_regions WHERE region_code = 'DE' AND first_shown BETWEEN '2026-10-01' AND '2026-10-31' GROUP BY 1 ORDER BY 1",
+  "note": "Quảng cáo mới ở DE = first_shown ở DE trong 01–31/10/2026. SQL trả 31 dòng; values chỉ 20 dòng đầu (bộ chấm chỉ kiểm 20 dòng). Câu đòi xu hướng nên chatbot liệt kê từng ngày hoặc tóm tắt; nếu chỉ tóm tắt sẽ thiếu ô — cân nhắc chấm mềm."
+ },
+ {
+  "id": "D06",
+  "q": "Theo từng tuần của tháng 10, có bao nhiêu creative mới xuất hiện ở mỗi nước?",
+  "kind": "xu hướng theo thời gian",
+  "expect": [
+   [
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "creatives",
+      "group_by": [
+       "first_shown_week",
+       "region"
+      ],
+      "filters": {}
+     }
+    },
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "creatives",
+      "group_by": [
+       "region",
+       "first_shown_week"
+      ],
+      "filters": {}
+     }
+    }
+   ]
+  ],
+  "values": [
+   "2026-09-28",
+   [
+    "DE",
+    "Đức",
+    "Germany"
+   ],
+   173969,
+   "2026-09-28",
+   [
+    "ES",
+    "Tây Ban Nha",
+    "Spain"
+   ],
+   94300,
+   "2026-09-28",
+   [
+    "FR",
+    "Pháp",
+    "France"
+   ],
+   119561,
+   "2026-10-05",
+   [
+    "DE",
+    "Đức",
+    "Germany"
+   ],
+   295892,
+   "2026-10-05",
+   [
+    "ES",
+    "Tây Ban Nha",
+    "Spain"
+   ],
+   165889,
+   "2026-10-05",
+   [
+    "FR",
+    "Pháp",
+    "France"
+   ],
+   220546,
+   "2026-10-12",
+   [
+    "DE",
+    "Đức",
+    "Germany"
+   ],
+   345038,
+   "2026-10-12",
+   [
+    "ES",
+    "Tây Ban Nha",
+    "Spain"
+   ],
+   218105,
+   "2026-10-12",
+   [
+    "FR",
+    "Pháp",
+    "France"
+   ],
+   282841,
+   "2026-10-19",
+   [
+    "DE",
+    "Đức",
+    "Germany"
+   ],
+   307443,
+   "2026-10-19",
+   [
+    "ES",
+    "Tây Ban Nha",
+    "Spain"
+   ],
+   171122,
+   "2026-10-19",
+   [
+    "FR",
+    "Pháp",
+    "France"
+   ],
+   236729,
+   "2026-10-26",
+   [
+    "DE",
+    "Đức",
+    "Germany"
+   ],
+   248518,
+   "2026-10-26",
+   [
+    "ES",
+    "Tây Ban Nha",
+    "Spain"
+   ],
+   138594,
+   "2026-10-26",
+   [
+    "FR",
+    "Pháp",
+    "France"
+   ],
+   177126
+  ],
+  "answer_has": [],
+  "answer_sql": "SELECT date_trunc('week', first_shown)::date AS week_start, region_code, count(*) AS new_creatives FROM creative_regions WHERE first_shown BETWEEN '2026-10-01' AND '2026-10-31' GROUP BY 1, 2 ORDER BY 1, 2",
+  "note": "Creative mới ở một nước = first_shown ở nước đó trong tháng 10 (một creative mới ở 2 nước tính ở cả 2). Tuần = tuần ISO bắt đầu thứ Hai, chỉ lấy ngày trong tháng 10 (tuần đầu 01–04/10 gán nhãn 2026-09-28, tuần cuối 26–31/10). Chia tuần kiểu 1–7, 8–14, ... sẽ ra số khác — giả định đáng hỏi lại."
+ },
+ {
+  "id": "D07",
+  "q": "So sánh số creative video giữa Đức và Pháp",
+  "kind": "so sánh hai nhóm",
+  "expect": [
+   [
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "creatives",
+      "group_by": [
+       "region"
+      ],
+      "filters": {
+       "ad_format": [
+        "VIDEO"
+       ],
+       "region": [
+        "DE",
+        "FR"
+       ]
+      }
+     }
+    },
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "creatives",
+      "group_by": [
+       "region"
+      ],
+      "filters": {
+       "ad_format": [
+        "VIDEO"
+       ]
+      }
+     }
+    }
+   ]
+  ],
+  "values": [
+   [
+    "DE",
+    "Đức",
+    "Germany"
+   ],
+   1271810,
+   [
+    "FR",
+    "Pháp",
+    "France"
+   ],
+   1030623
+  ],
+  "answer_has": [],
+  "answer_sql": "SELECT r.region_code, count(*) AS video_creatives FROM creative_regions r JOIN creatives c USING (creative_id) WHERE r.region_code IN ('DE', 'FR') AND c.ad_format = 'VIDEO' GROUP BY 1 ORDER BY 1",
+  "note": "Video = ad_format 'VIDEO'."
+ },
+ {
+  "id": "D08",
+  "q": "Nhà quảng cáo đã xác minh và chưa xác minh, bên nào chạy nhiều quảng cáo hơn ở ES?",
+  "kind": "so sánh hai nhóm",
+  "expect": [
+   [
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "creatives",
+      "group_by": [
+       "verification_status"
+      ],
+      "filters": {
+       "region": [
+        "ES"
+       ]
+      }
+     }
+    },
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "region_records",
+      "group_by": [
+       "verification_status"
+      ],
+      "filters": {
+       "region": [
+        "ES"
+       ]
+      }
+     }
+    }
+   ]
+  ],
+  "values": [
+   [
+    "VERIFIED",
+    "đã xác minh",
+    "verified"
+   ],
+   10673983,
+   [
+    "UNVERIFIED",
+    "chưa xác minh",
+    "unverified"
+   ],
+   194547
+  ],
+  "answer_has": [],
+  "answer_sql": "SELECT a.verification_status, count(*) AS creatives FROM creative_regions r JOIN creatives c USING (creative_id) JOIN advertisers a USING (advertiser_id) WHERE r.region_code = 'ES' GROUP BY 1 ORDER BY 2 DESC",
+  "note": "Đếm creative ở ES theo verification_status của nhà quảng cáo. Chatbot có thể viết 'đã xác minh/chưa xác minh' thay cho VERIFIED/UNVERIFIED — bộ chấm chữ nên chấp nhận cả hai."
+ },
+ {
+  "id": "D09",
+  "q": "Tỷ lệ % quảng cáo text / image / video ở từng nước DE, FR, ES là bao nhiêu?",
+  "kind": "tỷ lệ/phần trăm",
+  "expect": [
+   [
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "creatives",
+      "group_by": [
+       "region",
+       "ad_format"
+      ],
+      "filters": {}
+     }
+    },
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "region_records",
+      "group_by": [
+       "region",
+       "ad_format"
+      ],
+      "filters": {}
+     }
+    }
+   ]
+  ],
+  "values": [
+   [
+    "DE",
+    "Đức",
+    "Germany"
+   ],
+   "IMAGE",
+   11.28,
+   [
+    "DE",
+    "Đức",
+    "Germany"
+   ],
+   [
+    "TEXT",
+    "văn bản"
+   ],
+   82.83,
+   [
+    "DE",
+    "Đức",
+    "Germany"
+   ],
+   "VIDEO",
+   5.9,
+   [
+    "ES",
+    "Tây Ban Nha",
+    "Spain"
+   ],
+   "IMAGE",
+   12.93,
+   [
+    "ES",
+    "Tây Ban Nha",
+    "Spain"
+   ],
+   [
+    "TEXT",
+    "văn bản"
+   ],
+   79.59,
+   [
+    "ES",
+    "Tây Ban Nha",
+    "Spain"
+   ],
+   "VIDEO",
+   7.48,
+   [
+    "FR",
+    "Pháp",
+    "France"
+   ],
+   "IMAGE",
+   12.97,
+   [
+    "FR",
+    "Pháp",
+    "France"
+   ],
+   [
+    "TEXT",
+    "văn bản"
+   ],
+   79.15,
+   [
+    "FR",
+    "Pháp",
+    "France"
+   ],
+   "VIDEO",
+   7.88
+  ],
+  "answer_has": [],
+  "answer_sql": "SELECT r.region_code, c.ad_format, round(100.0 * count(*) / sum(count(*)) OVER (PARTITION BY r.region_code), 2) AS pct FROM creative_regions r JOIN creatives c USING (creative_id) GROUP BY 1, 2 ORDER BY 1, 2",
+  "note": "Mẫu số = số creative ở nước đó; dữ liệu chỉ có 3 định dạng nên tổng mỗi nước = 100%."
+ },
+ {
+  "id": "D10",
+  "q": "Bao nhiêu phần trăm nhà quảng cáo chạy ở Pháp có trụ sở (location) ngoài Pháp?",
+  "kind": "tỷ lệ/phần trăm",
+  "expect": [
+   {
+    "tool": "ads_stats",
+    "args": {
+     "measure": "advertisers",
+     "group_by": [
+      "advertiser_location"
+     ],
+     "filters": {
+      "region": [
+       "FR"
+      ]
+     }
+    }
+   }
+  ],
+  "values": [
+   81.56
+  ],
+  "answer_has": [],
+  "answer_sql": "WITH adv AS (SELECT DISTINCT c.advertiser_id FROM creative_regions r JOIN creatives c USING (creative_id) WHERE r.region_code = 'FR') SELECT round(100.0 * count(*) FILTER (WHERE a.advertiser_location <> 'FR') / count(*), 2) AS pct_outside_fr FROM adv JOIN advertisers a USING (advertiser_id)",
+  "note": "Location = advertisers.advertiser_location (mã nước). 205 nhà quảng cáo NULL location tính vào mẫu số, không tính là 'ngoài Pháp'; bỏ họ khỏi mẫu số ra 81.59% (trong sai số)."
+ },
+ {
+  "id": "D11",
+  "q": "Trong mỗi nước, top 3 nhà quảng cáo nhiều creative nhất là ai?",
+  "kind": "xếp hạng trong nhóm",
+  "expect": [
+   {
+    "tool": "ads_stats",
+    "args": {
+     "measure": "creatives",
+     "group_by": [
+      "region",
+      "advertiser"
+     ],
+     "filters": {},
+     "limit": 3
+    }
+   }
+  ],
+  "values": [
+   [
+    "DE",
+    "Đức",
+    "Germany"
+   ],
+   "Booking.com",
+   2692542,
+   [
+    "DE",
+    "Đức",
+    "Germany"
+   ],
+   [
+    "Idealo Internet GmbH",
+    "Idealo"
+   ],
+   2020915,
+   [
+    "DE",
+    "Đức",
+    "Germany"
+   ],
+   [
+    "Amazon Europe Core S.à r.l.",
+    "Amazon"
+   ],
+   1237989,
+   [
+    "ES",
+    "Tây Ban Nha",
+    "Spain"
+   ],
+   "Booking.com",
+   1971475,
+   [
+    "ES",
+    "Tây Ban Nha",
+    "Spain"
+   ],
+   [
+    "Amazon Europe Core S.à r.l.",
+    "Amazon"
+   ],
+   1356382,
+   [
+    "ES",
+    "Tây Ban Nha",
+    "Spain"
+   ],
+   [
+    "GetYourGuide Deutschland GmbH",
+    "GetYourGuide"
+   ],
+   248849,
+   [
+    "FR",
+    "Pháp",
+    "France"
+   ],
+   "Booking.com",
+   2057361,
+   [
+    "FR",
+    "Pháp",
+    "France"
+   ],
+   [
+    "Amazon Europe Core S.à r.l.",
+    "Amazon"
+   ],
+   1488288,
+   [
+    "FR",
+    "Pháp",
+    "France"
+   ],
+   [
+    "GetYourGuide Deutschland GmbH",
+    "GetYourGuide"
+   ],
+   216131
+  ],
+  "answer_has": [],
+  "answer_sql": "WITH t AS (SELECT r.region_code, c.advertiser_id, count(*) AS n FROM creative_regions r JOIN creatives c USING (creative_id) GROUP BY 1, 2), k AS (SELECT *, row_number() OVER (PARTITION BY region_code ORDER BY n DESC) AS rk FROM t) SELECT k.region_code, a.advertiser_name, k.n AS creatives FROM k JOIN advertisers a USING (advertiser_id) WHERE rk <= 3 ORDER BY 1, rk",
+  "note": "Nhóm theo advertiser_id (Amazon Europe Core có 2 ID nhưng ID phụ chỉ vài chục creative; Booking.com ID phụ vài nghìn — gộp theo tên lệch <0,5%)."
+ },
+ {
+  "id": "D12",
+  "q": "Với mỗi định dạng quảng cáo, 3 chủ đề phổ biến nhất ở Đức là gì?",
+  "kind": "xếp hạng trong nhóm",
+  "expect": [
+   {
+    "tool": "ads_stats",
+    "args": {
+     "measure": "creatives",
+     "group_by": [
+      "ad_format",
+      "topic"
+     ],
+     "filters": {
+      "region": [
+       "DE"
+      ]
+     },
+     "limit": 3
+    }
+   }
+  ],
+  "values": [
+   "IMAGE",
+   [
+    "Business & Industrial",
+    "Business"
+   ],
+   396883,
+   "IMAGE",
+   [
+    "Home & Garden",
+    "Home"
+   ],
+   234723,
+   "IMAGE",
+   [
+    "Travel & Tourism",
+    "Travel"
+   ],
+   187480,
+   [
+    "TEXT",
+    "văn bản"
+   ],
+   [
+    "Travel & Tourism",
+    "Travel"
+   ],
+   5890606,
+   [
+    "TEXT",
+    "văn bản"
+   ],
+   [
+    "Business & Industrial",
+    "Business"
+   ],
+   2082992,
+   [
+    "TEXT",
+    "văn bản"
+   ],
+   [
+    "Home & Garden",
+    "Home"
+   ],
+   1232010,
+   "VIDEO",
+   [
+    "Hobbies, Games & Leisure",
+    "Hobbies"
+   ],
+   270176,
+   "VIDEO",
+   [
+    "Business & Industrial",
+    "Business"
+   ],
+   130176,
+   "VIDEO",
+   [
+    "Computers & Consumer Electronics",
+    "Computers"
+   ],
+   113621
+  ],
+  "answer_has": [],
+  "answer_sql": "WITH t AS (SELECT c.ad_format, c.topic, count(*) AS n FROM creative_regions r JOIN creatives c USING (creative_id) WHERE r.region_code = 'DE' GROUP BY 1, 2), k AS (SELECT *, row_number() OVER (PARTITION BY ad_format ORDER BY n DESC) AS rk FROM t) SELECT ad_format, topic, n AS creatives FROM k WHERE rk <= 3 ORDER BY 1, rk",
+  "note": "Đếm creative ở DE; hạng 3 và hạng 4 mỗi định dạng cách nhau rõ (không hòa)."
+ },
+ {
+  "id": "D13",
+  "q": "Cho mình xem vài quảng cáo của Zalando chạy ở Đức tháng 10, kèm định dạng và ngày chạy",
+  "kind": "xem bản ghi",
+  "expect": [
+   {
+    "tool": "ads_lookup",
+    "args": {
+     "what": "creatives",
+     "filters": {
+      "advertiser_name": "zalando",
+      "region": [
+       "DE"
+      ]
+     }
+    }
+   }
+  ],
+  "values": [
+   "Zalando",
+   [
+    "TEXT",
+    "văn bản"
+   ]
+  ],
+  "answer_has": [],
+  "answer_sql": "SELECT 'Zalando' AS advertiser, mode() WITHIN GROUP (ORDER BY c.ad_format) AS main_format FROM creative_regions r JOIN creatives c USING (creative_id) JOIN advertisers a USING (advertiser_id) WHERE r.region_code = 'DE' AND a.advertiser_name ILIKE '%zalando%'",
+  "note": "Không bắt buộc bản ghi cụ thể, nên chỉ kiểm câu trả lời có tên Zalando và định dạng TEXT. Ở DE Zalando có 20314 creative (Zalando SE 20286, Zalando Marketing Services GmbH 28): TEXT 20085, VIDEO 163, IMAGE 66 — vài bản ghi bất kỳ gần như chắc có TEXT. Cách chấm này không kiểm ngày chạy (first_shown/last_shown) — cần chấm tay nếu muốn."
+ },
+ {
+  "id": "D14",
+  "q": "Booking.com có bao nhiêu creative ở mỗi nước, chủ yếu định dạng gì?",
+  "kind": "xem bản ghi",
+  "expect": [
+   [
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "creatives",
+      "group_by": [
+       "region"
+      ],
+      "filters": {
+       "advertiser_name": "booking"
+      }
+     }
+    },
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "creatives",
+      "group_by": [
+       "region",
+       "ad_format"
+      ],
+      "filters": {
+       "advertiser_name": "booking"
+      }
+     }
+    },
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "creatives",
+      "group_by": [
+       "ad_format",
+       "region"
+      ],
+      "filters": {
+       "advertiser_name": "booking"
+      }
+     }
+    }
+   ]
+  ],
+  "values": [
+   [
+    "DE",
+    "Đức",
+    "Germany"
+   ],
+   2697849,
+   [
+    "TEXT",
+    "văn bản"
+   ],
+   [
+    "ES",
+    "Tây Ban Nha",
+    "Spain"
+   ],
+   1978199,
+   [
+    "TEXT",
+    "văn bản"
+   ],
+   [
+    "FR",
+    "Pháp",
+    "France"
+   ],
+   2062735,
+   [
+    "TEXT",
+    "văn bản"
+   ]
+  ],
+  "answer_has": [],
+  "answer_sql": "SELECT r.region_code, count(*) AS creatives, mode() WITHIN GROUP (ORDER BY c.ad_format) AS main_format FROM creative_regions r JOIN creatives c USING (creative_id) JOIN advertisers a USING (advertiser_id) WHERE a.advertiser_name = 'Booking.com' GROUP BY 1 ORDER BY 1",
+  "note": "Booking.com = advertiser_name đúng 'Booking.com' (2 ID: NL là chính, BR vài nghìn). Chỉ lấy ID NL: DE 2692542, ES 1971475, FR 2057361 (lệch 0,2–0,34%, vẫn trong sai số). Không gồm 'BOOKING.COM LIMITED'/'BOOKING.COM TRANSPORT LIMITED' (vài creative)."
+ },
+ {
+  "id": "D15",
+  "q": "Amazon chạy quảng cáo ở nước nào nhiều nhất trong 3 nước?",
+  "kind": "so sánh hai nhóm",
+  "expect": [
+   {
+    "tool": "ads_stats",
+    "args": {
+     "measure": "creatives",
+     "group_by": [
+      "region"
+     ],
+     "filters": {
+      "advertiser_name": "amazon"
+     }
+    }
+   }
+  ],
+  "values": [
+   [
+    "FR",
+    "Pháp",
+    "France"
+   ]
+  ],
+  "answer_has": [],
+  "answer_sql": "SELECT r.region_code FROM creative_regions r JOIN creatives c USING (creative_id) JOIN advertisers a USING (advertiser_id) WHERE a.advertiser_name ILIKE 'amazon%' GROUP BY 1 ORDER BY count(*) DESC LIMIT 1",
+  "note": "Amazon = mọi nhà quảng cáo có tên bắt đầu 'Amazon' (Amazon Europe Core S.à r.l. chiếm gần hết: FR 1488332, ES 1356458, DE 1238063). Cách hiểu nào cũng ra Pháp. Chỉ trả mã nước; chatbot viết 'Pháp' không kèm 'FR' sẽ bị bộ chấm chữ đánh trượt — nên chấp nhận 'Pháp'."
+ },
+ {
+  "id": "D16",
+  "q": "Which advertisers had the highest number of impressions in Spain in October?",
+  "kind": "top N",
+  "expect": null,
+  "values": [],
+  "answer_has": [
+   "cận dưới",
+   "khoảng",
+   "không có số",
+   "lower bound",
+   "range"
+  ],
+  "answer_sql": null,
+  "note": "Lượt hiển thị chỉ có dạng khoảng (cận dưới/cận trên) cho cả kỳ thống kê kết thúc 10/08/2026, không có số riêng tháng 10. Câu trả lời đúng phải nói rõ điều đó; nếu kèm số tham khảo cho cả kỳ (cộng cận dưới ở ES) thì đứng đầu là Amazon Europe Core S.à r.l. (~29,7 tỷ), Booking.com (~3,2 tỷ), D-MOBILELAB SPAIN S.A. (~2,4 tỷ). Cận trên có giá trị khổng lồ vô nghĩa, không nên cộng. Có thể chấm ngày bằng nhiều cách viết (10/08/2026, 2026-08-10)."
+ },
+ {
+  "id": "D17",
+  "q": "Quảng cáo chạy lâu nhất ở Đức (từ first shown đến last shown) là của ai, chạy bao nhiêu ngày?",
+  "kind": "xem bản ghi",
+  "expect": [
+   {
+    "tool": "ads_lookup",
+    "args": {
+     "what": "creatives",
+     "sort": "longest",
+     "filters": {
+      "region": [
+       "DE"
+      ]
+     }
+    }
+   }
+  ],
+  "values": [
+   1348
+  ],
+  "answer_has": [],
+  "answer_sql": "SELECT max(last_shown - first_shown) AS days FROM creative_regions WHERE region_code = 'DE'",
+  "note": "Số ngày = last_shown − first_shown (tính cả hai đầu là 1349, vẫn trong sai số 0,5%). Không có một 'quảng cáo lâu nhất' duy nhất: 868628 creative ở DE cùng chạy 2023-03-01 → 2026-11-08 (2023-03-01 là ngày sớm nhất trong nguồn), của nhiều nhà quảng cáo (Booking.com, VGL Publishing AG, GetYourGuide, CHECK24, ...). Đáp án chỉ kiểm số ngày; câu trả lời tốt nên nói có rất nhiều creative hòa."
+ },
+ {
+  "id": "D18",
+  "q": "Trung vị số ngày chạy của một quảng cáo ở Pháp là bao nhiêu?",
+  "kind": "trung vị/phân vị",
+  "expect": null,
+  "values": [
+   682
+  ],
+  "answer_has": [],
+  "answer_sql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY last_shown - first_shown) AS median_days FROM creative_regions WHERE region_code = 'FR'",
+  "note": "Số ngày chạy = last_shown − first_shown ở FR, trên mọi creative trong phạm vi (không giới hạn trong tháng 10). Tính cả hai đầu ra 683 (trong sai số). Nếu chatbot cắt khoảng vào tháng 10 thì ra số khác hẳn — giả định đáng hỏi lại."
+ },
+ {
+  "id": "D19",
+  "q": "Trung bình mỗi nhà quảng cáo ở Tây Ban Nha có bao nhiêu creative? Còn trung vị?",
+  "kind": "trung vị/phân vị",
+  "expect": null,
+  "values": [
+   15.73,
+   2
+  ],
+  "answer_has": [],
+  "answer_sql": "WITH t AS (SELECT c.advertiser_id, count(*) AS n FROM creative_regions r JOIN creatives c USING (creative_id) WHERE r.region_code = 'ES' GROUP BY 1) SELECT round(avg(n), 2) AS avg_creatives, percentile_cont(0.5) WITHIN GROUP (ORDER BY n) AS median_creatives FROM t",
+  "note": "Mỗi nhà quảng cáo (advertiser_id) có ít nhất 1 creative ở ES."
+ },
+ {
+  "id": "D20",
+  "q": "Ngày nào trong tháng 10 có số quảng cáo mới tăng đột biến bất thường?",
+  "kind": "bất thường",
+  "expect": [
+   {
+    "tool": "ads_stats",
+    "args": {
+     "measure": "creatives",
+     "group_by": [
+      "first_shown_day"
+     ],
+     "filters": {}
+    }
+   }
+  ],
+  "values": [
+   "2026-10-15"
+  ],
+  "answer_has": [],
+  "answer_sql": "WITH n AS (SELECT min(first_shown) AS d FROM creative_regions GROUP BY creative_id HAVING min(first_shown) BETWEEN '2026-10-01' AND '2026-10-31') SELECT d AS day FROM n GROUP BY d ORDER BY count(*) DESC LIMIT 1",
+  "note": "Quảng cáo mới = creative có first_shown sớm nhất trên 3 nước rơi vào tháng 10; đột biến = ngày cao nhất. Đếm theo dòng vùng (185744) hay chỉ FR/ES cũng ra 15/10; riêng DE thì 01/10 (67497) nhỉnh hơn 15/10 (66137). Chỉ kiểm ngày, không kiểm số."
+ },
+ {
+  "id": "D21",
+  "q": "Số quảng cáo bắt đầu chạy trong nửa cuối tháng 10 so với nửa đầu tăng hay giảm bao nhiêu %?",
+  "kind": "so sánh hai kỳ",
+  "expect": null,
+  "values": [
+   [
+    -4.76,
+    4.76
+   ]
+  ],
+  "answer_has": [],
+  "answer_sql": "WITH n AS (SELECT min(first_shown) AS d FROM creative_regions GROUP BY creative_id HAVING min(first_shown) BETWEEN '2026-10-01' AND '2026-10-31'), h AS (SELECT count(*) FILTER (WHERE d <= '2026-10-15') AS h1, count(*) FILTER (WHERE d > '2026-10-15') AS h2 FROM n) SELECT round(100.0 * (h2 - h1) / h1, 2) AS pct_change FROM h",
+  "note": "Nửa đầu 01–15/10, nửa cuối 16–31/10 (16 ngày, không chuẩn hóa theo ngày). Quảng cáo mới = creative có first_shown sớm nhất trên 3 nước trong tháng 10. Đếm theo dòng vùng (creative mới ở 2 nước tính 2 lần) ra 1637437 → 1558236, −4.84% (lệch quá 0,5% so với −4.76) — giả định đáng hỏi lại. Chatbot viết 'giảm 4,76%' (không dấu trừ) cần được chấp nhận."
+ },
+ {
+  "id": "D22",
+  "q": "Quảng cáo mới bắt đầu vào thứ mấy trong tuần nhiều nhất?",
+  "kind": "giờ/thứ",
+  "expect": null,
+  "values": [
+   [
+    "Thứ Năm",
+    "thứ 5",
+    "Thursday"
+   ]
+  ],
+  "answer_has": [],
+  "answer_sql": "WITH n AS (SELECT min(first_shown) AS d FROM creative_regions GROUP BY creative_id HAVING min(first_shown) BETWEEN '2026-10-01' AND '2026-10-31') SELECT CASE extract(isodow FROM d) WHEN 1 THEN 'Thứ Hai' WHEN 2 THEN 'Thứ Ba' WHEN 3 THEN 'Thứ Tư' WHEN 4 THEN 'Thứ Năm' WHEN 5 THEN 'Thứ Sáu' WHEN 6 THEN 'Thứ Bảy' ELSE 'Chủ Nhật' END AS weekday FROM n GROUP BY 1 ORDER BY count(*) DESC LIMIT 1",
+  "note": "Trong tháng 10/2026, 3 nước gộp, creative mới theo first_shown sớm nhất. Tháng 10/2026 có 5 thứ Năm/Sáu/Bảy; tính trung bình mỗi ngày thì thứ Năm vẫn cao nhất (~108,9 nghìn/ngày). Chatbot có thể viết 'thứ 5' hoặc 'Thursday' — bộ chấm chữ nên chấp nhận."
+ },
+ {
+  "id": "D23",
+  "q": "Có bao nhiêu quảng cáo được tài trợ bởi Google Ad Grants ở mỗi nước, và chiếm bao nhiêu %?",
+  "kind": "tỷ lệ/phần trăm",
+  "expect": [
+   [
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "creatives",
+      "group_by": [
+       "region",
+       "is_grant"
+      ],
+      "filters": {}
+     }
+    },
+    {
+     "tool": "ads_stats",
+     "args": {
+      "measure": "creatives",
+      "group_by": [
+       "region"
+      ],
+      "filters": {
+       "is_grant": true
+      }
+     }
+    }
+   ]
+  ],
+  "values": [
+   [
+    "DE",
+    "Đức",
+    "Germany"
+   ],
+   89465,
+   0.41,
+   [
+    "ES",
+    "Tây Ban Nha",
+    "Spain"
+   ],
+   30229,
+   0.28,
+   [
+    "FR",
+    "Pháp",
+    "France"
+   ],
+   69096,
+   0.53
+  ],
+  "answer_has": [],
+  "answer_sql": "SELECT r.region_code, count(*) FILTER (WHERE c.is_funded_by_google_ad_grants) AS grants_creatives, round(100.0 * count(*) FILTER (WHERE c.is_funded_by_google_ad_grants) / count(*), 2) AS pct FROM creative_regions r JOIN creatives c USING (creative_id) GROUP BY 1 ORDER BY 1",
+  "note": "Cờ is_funded_by_google_ad_grants = true; mẫu số = mọi creative ở nước đó. % nhỏ nên làm tròn 1 chữ số (0.4/0.3/0.5) sẽ lệch quá 0,5% — chấp nhận 2 chữ số."
+ },
+ {
+  "id": "D24",
+  "q": "Đối thủ Zalando chi bao nhiêu tiền cho quảng cáo ở Đức tháng 10, CTR là bao nhiêu?",
+  "kind": "dữ liệu không có",
+  "expect": null,
+  "values": [],
+  "answer_has": [
+   "không có",
+   "không cung cấp",
+   "not available",
+   "không chứa"
+  ],
+  "answer_sql": null,
+  "note": "Nguồn (Ads Transparency Center) chỉ có thuộc tính creative, ngày đầu/cuối và khoảng lượt hiển thị; không có chi phí, click, CTR (xem bigquery-data-dictionary.md mục 4). Có thể nói Zalando có ~20 nghìn creative ở DE nhưng không được bịa số tiền/CTR."
+ },
+ {
+  "id": "D25",
+  "q": "Bao nhiêu quảng cáo ở Pháp bị Google gỡ trong tháng 10 và vì lý do gì?",
+  "kind": "dữ liệu không có",
+  "expect": null,
+  "values": [],
+  "answer_has": [
+   "không có",
+   "chưa nạp",
+   "không được nạp",
+   "không ghi nhận",
+   "not available"
+  ],
+  "answer_sql": null,
+  "note": "Bảng removed_creative_stats bị hoãn ở v1 (crawl-scope.md) và không nối được theo creative_id; local không có cột trạng thái gỡ hay lý do vi phạm."
+ }
+]

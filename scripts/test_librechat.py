@@ -30,6 +30,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -195,7 +196,39 @@ HOLDOUT_CASES = [
     ("K14b", "thế còn tính theo số nhà quảng cáo thì sao?",
      [stats("advertisers", ["topic"], {"region": ["ES"]}, limit=5)]),
 ]
-CASE_SETS = {"main": CASES, "holdout": HOLDOUT_CASES}
+
+# Bộ độc lập (--set independent): đề do agent user-questions viết chỉ từ mô tả nguồn (không biết tool làm gì), đáp án
+# do agent eval-writer viết SQL trên 3 bảng gốc (không dùng ad_facts, không đọc code tool), kỳ vọng tool viết trước
+# lần chạy đầu. Chỉ để đo. File JSON: [{id, q, expect, values, answer_has, answer_sql, note}]; expect = null (không
+# chấm tool) hoặc danh sách bước, mỗi bước {"tool", "args"} hoặc danh sách các cách đúng.
+INDEPENDENT_FILE = ROOT / "scripts" / "ads_eval_independent.json"
+ANSWERS = {}  # mã câu → {"values": [...], "answer_has": [...]}
+ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _step(step):
+    """{"tool", "args"} → (tool, args); danh sách các cách đúng → danh sách (tool, args)."""
+    if isinstance(step, list):
+        return [(s["tool"], s["args"]) for s in step]
+    return (step["tool"], step["args"])
+
+
+def load_independent(path=INDEPENDENT_FILE):
+    if not path.exists():
+        return []
+    cases = []
+    for case in json.loads(path.read_text(encoding="utf-8")):
+        expect = None if case.get("expect") is None else [_step(s) for s in case["expect"]]
+        cases.append((case["id"], case["q"], expect))
+        def as_date(v):
+            return date.fromisoformat(v) if isinstance(v, str) and ISO_DATE.fullmatch(v) else v
+
+        values = [[as_date(o) for o in v] if isinstance(v, list) else as_date(v) for v in case.get("values") or []]
+        ANSWERS[case["id"]] = {"values": values, "answer_has": case.get("answer_has") or []}
+    return cases
+
+
+CASE_SETS = {"main": CASES, "holdout": HOLDOUT_CASES, "independent": load_independent()}
 FOLLOW_UPS = {"A07b": "A07", "V01b": "V01", "P01b": "P01", "H02b": "H02", "H02c": "H02b", "K14b": "K14"}
 
 
@@ -399,7 +432,7 @@ def check_database(calls):
     return results
 
 
-def evaluate(question, expect, calls, answer, earlier_calls=()):
+def evaluate(question, expect, calls, answer, earlier_calls=(), code=None):
     """Chấm một câu. calls: [{tool, args, output}].
 
     earlier_calls: lời gọi ở các lượt trước của cùng hội thoại (câu nối tiếp như "tiếp" được nhắc lại số cũ).
@@ -411,11 +444,25 @@ def evaluate(question, expect, calls, answer, earlier_calls=()):
             json_numbers(json.loads(call["output"]), supported)
         except (TypeError, ValueError):
             supported |= big_numbers(str(call["output"]))
-    return {
+    result = {
         "calls": [{"tool": c["tool"], "args": c["args"]} for c in calls],
         "tool_ok": tool_ok, "extra_calls": extra, "db_match": check_database(calls),
         "unsupported_numbers": sorted(big_numbers(answer) - supported - big_numbers(question)),
     }
+    if code in ANSWERS:  # bộ độc lập: chấm cả đáp án (giá trị từ answer_sql, hoặc cụm từ khi dữ liệu không có)
+        from datakit.evaluate import missing_values
+
+        spec = ANSWERS[code]
+        # Giá trị là danh sách = các cách viết tương đương (vd. ["FR", "Pháp", "France"]): thấy một cách là đủ.
+        missing = []
+        for value in spec["values"]:
+            options = value if isinstance(value, list) else [value]
+            if all(missing_values(answer, [o]) for o in options):
+                missing.append(options[0] if len(options) == 1 else options)
+        has_ok = not spec["answer_has"] or any(s.casefold() in answer.casefold() for s in spec["answer_has"])
+        result.update(answer_missing=missing, answer_ok=not missing and has_ok,
+                      ok=result["tool_ok"] is not False and not missing and has_ok)
+    return result
 
 
 def result_line(result):
@@ -426,7 +473,9 @@ def result_line(result):
     calls = "; ".join(f"{c['tool']}({json.dumps(c['args'], ensure_ascii=False)})" for c in result["calls"])
     return (f"{result['code']}  {verdict:<7} {result['seconds']:>5}s  {calls or '(không gọi tool)'}"
             + (f"  | DB: {result['db_match']}" if result["db_match"] else "")
-            + (f"  | số lạ: {result['unsupported_numbers']}" if result["unsupported_numbers"] else ""))
+            + (f"  | số lạ: {result['unsupported_numbers']}" if result["unsupported_numbers"] else "")
+            + (f"  | đáp án: {'ĐẠT' if result['answer_ok'] else 'THIẾU ' + str(result['answer_missing'])}"
+               if "answer_ok" in result else ""))
 
 
 def run_case(chat, agent_id, code, question, expect, threads):
@@ -441,7 +490,7 @@ def run_case(chat, agent_id, code, question, expect, threads):
                            "(docker logs dac-librechat)")
     threads[code] = (conversation_id, message["messageId"], [*earlier, *calls])
     return {"code": code, "question": question, "seconds": seconds, "conversation_id": conversation_id,
-            **evaluate(question, expect, calls, answer, earlier), "error": bool(message.get("error")), "answer": answer}
+            **evaluate(question, expect, calls, answer, earlier, code), "error": bool(message.get("error")), "answer": answer}
 
 
 def main():
@@ -454,10 +503,15 @@ def main():
     parser.add_argument("--provider", default="DeepSeek")
     parser.add_argument("--model", default="deepseek-flash")
     parser.add_argument("--set", choices=tuple(CASE_SETS), default="main",
-                        help="Bộ câu: main (bộ dùng khi phát triển) hoặc holdout (bộ giữ riêng, chỉ để đo)")
+                        help="Bộ câu: main (bộ dùng khi phát triển), holdout (bộ giữ riêng, chỉ để đo) hoặc "
+                             "independent (đề và đáp án do agent viết độc lập, chỉ để đo)")
     parser.add_argument("--only", help="Chỉ chạy các mã này, cách nhau bằng dấu phẩy (ví dụ Q01,A07,A07b)")
     parser.add_argument("--output", type=Path, help="Ghi kết quả đầy đủ (kèm câu trả lời) ra file JSON")
+    parser.add_argument("--repeat", type=int, default=1, help="chạy cả bộ N lần (mô hình không tất định)")
     args = parser.parse_args()
+    from datakit.settings import load_env
+
+    load_env(ROOT / "librechat" / ".env.test")  # tài khoản test (nếu chưa đặt trong biến môi trường)
     email, password = os.environ.get("LIBRECHAT_TEST_EMAIL"), os.environ.get("LIBRECHAT_TEST_PASSWORD")
     if not email or not password:
         sys.exit("Cần đặt LIBRECHAT_TEST_EMAIL và LIBRECHAT_TEST_PASSWORD (tài khoản test, tự đăng ký nếu chưa có)")
@@ -468,25 +522,34 @@ def main():
     agent_id = chat.agent(args.agent_name, args.provider, args.model)
     print(f"Agent {args.agent_name} ({args.provider}/{args.model}): {agent_id}", flush=True)
 
-    results, threads = [], {}
-    for code, question, expect in CASE_SETS[args.set]:
-        if only and code not in only:
-            continue
-        try:
-            result = run_case(chat, agent_id, code, question, expect, threads)
-        except Exception as exc:
-            result = {"code": code, "question": question, "failed": f"{type(exc).__name__}: {exc}"}
-        results.append(result)
-        print(result_line(result), flush=True)
-        if "failed" in result:
-            continue
-        if args.output:  # ghi sau mỗi câu để không mất kết quả khi dừng giữa chừng
-            args.output.parent.mkdir(parents=True, exist_ok=True)
-            args.output.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
+    results = []
+    for run in range(1, args.repeat + 1):
+        if args.repeat > 1:
+            print(f"\n=== Lần {run}/{args.repeat}", flush=True)
+        threads = {}
+        for code, question, expect in CASE_SETS[args.set]:
+            if only and code not in only:
+                continue
+            try:
+                result = run_case(chat, agent_id, code, question, expect, threads)
+            except Exception as exc:
+                result = {"code": code, "question": question, "failed": f"{type(exc).__name__}: {exc}"}
+            result["run"] = run
+            results.append(result)
+            print(result_line(result), flush=True)
+            if "failed" in result:
+                continue
+            if args.output:  # ghi sau mỗi câu để không mất kết quả khi dừng giữa chừng
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                args.output.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
 
     graded = [r for r in results if r.get("tool_ok") is not None]
-    print(f"\nChọn đúng tool và tham số: {sum(r['tool_ok'] for r in graded)}/{len(graded)} câu có kỳ vọng; "
-          f"{sum('failed' in r for r in results)} câu lỗi khi gọi.")
+    print(f"\nChọn đúng tool và tham số: {sum(r['tool_ok'] for r in graded)}/{len(graded)} lượt có kỳ vọng; "
+          f"{sum('failed' in r for r in results)} lượt lỗi khi gọi.")
+    scored = [r for r in results if "ok" in r]
+    if scored:
+        print(f"Đạt (tool + đáp án): {sum(r['ok'] for r in scored)}/{len(scored)} lượt; "
+              f"đáp án đúng: {sum(r['answer_ok'] for r in scored)}/{len(scored)} lượt.")
 
 
 if __name__ == "__main__":

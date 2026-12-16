@@ -103,7 +103,7 @@ Khai trong `not_available` của từng `model.yaml`, mô hình đọc qua `desc
 | sf_bikeshare H12 (so hai cột): mô hình gọi tool 20–30 lần tới hết lượt mà **không trả lời gì**, thay vì nói "không tính trực tiếp được" (0/3 lần) | Cao nhất: người dùng chờ lâu rồi không nhận được gì | Chưa sửa. Hai hướng: thêm khả năng so hai cột (mục 2.1), hoặc hướng dẫn mô hình dừng và nói rõ khi tool không diễn đạt được |
 | thelook M10: mô hình lấy dòng hàng thay vì đơn hàng (1/3 lần) | Trung bình: liệt kê sai đơn vị | Lỗi chọn bảng của mô hình, đã biết từ eval lần 3 |
 | Mô hình tự cộng sai một lần (sf_bikeshare M08: 92.014 + 30.160 ghi 152.334) | Thấp: số chính vẫn đúng, có ghi "tự tính" | Lý do phép tính nên nằm trong SQL (measure tỷ lệ, `percent_of_ids`) thay vì để mô hình tính |
-| Server ads chưa có bộ câu do agent độc lập viết như datakit | Phương pháp | Bộ 40 câu + holdout do người viết; có thể chạy thêm theo cách mục 2 |
+| Server ads: bộ câu do agent độc lập viết (16/12) tìm ra 2 lỗ hổng: nhà QC có mặt ở cả N vùng, trung vị | Trung bình: mô hình nói rõ không làm được, không bịa số | Đã đo, chưa sửa (đóng băng code): 25 câu × 3 lần, đúng tool 48/51, đáp án 63/75, 0 số bịa — [ads-independent-eval.md](ads-independent-eval.md) |
 
 ## 4. Câu hỏi có thể gặp
 
