@@ -68,10 +68,11 @@ tool qua MCP server, tool đọc PostgreSQL local, và câu trả lời luôn k�
 Từ Demo 1 (27/11) đến nay, em làm thêm ba việc:
 
 \begin{enumerate}
-  \item \textbf{Chatbot quảng cáo chịu được câu lớn:} phân trang, tự chia theo vùng, câu quá nặng thì trả lời từng
-        phần; tính phần trăm đúng cả khi một nhà quảng cáo nằm ở nhiều nhóm cùng lúc.
+  \item \textbf{Chatbot quảng cáo chịu được câu lớn:} phân trang; cần cả danh sách thì xuất file CSV; tự chia theo
+        vùng, câu quá nặng thì trả lời từng phần; tính phần trăm đúng cả khi một nhà quảng cáo nằm ở nhiều nhóm cùng lúc.
   \item \textbf{datakit:} tổng quát hóa thành một lõi xử lý dùng chung (engine) cho mọi dataset. Mỗi dataset chỉ cần
-        mô tả bằng một file YAML; engine đọc file đó, tự sinh tool MCP và câu SQL, không viết code riêng. Đã dựng chatbot cho 3 dataset BigQuery khác.
+        mô tả bằng một file YAML; engine đọc file đó, tự sinh tool MCP và câu SQL, không viết code riêng. Đã dựng
+        chatbot cho 3 dataset BigQuery khác; khả năng mới (như xuất CSV) viết một lần trong engine là mọi dataset đều có.
   \item \textbf{Bộ công cụ AI cho Claude Code} (skill, agent, rule, hook) cho mọi phần việc của dự án, để dựng
         chatbot cho dataset mới với ít thao tác tay nhất.
 \end{enumerate}
@@ -244,17 +245,29 @@ viết sẵn, giá trị người dùng được truyền bằng tham số:
 \label{fig:stats}
 \end{figure}
 
-\subsection*{Xử lý câu lớn (làm thêm sau Demo 1)}
+\subsection*{Kết quả dài: phân trang và xuất CSV (làm thêm sau Demo 1)}
+
+Danh sách nhà quảng cáo ở Đức có 818.952 dòng. Người hỏi ``top 500'' có thể muốn đọc lướt trong chat, hoặc muốn lấy
+cả danh sách để phân tích tiếp; hai nhu cầu này được tách thành hai cách trả:
 
 \begin{itemize}
-  \item \textbf{Kết quả dài} (``top 500''): 50 dòng/trang; server lấy sẵn khối 500 hạng và cache, gõ ``xem tiếp''
-        trả gần như ngay (Hình~\ref{fig:page1}, \ref{fig:page2}). Lật trang tới dòng $\sim$1.050; cần cả danh
-        sách hoặc hạng sâu hơn thì \textbf{xuất file CSV} (\code{ads_export}): server ghi thẳng kết quả từ PostgreSQL
-        ra file bằng \code{COPY}, mô hình chỉ đưa link, số dòng và 5 dòng đầu, không đọc dữ liệu nên không tốn token.
-        Ví dụ: toàn bộ 818.952 nhà quảng cáo ở Đức, file 44 MB, 15,7 giây. Khi người dùng không nói rõ, chatbot trả
-        trang đầu rồi để người dùng chọn: xem tiếp, xuất CSV, hay lọc hẹp.
-  \item \textbf{Câu quá nặng:} xử lý theo 3 tầng (Hình~\ref{fig:tiers}).
+  \item \textbf{Đọc trong chat: phân trang.} Mỗi trang 50 dòng; server lấy sẵn khối 500 hạng và cache, gõ ``xem
+        tiếp'' trả gần như ngay (Hình~\ref{fig:page1}, \ref{fig:page2}). Lật trang có giới hạn (offset tối đa 1.000,
+        tức tới dòng $\sim$1.050): quá mức đó không còn là hỏi đáp mà là lấy dữ liệu. Thứ hạng sâu trong bảng cũng ít
+        ý nghĩa vì hàng nghìn nhóm có cùng giá trị, và mỗi trang tốn một bước của mô hình.
+  \item \textbf{Lấy toàn bộ: xuất file CSV} (tool \code{ads_export}, cùng tham số với \code{ads_stats}). Server chạy
+        câu SQL bằng tài khoản chỉ đọc và ghi thẳng kết quả từ PostgreSQL ra file bằng \code{COPY}, không giữ cả kết
+        quả trong bộ nhớ; mô hình chỉ nhận link tải, số dòng và 5 dòng đầu, không đọc dữ liệu nên không tốn token. File
+        tối đa 1 triệu dòng (giới hạn của Excel), mã UTF-8 có BOM để Excel đọc đúng dấu, link hết hạn sau 24 giờ. Đo
+        thật: toàn bộ 818.952 nhà quảng cáo ở Đức, file 44 MB, khoảng 16 giây.
+  \item \textbf{Người dùng chọn cách nhận.} Nói rõ muốn file thì xuất luôn; hỏi ``top 500'' thì trả trang đầu rồi
+        đưa ba lựa chọn (xem tiếp, xuất CSV, lọc hẹp); hỏi hạng sâu hơn giới hạn lật trang thì hỏi xuất CSV hay lọc hẹp.
 \end{itemize}
+
+\subsection*{Câu quá nặng: chia nhỏ theo 3 tầng}
+
+Xử lý theo 3 tầng (Hình~\ref{fig:tiers}). Giới hạn 50 giây đặt theo LibreChat: mỗi lời gọi tool bị cắt ở 60 giây,
+10 giây còn lại để tool trả kế hoạch chia phần thay vì một lỗi trống.
 
 \begin{figure}[H]
 \centering
@@ -302,8 +315,10 @@ cho mô hình từ đầu.
 \textbf{Cách giải quyết:} tách phần chung thành một lõi xử lý dùng chung (engine). Engine không chứa gì riêng của
 dataset nào; nó đọc file mô tả của dataset rồi tự sinh tool và SQL. Mỗi dataset chỉ mô tả bằng \code{model.yaml}: bảng và khóa,
 quan hệ, thước đo (đếm, tổng, trung bình, trung vị\dots), chiều nhóm (danh mục, thời gian\dots). Code lõi không chứa
-tên bảng/cột của dataset nào (có test kiểm). 5 tool chung: \code{describe}, \code{query}, \code{export} (xuất CSV
-như \code{ads_export}, viết một lần nên mọi dataset đều có), \code{records}, \code{values}.
+tên bảng/cột của dataset nào (có test kiểm). 5 tool chung: \code{describe}, \code{query}, \code{export},
+\code{records}, \code{values}. Tool \code{export} dùng lại đúng câu SQL mà compiler sinh cho \code{query}, chỉ bỏ
+giới hạn một trang, nên không phải sửa compiler và cả 3 dataset có xuất CSV cùng lúc (đối chiếu: 27.145 tuyến xe đạp
+trong file khớp SQL viết tay).
 
 \begin{figure}[H]
 \centering
@@ -383,7 +398,7 @@ Danh sách dài & ``Top 500 nhà quảng cáo ở Đức'' & phân trang + cache
   hẹp (mục 3) \\
 \hline
 Cả danh sách, hạng sâu & ``Xuất tất cả nhà quảng cáo ở Đức'', ``hạng 5.000--5.100'' &
-  \code{ads_export}: file CSV + link tải (mục 3); datakit có tool \code{export} tương tự \\
+  \code{ads_export}: file CSV + link tải (mục 3) \\
 \hline
 Câu nặng & ``Nhà quảng cáo theo độ dài $\times$ nhóm lượt hiển thị'' & tự chia vùng / trả lời từng phần (mục 3) \\
 \hline
@@ -454,6 +469,8 @@ Thứ không xảy ra & ``Sản phẩm 6 tháng không bán được cái nào''
 \hline
 \end{tabularx}
 }
+
+Nhu cầu lấy cả danh sách (vượt giới hạn lật trang 5.000 của datakit) đã có tool \code{export} ở cả 3 dataset.
 
 Dữ liệu không có được khai trong \code{model.yaml} (vd. thelook: chi phí quảng cáo; political\_ads: quy đổi tiền tệ;
 xe đạp: doanh thu, thời tiết); mô hình đọc qua \code{describe} và trả lời ``không có''. Khả năng mới được chọn theo số

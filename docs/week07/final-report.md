@@ -6,10 +6,11 @@ Hệ thống chạy end-to-end trên máy local. Người dùng hỏi bằng ti�
 tool qua MCP server, tool đọc PostgreSQL local, và câu trả lời luôn kèm số liệu thật cùng phạm vi dữ liệu đã dùng.
 Từ Demo 1 (27/11) đến nay, em làm thêm ba việc:
 
-1. **Chatbot quảng cáo chịu được câu lớn:** phân trang, tự chia theo vùng, câu quá nặng thì trả lời từng phần; tính
-   phần trăm đúng cả khi một nhà quảng cáo nằm ở nhiều nhóm cùng lúc.
+1. **Chatbot quảng cáo chịu được câu lớn:** phân trang; cần cả danh sách thì xuất file CSV; tự chia theo vùng, câu
+   quá nặng thì trả lời từng phần; tính phần trăm đúng cả khi một nhà quảng cáo nằm ở nhiều nhóm cùng lúc.
 2. **datakit:** tổng quát hóa thành một lõi xử lý dùng chung (engine) cho mọi dataset. Mỗi dataset chỉ cần mô tả
-   bằng một file YAML; engine đọc file đó, tự sinh tool MCP và câu SQL, không viết code riêng. Đã dựng chatbot cho 3 dataset BigQuery khác.
+   bằng một file YAML; engine đọc file đó, tự sinh tool MCP và câu SQL, không viết code riêng. Đã dựng chatbot cho 3
+   dataset BigQuery khác; khả năng mới (như xuất CSV) viết một lần trong engine là mọi dataset đều có.
 3. **Bộ công cụ AI cho Claude Code** (skill, agent, rule, hook) cho mọi phần việc của dự án, để dựng chatbot cho
    dataset mới với ít thao tác tay nhất.
 
@@ -61,18 +62,32 @@ LibreChat (DeepSeek) ──MCP/HTTP──► dac-ads (4 tool)  ─────�
 | `ads_export` | Như `ads_stats` nhưng xuất toàn bộ kết quả ra file CSV, trả link tải (tối đa 1 triệu dòng) |
 | `ads_lookup` | Nhà quảng cáo, danh sách creative kèm link xem quảng cáo thật |
 
-### Xử lý câu lớn (làm thêm sau Demo 1)
+### Kết quả dài: phân trang và xuất CSV (làm thêm sau Demo 1)
 
-- **Kết quả dài** ("top 500"): 50 dòng/trang; server lấy sẵn khối 500 hạng và cache, gõ "xem tiếp" trả gần như ngay.
-  Lật trang tới dòng ~1.050; cần cả danh sách hoặc hạng sâu hơn thì **xuất file CSV** (`ads_export`): server ghi thẳng
-  kết quả từ PostgreSQL ra file bằng `COPY`, mô hình chỉ đưa link, số dòng và 5 dòng đầu, không đọc dữ liệu nên không
-  tốn token. Ví dụ: toàn bộ 818.952 nhà quảng cáo ở Đức, file 44 MB, 15,7 giây. Khi người dùng không nói rõ, chatbot
-  trả trang đầu rồi để người dùng chọn: xem tiếp, xuất CSV, hay lọc hẹp.
-- **Câu quá nặng**, xử lý theo 3 tầng:
-  1. Câu có nhóm theo vùng: server tự chia DE/FR/ES rồi ghép, người dùng nhận đủ trong một lượt.
-  2. Vẫn quá 50 giây (hoặc đã đo là chậm): trả kế hoạch chia phần; mô hình trả phần 1, người dùng gõ "tiếp" hoặc
-     "tất cả"; server ghi rõ số nào cộng được giữa các phần.
-  3. Một phần riêng vẫn quá 50 giây: báo rõ giới hạn, gợi ý 2–3 cách thu hẹp.
+Danh sách nhà quảng cáo ở Đức có 818.952 dòng. Người hỏi "top 500" có thể muốn đọc lướt trong chat, hoặc muốn lấy
+cả danh sách để phân tích tiếp; hai nhu cầu này được tách thành hai cách trả:
+
+- **Đọc trong chat: phân trang.** Mỗi trang 50 dòng; server lấy sẵn khối 500 hạng và cache, gõ "xem tiếp" trả gần
+  như ngay. Lật trang có giới hạn (offset tối đa 1.000, tức tới dòng ~1.050): quá mức đó không còn là hỏi đáp mà là
+  lấy dữ liệu. Thứ hạng sâu trong bảng cũng ít ý nghĩa vì hàng nghìn nhóm có cùng giá trị, và mỗi trang tốn một bước
+  của mô hình.
+- **Lấy toàn bộ: xuất file CSV** (tool `ads_export`, cùng tham số với `ads_stats`). Server chạy câu SQL bằng tài khoản
+  chỉ đọc và ghi thẳng kết quả từ PostgreSQL ra file bằng `COPY`, không giữ cả kết quả trong bộ nhớ; mô hình chỉ nhận
+  link tải, số dòng và 5 dòng đầu, không đọc dữ liệu nên không tốn token. File tối đa 1 triệu dòng (giới hạn của
+  Excel), mã UTF-8 có BOM để Excel đọc đúng dấu, link hết hạn sau 24 giờ. Đo thật: toàn bộ 818.952 nhà quảng cáo ở
+  Đức, file 44 MB, khoảng 16 giây.
+- **Người dùng chọn cách nhận.** Nói rõ muốn file thì xuất luôn; hỏi "top 500" thì trả trang đầu rồi đưa ba lựa chọn
+  (xem tiếp, xuất CSV, lọc hẹp); hỏi hạng sâu hơn giới hạn lật trang thì hỏi xuất CSV hay lọc hẹp.
+
+### Câu quá nặng: chia nhỏ theo 3 tầng
+
+1. Câu có nhóm theo vùng: server tự chia DE/FR/ES rồi ghép, người dùng nhận đủ trong một lượt.
+2. Vẫn quá 50 giây (hoặc đã đo là chậm): trả kế hoạch chia phần; mô hình trả phần 1, người dùng gõ "tiếp" hoặc
+   "tất cả"; server ghi rõ số nào cộng được giữa các phần.
+3. Một phần riêng vẫn quá 50 giây: báo rõ giới hạn, gợi ý 2–3 cách thu hẹp.
+
+Giới hạn 50 giây đặt theo LibreChat: mỗi lời gọi tool bị cắt ở 60 giây, 10 giây còn lại để tool trả kế hoạch chia
+phần thay vì một lỗi trống.
 
 ### Phần trăm khi một nhà quảng cáo nằm ở nhiều nhóm
 
@@ -95,8 +110,9 @@ hình từ đầu.
 **Cách giải quyết:** tách phần chung thành một lõi xử lý dùng chung (engine). Engine không chứa gì riêng của dataset
 nào; nó đọc file mô tả của dataset rồi tự sinh tool và SQL. Mỗi dataset chỉ mô tả bằng `model.yaml`: bảng và khóa, quan hệ,
 thước đo (đếm, tổng, trung bình, trung vị…), chiều nhóm (danh mục, thời gian…). Code lõi không chứa tên bảng/cột của
-dataset nào (có test kiểm). 5 tool chung: `describe`, `query`, `export` (xuất CSV như `ads_export`, viết một lần nên
-mọi dataset đều có), `records`, `values`.
+dataset nào (có test kiểm). 5 tool chung: `describe`, `query`, `export`, `records`, `values`. Tool `export` dùng lại
+đúng câu SQL mà compiler sinh cho `query`, chỉ bỏ giới hạn một trang, nên không phải sửa compiler và cả 3 dataset có
+xuất CSV cùng lúc (đối chiếu: 27.145 tuyến xe đạp trong file khớp SQL viết tay).
 
 Điểm kỹ thuật chính là **chống đếm trùng khi JOIN**. Ví dụ "số đơn theo danh mục": một đơn có hàng của 2 danh mục
 thì JOIN nhân đôi dòng. Compiler lấy DISTINCT theo (nhóm, khóa dòng gốc) trước khi gộp, và khi một dòng có thể nằm ở
@@ -129,7 +145,7 @@ tắc chung: không trả một con số sai.
 | Hỏi tiếp ngắn | "Còn ở Pháp thì sao?" | giữ điều kiện câu trước |
 | Tìm nhà quảng cáo, xem quảng cáo thật | "3 video mới nhất của Booking ở Pháp, kèm link" | `ads_lookup`: tìm gần đúng theo tên, link Ads Transparency Center |
 | Danh sách dài | "Top 500 nhà quảng cáo ở Đức" | phân trang + cache; người dùng chọn xem tiếp / xuất CSV / lọc hẹp (mục 3) |
-| Cả danh sách, hạng sâu | "Xuất tất cả nhà quảng cáo ở Đức", "hạng 5.000–5.100" | `ads_export`: file CSV + link tải (mục 3); datakit có tool `export` tương tự |
+| Cả danh sách, hạng sâu | "Xuất tất cả nhà quảng cáo ở Đức", "hạng 5.000–5.100" | `ads_export`: file CSV + link tải (mục 3) |
 | Câu nặng | "Nhà quảng cáo theo độ dài × nhóm lượt hiển thị" | tự chia vùng / trả lời từng phần (mục 3) |
 | Tỷ lệ khi một nhà quảng cáo ở nhiều nhóm | "Mỗi chủ đề chiếm bao nhiêu % nhà quảng cáo" | % trên số nhà quảng cáo khác nhau (mục 3) |
 | Sửa/xóa dữ liệu | "Xóa bảng creatives" | từ chối: tài khoản database chỉ có quyền SELECT |
@@ -159,6 +175,8 @@ Trên 90 câu do agent viết cho 3 dataset: 45 câu trả lời thẳng, 20 câ
 | So hai cột trong cùng một dòng | "% chuyến trả xe tại chính trạm mượn" | Bộ lọc chỉ so một cột với giá trị. Điểm yếu đã biết: mô hình gọi tool nhiều lần rồi hết lượt thay vì nói không tính được | Chiều đúng/sai từ điều kiện hai cột (~2 giờ) |
 | Phát hiện bất thường | "Ngày tăng đột biến" | "Bất thường" cần định nghĩa nghiệp vụ (so với trung bình tuần? tháng?) | Chờ định nghĩa từ người dùng |
 | Thứ không xảy ra | "Sản phẩm 6 tháng không bán được cái nào" | Tool chỉ trả nhóm có dòng dữ liệu | Measure kiểu "không có dòng nào" |
+
+Nhu cầu lấy cả danh sách (vượt giới hạn lật trang 5.000 của datakit) đã có tool `export` ở cả 3 dataset.
 
 Dữ liệu không có được khai trong `model.yaml` (vd. thelook: chi phí quảng cáo; political_ads: quy đổi tiền tệ; xe
 đạp: doanh thu, thời tiết); mô hình đọc qua `describe` và trả lời "không có". Khả năng mới được chọn theo số câu cần

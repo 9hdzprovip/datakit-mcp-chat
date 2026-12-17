@@ -16,7 +16,7 @@ Tổng khoảng 9 phút 50 giây.
 | 4 | Sau 7 tuần: 3 việc chính | 25 s | slide 4 (ô số liệu) |
 | 5 | Kiến trúc hệ thống | 45 s | slide 5 |
 | 6 | Chatbot quảng cáo: dữ liệu, 4 tool, bảng phẳng | 25 s | slide 6 + 8 + biểu đồ slide 9 |
-| 7 | Câu lớn: phân trang và 3 tầng | 55 s | slide 11 (sơ đồ + 3 thẻ) |
+| 7 | Câu lớn: phân trang, xuất CSV, 3 tầng | 55 s | slide 11 (sơ đồ + 3 thẻ) |
 | 8 | datakit: một engine cho mọi dataset | 60 s | slide 11 |
 | 9 | Kịch bản: xử lý được, chưa xử lý được và vì sao | 60 s | slide 9 (bảng) |
 | 10 | Bộ công cụ AI (1): là gì | 50 s | slide 8 (3 thẻ → 4 thẻ) |
@@ -71,7 +71,8 @@ với quyền chỉ đọc.
 | 3 dataset | dựng chỉ bằng file YAML, tải về tốn 0 byte |
 | 8 · 8 · 5 · 1 | skill · agent · rule · hook trong bộ công cụ AI |
 
-Thứ nhất, chatbot dữ liệu quảng cáo, từ Demo 1 đến nay em làm cho nó chịu được những câu hỏi lớn. Thứ hai, em tổng
+Thứ nhất, chatbot dữ liệu quảng cáo, từ Demo 1 đến nay em làm cho nó chịu được những câu hỏi lớn, kể cả lấy cả danh
+sách thành file CSV. Thứ hai, em tổng
 quát hóa thành datakit: mỗi dataset chỉ cần một file YAML, đã dựng thêm 3 dataset. Thứ ba là bộ công cụ AI cho
 Claude Code để dựng chatbot cho dataset mới với ít thao tác tay nhất.
 
@@ -102,15 +103,18 @@ câu chậm nhất giảm từ 73,5 giây xuống 16,2 giây.
 
 **Chuyển:** Vấn đề lớn nhất sau Demo 1 là những câu hỏi quá lớn hoặc quá nặng.
 
-## Slide 7. Câu lớn: phân trang và 3 tầng (~55 giây)
+## Slide 7. Câu lớn: phân trang, xuất CSV, 3 tầng (~55 giây)
 
 **[Layout]** Như slide 11: sơ đồ 3 tầng bên trái (chụp Hình 4 trong `final-report.pdf`), 3 thẻ bên phải:
 - **Phân trang:** 50 dòng/trang; server lấy sẵn khối 500 hạng và cache, "xem tiếp" trả gần như ngay.
-- **Trả lời từng phần:** câu quá 50 giây → mô hình trả phần 1, người dùng gõ "tiếp" / "tất cả".
-- **Không ghép sai:** server ghi rõ số nào cộng được giữa các phần.
+- **Xuất CSV:** cần cả danh sách → link tải file (818.952 dòng, ~16 s); mô hình không đọc dữ liệu.
+- **Trả lời từng phần:** câu quá 50 giây → mô hình trả phần 1, người dùng gõ "tiếp" / "tất cả"; server ghi rõ số nào
+  cộng được giữa các phần.
 
 Khi người dùng hỏi "top 500 nhà quảng cáo", tool trả từng trang 50 dòng; server lấy sẵn 500 dòng và lưu cache nên gõ
-"xem tiếp" là có ngay. Với câu quá nặng, em xử lý theo ba tầng. Tầng một: câu có nhóm theo vùng thì server tự chia
+"xem tiếp" là có ngay. Nếu người dùng cần cả danh sách thì chatbot xuất file CSV và đưa link tải: server ghi thẳng từ
+database ra file, mô hình không phải đọc dữ liệu. Chatbot để người dùng chọn: xem tiếp, xuất file, hay lọc hẹp. Với
+câu quá nặng, em xử lý theo ba tầng. Tầng một: câu có nhóm theo vùng thì server tự chia
 từng nước rồi ghép, người dùng vẫn nhận đủ trong một lượt. Tầng hai: vẫn quá 50 giây thì server trả kế hoạch chia
 phần; mô hình trả phần 1, người dùng gõ "tiếp" hoặc "tất cả", và server ghi rõ số nào cộng được giữa các phần. Tầng
 ba: chỉ khi một phần riêng vẫn quá chậm thì mới gợi ý thu hẹp câu hỏi.
