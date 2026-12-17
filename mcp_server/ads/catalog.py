@@ -19,6 +19,9 @@ MAX_LOOKUP_CREATIVES = 20  # danh sách creative kèm link dài: trang nhỏ hơ
 MAX_OFFSET = 1000         # lật trang tối đa tới dòng 1000; sâu hơn thì nên lọc hẹp lại
 PAGE_WINDOW = 500         # ads_stats một chiều lấy cả khối 500 hạng rồi cache, lật trang không phải chạy lại
 MAX_NAME_MATCHES = 20     # advertiser_name khớp quá số này thì yêu cầu hỏi cụ thể hơn
+# ads_export: cần nhiều hơn MAX_OFFSET dòng (cả danh sách, hạng ở giữa/cuối bảng) thì xuất file CSV thay vì lật trang.
+MAX_EXPORT_ROWS = 1_000_000   # giới hạn dòng của Excel là 1.048.576
+EXPORT_TTL_HOURS = 24         # file cũ hơn thì bị xóa ở lần xuất sau, link hết hạn
 # Kiểu chia theo vùng bật sẵn khi không lọc vùng (xem build_stats_query); chọn theo số đo của
 # scripts/bench_split.py (27/11/2026, data/week04/bench_split.json): chỉ concat nhanh hơn rõ
 # (nhà quảng cáo × chủ đề × vùng 74,3 → 13,0 s; × vùng 21,6 → 9,2 s). union lúc nhanh lúc chậm hơn nhiều

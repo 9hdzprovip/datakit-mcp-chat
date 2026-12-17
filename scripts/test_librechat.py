@@ -38,7 +38,7 @@ sys.path.insert(0, str(ROOT))
 
 NO_PARENT = "00000000-0000-0000-0000-000000000000"
 MCP_SUFFIX = "_mcp_dac-ads"
-TOOLS = ("data_info", "ads_stats", "ads_lookup")
+TOOLS = ("data_info", "ads_stats", "ads_export", "ads_lookup")
 # LibreChat từ chối request không có User-Agent của trình duyệt (middleware uaParser).
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36 dac-test-script"
 
