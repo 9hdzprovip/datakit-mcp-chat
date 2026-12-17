@@ -199,7 +199,7 @@ luật cũng không chạy được.
 1. Dựng dataset 1 bằng tay → viết skill `/dataset-onboard`
 2. Dùng skill dựng dataset 2 → thêm agent, rule, hook ở chỗ dễ sai
 3. Mở rộng cho mọi phần việc (crawl, tool MCP, LibreChat, deploy)
-4. Đo: dataset 3 trong phiên mới, một lệnh
+4. Đo: dataset 3 trong phiên mới, ít thao tác tay nhất
 
 Bên phải: sơ đồ `/dataset-onboard` (chụp từ mục 5 `final-report.pdf`). Dòng dưới cùng: "Áp dụng: 3 dataset · kiểm tool
 MCP sau mỗi lần sửa · bộ câu đánh giá độc lập cho chatbot quảng cáo".
@@ -238,9 +238,9 @@ tìm thêm cả hai lỗi em bỏ sót. Hook bản đầu chặn nhầm, và scr
 test để không lặp lại. Còn bộ câu kiểm do chính em viết thì dễ vừa vặn với tool, nên em tách ra agent viết đề không
 biết tool và agent viết đáp án không đọc code.
 
-*(Chỉ 3 ô số.)* Kết quả: dataset thứ ba dựng xong chỉ bằng một lệnh, em chỉ trả lời 4 câu ở bước duyệt, không phải
+*(Chỉ 3 ô số.)* Kết quả: dataset thứ ba dựng xong với ít thao tác tay nhất: em chỉ khởi chạy quy trình và trả lời 4 câu ở bước duyệt, không phải
 hướng dẫn tay lần nào. Luồng tìm câu thiếu giúp chatbot trả lời thẳng thêm 3 đến 4 câu trên mỗi 30 câu. Dùng thật ở
-dataset 3 vẫn lộ 8 lỗi của bộ công cụ, em đã sửa 6, hai lỗi còn lại em ghi trong báo cáo.
+dataset 3 vẫn lộ 8 lỗi của bộ công cụ, em đã sửa 6.
 
 **Chuyển:** Nhìn lại cả quá trình, em gặp bốn khó khăn lớn.
 
