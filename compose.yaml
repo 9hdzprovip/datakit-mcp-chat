@@ -55,6 +55,7 @@ services:
     restart: unless-stopped
     environment:
       DATASET: thelook
+      DATAKIT_EXPORT_BASE_URL: http://localhost:8001   # link tải CSV của tool export (cổng máy bên dưới)
       MCP_ALLOWED_HOSTS: thelook-mcp
       PGHOST: ${MCP_PGHOST:-postgres}
       PGPORT: ${MCP_PGPORT:-5432}
@@ -73,6 +74,7 @@ services:
     restart: unless-stopped
     environment:
       DATASET: political_ads
+      DATAKIT_EXPORT_BASE_URL: http://localhost:8002   # link tải CSV của tool export (cổng máy bên dưới)
       MCP_ALLOWED_HOSTS: political-ads-mcp
       PGHOST: ${MCP_PGHOST:-postgres}
       PGPORT: ${MCP_PGPORT:-5432}
@@ -91,6 +93,7 @@ services:
     restart: unless-stopped
     environment:
       DATASET: sf_bikeshare
+      DATAKIT_EXPORT_BASE_URL: http://localhost:8003   # link tải CSV của tool export (cổng máy bên dưới)
       MCP_ALLOWED_HOSTS: sf-bikeshare-mcp
       PGHOST: ${MCP_PGHOST:-postgres}
       PGPORT: ${MCP_PGPORT:-5432}

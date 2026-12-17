@@ -51,7 +51,7 @@ Bằng chứng: 40/40 câu LibreChat gọi đúng tool và tham số, mọi lờ
 | Vùng khác DE/FR/ES, tháng khác 10/2026 | Phạm vi crawl đã duyệt. Nguồn ~73 GB mỗi lần quét, không partition: lọc vùng/ngày không giảm chi phí | Nói ngoài phạm vi đã nạp | Crawl lại với phạm vi mới: một lần quét, phải duyệt chi phí (skill `crawl-data`) |
 | Lượt hiển thị chính xác, theo từng ngày | Nguồn chỉ có khoảng cận dưới–cận trên cho cả kỳ | Đưa khoảng, không đưa trung bình | Không làm được với nguồn này |
 | Nội dung, hình ảnh, đối tượng nhắm | Nguồn không có | Đưa link để người dùng tự xem | Không làm được với nguồn này |
-| Lật trang sâu hơn dòng 1.050 (trong chat) | Trần `offset` 1.000 + 50 dòng/trang. Đọc hơn 1.000 dòng trong khung chat không còn là hỏi đáp mà là xuất dữ liệu | Để người dùng chọn: xuất file CSV cả danh sách (`ads_export`, link tải, tối đa 1 triệu dòng) hoặc lọc hẹp | Đã có xuất CSV (17/12). datakit chưa có: hướng phát triển |
+| Lật trang sâu hơn dòng 1.050 (trong chat) | Trần `offset` 1.000 + 50 dòng/trang. Đọc hơn 1.000 dòng trong khung chat không còn là hỏi đáp mà là xuất dữ liệu | Để người dùng chọn: xuất file CSV cả danh sách (`ads_export`, link tải, tối đa 1 triệu dòng) hoặc lọc hẹp | Đã có xuất CSV (17/12): `ads_export` cho chatbot quảng cáo, tool `export` chung cho mọi dataset datakit |
 | Một phần riêng vẫn quá 50 giây | Mỗi truy vấn ngắt ở 50 s. LibreChat cắt mỗi lời gọi tool ở 60 s (`timeout: 60000` trong `librechat.yaml`), nên 10 s còn lại để tool trả kế hoạch chia phần thay vì lỗi trống | Báo rõ giới hạn, gợi ý 2–3 cách thu hẹp | Tăng tài nguyên DB hoặc bảng đếm sẵn cho đúng tổ hợp đó (chỉ khi người dùng hỏi thường xuyên) |
 
 **Vì sao "chia phần" mà không chỉ bảo người dùng thu hẹp** (câu anh Hùng từng hỏi): bắt đầu từ nhu cầu. Người dùng

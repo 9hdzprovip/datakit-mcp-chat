@@ -25,7 +25,7 @@ from .settings import ROOT, load_env
 
 NO_PARENT = "00000000-0000-0000-0000-000000000000"
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36 datakit-eval"
-TOOLS = ("describe", "query", "records", "values")
+TOOLS = ("describe", "query", "export", "records", "values")
 
 
 # --- Chấm lời gọi tool (hàm thuần) -----------------------------------------------------------------------------

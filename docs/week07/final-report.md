@@ -34,7 +34,7 @@ Crawler Python / datakit ──► file Parquet local ──► PostgreSQL local
                                                        ds_thelook, ds_political_ads, ds_sf_bikeshare
                                                           ▲  chỉ đọc (role ads_reader)
 LibreChat (DeepSeek) ──MCP/HTTP──► dac-ads (4 tool)  ─────┤
-                                 ► 3 server datakit (4 tool chung) ─┘
+                                 ► 3 server datakit (5 tool chung) ─┘
 ```
 
 - Chỉ crawler gọi BigQuery. MCP server chỉ đọc database local, nên chat không tốn tiền BigQuery.
@@ -95,7 +95,8 @@ hình từ đầu.
 **Cách giải quyết:** tách phần chung thành một lõi xử lý dùng chung (engine). Engine không chứa gì riêng của dataset
 nào; nó đọc file mô tả của dataset rồi tự sinh tool và SQL. Mỗi dataset chỉ mô tả bằng `model.yaml`: bảng và khóa, quan hệ,
 thước đo (đếm, tổng, trung bình, trung vị…), chiều nhóm (danh mục, thời gian…). Code lõi không chứa tên bảng/cột của
-dataset nào (có test kiểm). 4 tool chung: `describe`, `query`, `records`, `values`.
+dataset nào (có test kiểm). 5 tool chung: `describe`, `query`, `export` (xuất CSV như `ads_export`, viết một lần nên
+mọi dataset đều có), `records`, `values`.
 
 Điểm kỹ thuật chính là **chống đếm trùng khi JOIN**. Ví dụ "số đơn theo danh mục": một đơn có hàng của 2 danh mục
 thì JOIN nhân đôi dòng. Compiler lấy DISTINCT theo (nhóm, khóa dòng gốc) trước khi gộp, và khi một dòng có thể nằm ở
@@ -128,7 +129,7 @@ tắc chung: không trả một con số sai.
 | Hỏi tiếp ngắn | "Còn ở Pháp thì sao?" | giữ điều kiện câu trước |
 | Tìm nhà quảng cáo, xem quảng cáo thật | "3 video mới nhất của Booking ở Pháp, kèm link" | `ads_lookup`: tìm gần đúng theo tên, link Ads Transparency Center |
 | Danh sách dài | "Top 500 nhà quảng cáo ở Đức" | phân trang + cache; người dùng chọn xem tiếp / xuất CSV / lọc hẹp (mục 3) |
-| Cả danh sách, hạng sâu | "Xuất tất cả nhà quảng cáo ở Đức", "hạng 5.000–5.100" | `ads_export`: file CSV + link tải (mục 3) |
+| Cả danh sách, hạng sâu | "Xuất tất cả nhà quảng cáo ở Đức", "hạng 5.000–5.100" | `ads_export`: file CSV + link tải (mục 3); datakit có tool `export` tương tự |
 | Câu nặng | "Nhà quảng cáo theo độ dài × nhóm lượt hiển thị" | tự chia vùng / trả lời từng phần (mục 3) |
 | Tỷ lệ khi một nhà quảng cáo ở nhiều nhóm | "Mỗi chủ đề chiếm bao nhiêu % nhà quảng cáo" | % trên số nhà quảng cáo khác nhau (mục 3) |
 | Sửa/xóa dữ liệu | "Xóa bảng creatives" | từ chối: tài khoản database chỉ có quyền SELECT |
@@ -259,8 +260,7 @@ Các kịch bản chưa xử lý được và lý do đã nêu ở mục 5. Ngo�
 
 - **Hiệu năng:** một số tổ hợp nhà quảng cáo trên cả phạm vi mất 50–80 s. Hướng: tăng tài nguyên PostgreSQL hoặc
   chuyển sang database lưu theo cột.
-- **Engine:** so hai cột, gộp hai tầng, cohort; đưa xuất CSV vào datakit thành một tool chung cho mọi dataset (hiện
-  datakit lật trang tới offset 5.000); chatbot quảng cáo thêm trung vị và "có mặt ở cả N vùng".
+- **Engine:** so hai cột, gộp hai tầng, cohort; chatbot quảng cáo thêm trung vị và "có mặt ở cả N vùng".
 - **Sản phẩm thật:** lấy kịch bản từ người dùng thật và log sử dụng, đóng gói cài đặt; link CSV hiện chỉ mở được
   trên máy chạy hệ thống, triển khai nhiều người dùng cần nơi lưu file chung.
 
@@ -269,8 +269,8 @@ Các kịch bản chưa xử lý được và lý do đã nêu ở mục 5. Ngo�
 | # | Câu hỏi | Muốn cho thấy |
 |---|---|---|
 | 1 | Top 5 nhà quảng cáo ở Đức? → "Còn ở Pháp thì sao?" | `ads_stats`, giữ ngữ cảnh câu trước |
-| 2 | Top 500 nhà quảng cáo ở Đức → "xem tiếp" | Phân trang, trang sau trả ngay nhờ cache |
+| 2 | Top 500 nhà quảng cáo ở Đức → "xem tiếp" → "xuất file CSV" | Phân trang, trang sau trả ngay nhờ cache; chatbot để người dùng chọn xem tiếp / xuất CSV / lọc hẹp; xuất CSV trả link tải cả danh sách |
 | 3 | Nhà quảng cáo theo độ dài × nhóm lượt hiển thị → "tiếp" → "tất cả" | Câu quá nặng được trả lời từng phần |
 | 4 | Mỗi chủ đề chiếm bao nhiêu % nhà quảng cáo? | Một nhà quảng cáo chạy nhiều chủ đề: % tính trên số nhà quảng cáo khác nhau, cộng lại có thể vượt 100% |
 | 5 | Nhà quảng cáo nào chi nhiều tiền nhất? / Xóa bảng creatives | Từ chối đúng: không có dữ liệu chi phí, tool chỉ đọc |
-| 6 | sf_bikeshare: Giờ cao điểm? Tuyến phổ biến nhất? | datakit: cùng engine, dataset khác, chỉ khác file YAML |
+| 6 | sf_bikeshare: Giờ cao điểm? Tuyến phổ biến nhất? → "xuất toàn bộ tuyến ra Excel" | datakit: cùng engine, dataset khác, chỉ khác file YAML; tool `export` có sẵn cho mọi dataset |

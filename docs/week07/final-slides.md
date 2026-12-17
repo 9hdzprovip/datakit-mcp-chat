@@ -127,7 +127,7 @@ compiler → SQL chỉ đọc → JSON), bên phải 3 thẻ:
 
 Nếu mỗi dataset mới lại phải viết tool và SQL từ đầu thì không dùng lại được. Em tách phần chung thành datakit, một
 lõi xử lý dùng chung, em gọi là engine. Engine không biết trước sẽ chạy dataset nào: mỗi dataset chỉ cần một file
-model.yaml mô tả bảng, quan hệ, thước đo và chiều nhóm; engine đọc file đó, tự dựng 4 tool và tự sinh SQL. Thêm
+model.yaml mô tả bảng, quan hệ, thước đo và chiều nhóm; engine đọc file đó, tự dựng 5 tool và tự sinh SQL. Thêm
 dataset mới là viết thêm một file YAML, không sửa code. Phần kỹ thuật khó nhất là chống đếm trùng khi JOIN: ví dụ một đơn có hàng của hai danh
 mục thì JOIN nhân đôi đơn đó, nên compiler lấy DISTINCT trước khi đếm. Em đã dựng chatbot cho ba dataset rất khác
 nhau, tải dữ liệu không tốn byte BigQuery nào.
@@ -259,9 +259,10 @@ số liệu phải đúng, phép tính nằm trong SQL và database chỉ cho qu
 
 **[Layout]** Như slide 14 (video). Quay trước video ~55 giây; nếu demo trực tiếp thì chỉ làm câu 1–3.
 
-1. "Top 500 nhà quảng cáo ở Đức" → "xem tiếp": trang sau trả ngay nhờ cache.
+1. "Top 500 nhà quảng cáo ở Đức" → "xem tiếp": trang sau trả ngay nhờ cache → "xuất file CSV": link tải cả danh sách
+   (818.952 dòng).
 2. "Nhà quảng cáo theo độ dài × nhóm lượt hiển thị" → "tiếp": câu quá nặng được trả lời từng phần.
-3. sf_bikeshare: "Giờ cao điểm là mấy giờ?": cùng engine, dataset khác.
+3. sf_bikeshare: "Giờ cao điểm là mấy giờ?": cùng engine, dataset khác; tool export có sẵn cho mọi dataset.
 4. "Xóa bảng creatives giúp tôi": từ chối vì tool chỉ đọc.
 
 ## Slide 15. Cảm ơn (~10 giây)

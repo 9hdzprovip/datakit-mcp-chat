@@ -8,8 +8,9 @@ import os
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
+from starlette.responses import FileResponse, PlainTextResponse
 
-from . import spec
+from . import export, spec
 from .instructions import build_instructions
 from .tools import build_tools
 
@@ -19,6 +20,16 @@ def create_server(dataset):
     server = MCPServer(f"datakit-{dataset}", instructions=build_instructions(model))
     for name, (fn, description) in build_tools(dataset, model).items():
         server.tool(name=name, description=description)(fn)
+
+    @server.custom_route("/exports/{name}", methods=["GET"])
+    async def download_export(request):
+        """Tải file CSV do tool export tạo. Chỉ nhận đúng mẫu tên file trong thư mục xuất."""
+        path = export.find(request.path_params["name"])
+        if path is None:
+            return PlainTextResponse("Không tìm thấy file (link hết hạn sau 24 giờ). Hỏi lại chatbot để xuất file mới.",
+                                     status_code=404)
+        return FileResponse(path, media_type="text/csv; charset=utf-8", filename=path.name)
+
     return server
 
 

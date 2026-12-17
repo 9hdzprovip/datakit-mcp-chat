@@ -69,7 +69,7 @@ DeepSeek `deepseek-flash` → **Add Tools / MCP Servers** chọn `dac-ads` → *
 |---|---|
 | `crawler/`, `scripts/crawl.py` | Lấy dữ liệu quảng cáo từ BigQuery, lưu Parquet, nạp PostgreSQL, dựng bảng phẳng `ad_facts` |
 | `mcp_server/` | MCP server quảng cáo: 4 tool `data_info`, `ads_stats`, `ads_export` (xuất CSV, link tải), `ads_lookup`, kèm hướng dẫn cho mô hình |
-| `datakit/` | Engine dùng chung: khảo sát nguồn, tải, nạp, compiler SQL, 4 tool MCP (`describe`, `query`, `records`, `values`), đối chiếu, chấm điểm |
+| `datakit/` | Engine dùng chung: khảo sát nguồn, tải, nạp, compiler SQL, 5 tool MCP (`describe`, `query`, `export`, `records`, `values`), đối chiếu, chấm điểm |
 | `datasets/<tên>/` | Mô tả từng dataset (`model.yaml`, `source.yaml`), trạng thái, bộ câu hỏi đánh giá |
 | `librechat/` | Cấu hình LibreChat, nối với 4 MCP server |
 | `samples/` | Dữ liệu quảng cáo mẫu (2,7 MB) |

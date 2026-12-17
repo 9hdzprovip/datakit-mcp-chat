@@ -110,7 +110,7 @@ cho ứng dụng AI khác (nhờ chuẩn MCP) cũng như cho dataset khác (data
   % Hàng 3: chat
   \node[box, fill=cLlm]  (llm) at (0,-5.4)    {\textbf{LLM API}\\ DeepSeek\\ (key chỉ ở server)};
   \node[box, fill=cChat] (lc)  at (5.2,-5.4)  {\textbf{LibreChat}\\ giao diện chat (cổng 3080)};
-  \node[box, fill=cMcp]  (mcp) at (10.4,-5.4) {\textbf{4 MCP server}\\ dac-ads: 4 tool\\ 3 server datakit: 4 tool chung};
+  \node[box, fill=cMcp]  (mcp) at (10.4,-5.4) {\textbf{4 MCP server}\\ dac-ads: 4 tool\\ 3 server datakit: 5 tool chung};
   % Hàng 4: người dùng
   \node[box, text width=2.6cm] (user) at (5.2,-7.7) {\textbf{Người dùng}};
 
@@ -302,8 +302,8 @@ cho mô hình từ đầu.
 \textbf{Cách giải quyết:} tách phần chung thành một lõi xử lý dùng chung (engine). Engine không chứa gì riêng của
 dataset nào; nó đọc file mô tả của dataset rồi tự sinh tool và SQL. Mỗi dataset chỉ mô tả bằng \code{model.yaml}: bảng và khóa,
 quan hệ, thước đo (đếm, tổng, trung bình, trung vị\dots), chiều nhóm (danh mục, thời gian\dots). Code lõi không chứa
-tên bảng/cột của dataset nào (có test kiểm). 4 tool chung: \code{describe}, \code{query}, \code{records},
-\code{values}.
+tên bảng/cột của dataset nào (có test kiểm). 5 tool chung: \code{describe}, \code{query}, \code{export} (xuất CSV
+như \code{ads_export}, viết một lần nên mọi dataset đều có), \code{records}, \code{values}.
 
 \begin{figure}[H]
 \centering
@@ -383,7 +383,7 @@ Danh sách dài & ``Top 500 nhà quảng cáo ở Đức'' & phân trang + cache
   hẹp (mục 3) \\
 \hline
 Cả danh sách, hạng sâu & ``Xuất tất cả nhà quảng cáo ở Đức'', ``hạng 5.000--5.100'' &
-  \code{ads_export}: file CSV + link tải (mục 3) \\
+  \code{ads_export}: file CSV + link tải (mục 3); datakit có tool \code{export} tương tự \\
 \hline
 Câu nặng & ``Nhà quảng cáo theo độ dài $\times$ nhóm lượt hiển thị'' & tự chia vùng / trả lời từng phần (mục 3) \\
 \hline
@@ -566,7 +566,7 @@ phiên khác. Hàng trên chuẩn bị dữ liệu; góc phải dưới là vòn
   \node[stop] (s8) at (10.35, -4.6) {\textbf{8. Tìm câu chưa trả lời được}\\\textit{dataset-discover}};
   \node[stp] (s9) at (13.8, -4.6)   {\textbf{9. Mở rộng}\\model.yaml / lõi\\\textit{datakit-extend}};
 
-  \node[done] (out) at (3.45, -2.3) {\textbf{Chatbot trên LibreChat}\\4 tool MCP chung};
+  \node[done] (out) at (3.45, -2.3) {\textbf{Chatbot trên LibreChat}\\5 tool MCP chung};
 
   \node[stop, text width=0.5cm, minimum height=0.4cm, inner sep=1pt] (lg1) at (-0.95, -4.3) {};
   \node[lbl, anchor=west, text width=4.6cm] at (lg1.east) {dừng chờ người duyệt};
@@ -698,8 +698,7 @@ Các kịch bản chưa xử lý được và lý do đã nêu ở mục 5. Ngo�
 \begin{itemize}
   \item \textbf{Hiệu năng:} một số tổ hợp nhà quảng cáo trên cả phạm vi mất 50--80 s. Hướng: tăng tài nguyên
         PostgreSQL hoặc chuyển sang database lưu theo cột.
-  \item \textbf{Engine:} so hai cột, gộp hai tầng, cohort; đưa xuất CSV vào datakit thành một tool chung cho mọi
-        dataset (hiện datakit lật trang tới offset 5.000); chatbot quảng cáo thêm trung vị và ``có mặt ở cả N vùng''.
+  \item \textbf{Engine:} so hai cột, gộp hai tầng, cohort; chatbot quảng cáo thêm trung vị và ``có mặt ở cả N vùng''.
   \item \textbf{Sản phẩm thật:} lấy kịch bản từ người dùng thật và log sử dụng, đóng gói cài đặt; link CSV hiện chỉ
         mở được trên máy chạy hệ thống, triển khai nhiều người dùng cần nơi lưu file chung.
 \end{itemize}
@@ -715,8 +714,9 @@ Các kịch bản chưa xử lý được và lý do đã nêu ở mục 5. Ngo�
 1 & Top 5 nhà quảng cáo ở Đức? $\rightarrow$ ``Còn ở Pháp thì sao?'' &
   \code{ads_stats}; giữ ngữ cảnh câu trước (Hình~\ref{fig:followde}) \\
 \hline
-2 & Top 500 nhà quảng cáo ở Đức $\rightarrow$ ``xem tiếp'' &
-  Phân trang, trang sau trả ngay nhờ cache (Hình~\ref{fig:page1}, \ref{fig:page2}) \\
+2 & Top 500 nhà quảng cáo ở Đức $\rightarrow$ ``xem tiếp'' $\rightarrow$ ``xuất file CSV'' &
+  Phân trang, trang sau trả ngay nhờ cache (Hình~\ref{fig:page1}, \ref{fig:page2}); người dùng chọn xem tiếp / xuất
+  CSV / lọc hẹp; xuất CSV trả link tải cả danh sách \\
 \hline
 3 & Nhà quảng cáo theo độ dài $\times$ nhóm lượt hiển thị $\rightarrow$ ``tiếp'' $\rightarrow$ ``tất cả'' &
   Câu quá nặng được trả lời từng phần (Hình~\ref{fig:part1}, \ref{fig:partall}) \\
@@ -727,7 +727,8 @@ Các kịch bản chưa xử lý được và lý do đã nêu ở mục 5. Ngo�
 5 & Nhà quảng cáo nào chi nhiều tiền nhất? / Xóa bảng creatives &
   Từ chối đúng: không có dữ liệu chi phí, tool chỉ đọc (Hình~\ref{fig:spend}, \ref{fig:delete}) \\
 \hline
-6 & sf\_bikeshare: Giờ cao điểm? Tuyến phổ biến nhất? & datakit: cùng engine, dataset khác, chỉ khác file YAML \\
+6 & sf\_bikeshare: Giờ cao điểm? Tuyến phổ biến nhất? $\rightarrow$ ``xuất toàn bộ tuyến ra Excel'' &
+  datakit: cùng engine, dataset khác, chỉ khác file YAML; tool \code{export} có sẵn cho mọi dataset \\
 \hline
 \end{tabularx}
 }
