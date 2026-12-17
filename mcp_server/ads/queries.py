@@ -9,8 +9,8 @@ from dataclasses import dataclass
 
 from mcp.server.mcpserver.exceptions import ToolError
 
-from .catalog import (AUTO_SPLIT, DIMENSIONS, DURATION, FORMATS, HAS_BOUNDS, MAX_LIMIT, MAX_NAME_MATCHES,
-                      MAX_ROWS, MAX_TIME_ROWS, MEASURES, PAGE_WINDOW, PERIOD_END, PERIOD_START, REGION_NAMES,
+from .catalog import (AUTO_SPLIT, DIMENSIONS, DURATION, FORMATS, HAS_BOUNDS, MAX_EXPORT_ROWS, MAX_LIMIT,
+                      MAX_NAME_MATCHES, MAX_ROWS, MAX_TIME_ROWS, MEASURES, PAGE_WINDOW, PERIOD_END, PERIOD_START, REGION_NAMES,
                       REGIONS, SORTS, VERIFICATION, Filters)
 from .params import _choice, _like, _limit, _offset, _region, _regions
 
@@ -104,11 +104,12 @@ def build_where(f: Filters, advertiser_ids=None):
 
 # --- Dựng câu thống kê -------------------------------------------------------------------
 
-def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, offset=0, split=None):
+def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, offset=0, split=None, export=False):
     """Trả (sql, params, meta). Hàm thuần: không đụng database, test được đầy đủ.
 
     offset: bỏ qua bao nhiêu nhóm (một chiều) hoặc bao nhiêu nhóm của chiều 1 (hai chiều).
     split: None = tự chia theo vùng với các kiểu trong AUTO_SPLIT; True/False = ép chia/không chia (để đo).
+    export: câu cho ads_export, lấy mọi nhóm (tới MAX_EXPORT_ROWS) thay vì một trang; bỏ qua limit/offset.
     """
     offset = _offset(offset)
     _choice(measure, tuple(MEASURES), "measure")
@@ -125,6 +126,8 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, of
         raise ToolError("group_by chỉ được có một chiều thời gian.")
     if measure == "advertisers" and "advertiser" in group_by:
         raise ToolError("Không đếm nhà quảng cáo theo từng nhà quảng cáo; dùng measure=creatives.")
+    if export and not dims:
+        raise ToolError("ads_export cần group_by (1–2 chiều). Một con số tổng thì dùng ads_stats, không cần xuất file.")
     is_time = any(d.time_col for d in dims)
     limit = _limit(limit, MAX_TIME_ROWS if is_time else MAX_LIMIT)
 
@@ -210,7 +213,9 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, of
         # Chiều thời gian và chiều có thứ tự cố định sắp theo khóa; còn lại theo giá trị.
         return f"{key}" if dim.time_col or dim.order else f"{value_col} {direction}, {key}"
 
-    if len(dims) == 1:
+    if export:
+        pass  # câu xuất file dựng ở cuối hàm, khi đã biết có share_percent hay không
+    elif len(dims) == 1:
         # Lấy cả khối PAGE_WINDOW hạng chứa trang cần xem: các trang trong cùng khối dùng chung một câu SQL
         # (cache), nơi gọi cắt đúng trang theo meta["slice"].
         low = offset // PAGE_WINDOW * PAGE_WINDOW
@@ -257,7 +262,40 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, of
                      "không ra tỷ lệ ID.")
     meta.update(overlap=overlap, share=measure != "avg_duration_days" and not share_overlap,
                 share_overlap=share_overlap)
+    if export:
+        sql, params = _export_sql(measure, group_by, grouped, params, sort, meta["share"])
     return sql, params, meta
+
+
+def _export_sql(measure, group_by, grouped, params, sort, share):
+    """Câu cho ads_export: mọi nhóm (tới MAX_EXPORT_ROWS), cùng thứ tự với ads_stats, cột đặt theo tên chiều và
+    thước đo, kèm tên nhà quảng cáo. share_percent chỉ có khi ads_stats cũng trả (mỗi ID nằm ở đúng một dòng)."""
+    params = list(params)
+    direction = "ASC" if sort == "asc" else "DESC"
+    cols, joins, order = [], "", []
+    for i, name in enumerate(group_by):
+        key, dim = f"t.g{i + 1}", DIMENSIONS[name]
+        cols.append(f'{key}::text AS "{name}"')  # tên cột lấy từ danh mục, không từ người dùng
+        if name == "advertiser":
+            cols.append('a.advertiser_name AS "advertiser_name"')
+            joins = f" LEFT JOIN advertisers a ON a.advertiser_id = {key}"
+        # Chiều 1 xếp theo tổng của nhóm (hai chiều) như ads_stats; chiều thời gian theo thời gian.
+        value_col = "t.group_sum" if i == 0 and len(group_by) == 2 else "t.value"
+        if dim.time_col:
+            order.append(key)
+        elif dim.order:
+            order.append(f"array_position(%s::text[], {key}::text)")
+            params.append(list(dim.order))
+        else:
+            order.append(f"{value_col} {direction}, {key}")
+    cols.append(f't.value AS "{measure}"')
+    if share:
+        cols.append('ROUND(100.0 * t.value / NULLIF(t.group_sum, 0), 2) AS "share_percent"')
+    partition = "PARTITION BY g1" if len(group_by) == 2 else ""
+    sql = (f"WITH g AS ({grouped}), t AS (SELECT g.*, SUM(value) OVER ({partition}) AS group_sum FROM g) "
+           f"SELECT {', '.join(cols)} FROM t{joins} ORDER BY {', '.join(order)} LIMIT %s")
+    params.append(MAX_EXPORT_ROWS)
+    return sql, params
 
 
 def split_plan(measure, group_by, f: Filters):

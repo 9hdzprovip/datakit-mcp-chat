@@ -1,11 +1,15 @@
 """Kiểm thử tool MCP của datakit với database giả (patch datakit.db.run): tham số hợp lệ, SQL được gọi."""
 
 import copy
+import os
+import tempfile
+import time
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from datakit import spec, tools
+from datakit import db, export, server, spec, tools
 from tests.test_datakit_compiler import MODEL
 
 
@@ -72,6 +76,124 @@ class RankToolTest(unittest.TestCase):
     def test_per_group(self):
         _, calls = self.run_query(per_group=2)
         self.assertIn("ROW_NUMBER() OVER (PARTITION BY", calls[0])
+
+
+
+class ExportToolTest(unittest.TestCase):
+    """Tool export với db.export_csv giả: câu SQL lấy mọi nhóm, link tải, chặn tên file lạ."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = mock.patch.object(export, "EXPORT_DIR", Path(self.tmp.name))
+        self.dir.start()
+        self.export = tools.build_tools("shop", part_model())["export"][0]
+
+    def tearDown(self):
+        self.dir.stop()
+        self.tmp.cleanup()
+
+    def fake(self, calls, lines=("country,orders,orders_share_percent", "VN,5,50.0", "TH,5,50.0")):
+        def export_csv(dataset, sql, params, path):
+            calls.append((sql, list(params)))
+            with open(path, "w", encoding="utf-8-sig", newline="") as out:
+                out.write("\n".join(lines) + "\n")
+            return len(lines) - 1
+        return mock.patch("datakit.db.export_csv", side_effect=export_csv)
+
+    def test_all_groups_named_columns_and_link(self):
+        calls = []
+        with self.fake(calls):
+            out = self.export(["orders"], ["country"])
+        sql, params = calls[0]
+        self.assertTrue(sql.startswith('SELECT "country", "orders", "orders_share_percent" FROM ('))
+        self.assertNotIn('"_n_groups" FROM (', sql[:80])
+        self.assertIn("LIMIT %s OFFSET %s", sql)
+        self.assertEqual(params[-2:], [export.MAX_EXPORT_ROWS, 0])
+        self.assertEqual(out["rows"], 2)
+        self.assertEqual(out["columns"], ["country", "orders", "orders_share_percent"])
+        self.assertEqual(out["preview"][0], {"country": "VN", "orders": "5", "orders_share_percent": "50.0"})
+        name = out["url"].rsplit("/exports/", 1)[1]
+        self.assertTrue(name.startswith("shop_country_"))
+        self.assertEqual(export.find(name), Path(self.tmp.name) / name)
+
+    def test_needs_group_by_and_valid_params_before_database(self):
+        calls = []
+        with self.fake(calls):
+            for kw in ({"group_by": []}, {"group_by": ["country"], "per_group": 2}):
+                with self.assertRaises(tools.ToolError):
+                    self.export(["orders"], **kw)
+        self.assertEqual(calls, [])
+
+    def test_timeout_suggests_narrowing(self):
+        with mock.patch("datakit.db.export_csv", side_effect=db.QueryTooSlow("quá giờ")), \
+                mock.patch("datakit.db.run", return_value=[]):
+            with self.assertRaises(tools.ToolError) as ctx:
+                self.export(["orders"], ["country"])
+        self.assertIn("Mỗi phần xuất một file", str(ctx.exception))
+
+    def test_find_rejects_unknown_names_and_expired_files(self):
+        good = "shop_country_20261217-213000_0123456789abcdef.csv"
+        (Path(self.tmp.name) / good).write_text("a\n", encoding="utf-8")
+        (Path(self.tmp.name) / "secret.csv").write_text("a\n", encoding="utf-8")
+        self.assertIsNotNone(export.find(good))
+        for bad in ("secret.csv", "../" + good, good.replace(".csv", ".txt"), "Shop_x_20261217-213000_zz.csv"):
+            self.assertIsNone(export.find(bad), bad)
+        old = time.time() - (export.EXPORT_TTL_HOURS + 1) * 3600
+        os.utime(Path(self.tmp.name) / good, (old, old))
+        self.assertIsNone(export.find(good))
+        export.clean_old()
+        self.assertFalse((Path(self.tmp.name) / good).exists())
+
+    def test_server_registers_tool_and_download_route(self):
+        with mock.patch("datakit.spec.load_model", return_value=part_model()):
+            srv = server.create_server("shop")
+        self.assertIn("/exports/{name}", [r.path for r in srv._custom_starlette_routes])
+
+
+class ExportCsvTest(unittest.TestCase):
+    """db.export_csv với kết nối giả: ghi BOM + dữ liệu COPY, xóa file dở khi lỗi, nhớ câu quá giờ."""
+
+    def setUp(self):
+        db._slow.clear()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.tmp.name, "out.csv")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def connect(self, chunks=(), fail=None):
+        cursor = mock.MagicMock(rowcount=2)
+        copy_ = mock.MagicMock()
+        if fail:
+            copy_.__enter__.side_effect = fail
+        copy_.__enter__.return_value = iter(chunks)
+        cursor.copy.return_value = copy_
+        cursor.__enter__.return_value = cursor
+        conn = mock.MagicMock()
+        conn.__enter__.return_value = conn
+        conn.cursor.return_value = cursor
+        self.cursor = cursor
+        return mock.patch.multiple("psycopg", connect=lambda **kw: conn), \
+            mock.patch.object(db, "conninfo", lambda: {})
+
+    def test_writes_bom_and_copy_output(self):
+        a, b = self.connect([b"a,b\n", b"1,2\n", b"3,4\n"])
+        with a, b:
+            self.assertEqual(db.export_csv("shop", "SELECT 1", [], self.path), 2)
+        with open(self.path, "rb") as fh:
+            self.assertEqual(fh.read(), "\ufeffa,b\n1,2\n3,4\n".encode())
+        self.assertTrue(self.cursor.copy.call_args[0][0].startswith("COPY (SELECT 1) TO STDOUT"))
+
+    def test_timeout_removes_partial_file_and_is_remembered(self):
+        import psycopg
+        a, b = self.connect(fail=psycopg.errors.QueryCanceled())
+        with a, b:
+            with self.assertRaises(db.QueryTooSlow):
+                db.export_csv("shop", "SELECT 1", [], self.path)
+            self.assertFalse(os.path.exists(self.path))
+            with self.assertRaises(db.QueryTooSlow) as ctx:
+                db.export_csv("shop", "SELECT 1", [], self.path)
+        self.assertIn("không chạy lại", str(ctx.exception))
 
 
 if __name__ == "__main__":

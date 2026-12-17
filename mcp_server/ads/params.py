@@ -34,8 +34,9 @@ def _limit(limit, maximum=MAX_LIMIT):
 
 def _offset(offset):
     if not isinstance(offset, int) or not 0 <= offset <= MAX_OFFSET:
-        raise ToolError(f"offset phải từ 0 đến {MAX_OFFSET}. Muốn xem sâu hơn thì lọc hẹp lại "
-                        "(theo vùng, định dạng, chủ đề, khoảng ngày...).")
+        raise ToolError(f"offset phải từ 0 đến {MAX_OFFSET}. Muốn xem sâu hơn thì hỏi người dùng chọn: xuất toàn bộ "
+                        "ra file CSV (ads_export, cùng tham số), hoặc lọc hẹp lại (theo vùng, định dạng, chủ đề, "
+                        "khoảng ngày...).")
     return offset
 
 

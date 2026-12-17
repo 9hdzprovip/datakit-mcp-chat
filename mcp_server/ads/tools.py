@@ -1,16 +1,22 @@
-"""3 tool của MCP DAC Ads. Hàm thường; mcp_server/ads_server.py đăng ký chúng với MCP server.
+"""4 tool của MCP DAC Ads. Hàm thường; mcp_server/ads_server.py đăng ký chúng với MCP server.
 
-Gọi database qua db.run (không import thẳng tên) để test thay được bằng hàm giả.
+Gọi database qua db.run / db.export_csv (không import thẳng tên) để test thay được bằng hàm giả.
 """
 
+import csv
+import os
+import re
+import secrets
+import tempfile
 import time
+from pathlib import Path
 from typing import Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import db
-from .catalog import (DIMENSIONS, FINE_TIME_DIMS, KNOWN_HEAVY, LOOKUP_SORTS, MAX_LIMIT, MAX_LOOKUP_CREATIVES,
-                      MEASURES, NOT_AVAILABLE, PERIOD_END, PERIOD_START, SCOPE_NOTE, VERIFICATION, Filters)
+from .catalog import (DIMENSIONS, EXPORT_TTL_HOURS, FINE_TIME_DIMS, KNOWN_HEAVY, LOOKUP_SORTS, MAX_EXPORT_ROWS,
+                      MAX_LIMIT, MAX_LOOKUP_CREATIVES, MEASURES, NOT_AVAILABLE, PERIOD_END, PERIOD_START, SCOPE_NOTE, VERIFICATION, Filters)
 from .params import _choice, _filters, _like, _limit, _offset, _page
 from .queries import build_advertiser_list_query, build_stats_query, build_where, split_plan, too_slow_message
 
@@ -60,6 +66,23 @@ def _id_total(measure, where):
     return rows[0]["value"] if rows else None
 
 
+def _prepare(filters, group_by):
+    """Phần chung của ads_stats và ads_export: kiểm bộ lọc, tra tên nhà quảng cáo, dựng WHERE."""
+    f = _filters(filters)
+    matched = None
+    if f.advertiser_name:
+        matched = db._resolve_advertisers(f.advertiser_name)
+    where = build_where(f, [r["advertiser_id"] for r in matched] if matched is not None else None)
+    group_by = list(group_by or [])
+    for name in group_by:  # chuỗi ngày/tuần không lọc ngày: mặc định lọc theo kỳ dữ liệu
+        dim = DIMENSIONS.get(name)
+        if name in FINE_TIME_DIMS and not (getattr(f, f"{dim.time_col}_from") or getattr(f, f"{dim.time_col}_to")):
+            where.clauses.append(f"{dim.time_col} BETWEEN %s AND %s")
+            where.params.extend([PERIOD_START, PERIOD_END])
+            where.notes.append(f"Không có bộ lọc ngày nên chỉ lấy {dim.time_col} trong 01–31/10/2026.")
+    return f, matched, where, group_by
+
+
 def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None = None,
               filters: Filters | None = None, sort: Literal["desc", "asc"] = "desc", limit: int = 10,
               offset: int = 0) -> dict:
@@ -101,19 +124,8 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
     - Phân bố lượt hiển thị ở Đức: group_by=[impression_group], filters={region:[DE]}.
     - Creative Google Ad Grants theo vùng: group_by=[region], filters={is_grant:true}.
     """
-    f = _filters(filters)
     started = time.monotonic()
-    matched = None
-    if f.advertiser_name:
-        matched = db._resolve_advertisers(f.advertiser_name)
-    where = build_where(f, [r["advertiser_id"] for r in matched] if matched is not None else None)
-    group_by = list(group_by or [])
-    for name in group_by:  # chuỗi ngày/tuần không lọc ngày: mặc định lọc theo kỳ dữ liệu
-        dim = DIMENSIONS.get(name)
-        if name in FINE_TIME_DIMS and not (getattr(f, f"{dim.time_col}_from") or getattr(f, f"{dim.time_col}_to")):
-            where.clauses.append(f"{dim.time_col} BETWEEN %s AND %s")
-            where.params.extend([PERIOD_START, PERIOD_END])
-            where.notes.append(f"Không có bộ lọc ngày nên chỉ lấy {dim.time_col} trong 01–31/10/2026.")
+    f, matched, where, group_by = _prepare(filters, group_by)
     sql, params, meta = build_stats_query(measure, group_by, where, sort, limit, offset)
     measured = KNOWN_HEAVY.get((measure, frozenset(group_by)))
     if measured and not f.model_dump(exclude_none=True):  # đúng điều kiện đã đo: cả phạm vi, không bộ lọc
@@ -189,6 +201,98 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
         result["matched_advertisers"] = matched
         if not matched:
             result["note"] += f" Không có nhà quảng cáo nào có tên chứa '{f.advertiser_name}'."
+    return result
+
+
+# File CSV nằm trong thư mục tạm của máy/container; server phục vụ qua GET /exports/<tên> (ads_server.py).
+# Link dùng được trên máy chạy Docker (cổng 8000 chỉ mở cho 127.0.0.1, xem compose.yaml).
+EXPORT_DIR = Path(os.environ.get("ADS_EXPORT_DIR") or Path(tempfile.gettempdir()) / "ads_exports")
+EXPORT_BASE_URL = os.environ.get("ADS_EXPORT_BASE_URL", "http://localhost:8000").rstrip("/")
+_EXPORT_NAME = re.compile(r"^ads_[a-z0-9_]+_\d{8}-\d{6}_[0-9a-f]{16}\.csv$")
+SPLIT_EXPORT_HINT = ("Thêm bộ lọc rồi xuất lại; câu không lọc vùng thì xuất từng vùng (filters.region=[DE], rồi [FR], "
+                     "[ES]), mỗi vùng một file. Không cộng creatives/advertisers giữa các file: một ID có thể chạy "
+                     "ở nhiều vùng.")
+
+
+def _expired(path):
+    return time.time() - path.stat().st_mtime > EXPORT_TTL_HOURS * 3600
+
+
+def _clean_old_exports():
+    for path in EXPORT_DIR.glob("ads_*.csv"):
+        try:
+            if _expired(path):
+                path.unlink()
+        except OSError:
+            pass  # file đang được tải hoặc vừa bị xóa: bỏ qua, lần sau dọn
+
+
+def export_path(name):
+    """Đường dẫn file CSV cho route tải về; None nếu tên lạ (chống đọc file khác), không có hoặc đã hết hạn."""
+    if not _EXPORT_NAME.match(name):
+        return None
+    path = EXPORT_DIR / name
+    if not path.is_file() or _expired(path):
+        return None
+    return path
+
+
+def ads_export(measure: Measures = "creatives", group_by: list[Dimensions] | None = None,
+               filters: Filters | None = None, sort: Literal["desc", "asc"] = "desc") -> dict:
+    """Xuất TOÀN BỘ kết quả thống kê ra file CSV (mở bằng Excel), trả link tải; không giới hạn 50 dòng/trang.
+
+    Dùng khi người dùng muốn cả danh sách, muốn file/Excel/CSV, hoặc muốn xem các hạng sâu hơn dòng ~1.000
+    (ads_stats chỉ lật trang tới offset 1000), vd. "xuất tất cả nhà quảng cáo ở Đức", "hạng 5.000–5.100".
+    Tham số giống ads_stats (measure, group_by 1–2 chiều, filters, sort); không có limit/offset. File có cột theo
+    tên chiều nhóm, advertiser_name (khi nhóm theo advertiser), measure, share_percent (nếu ads_stats cũng có),
+    cùng thứ tự với ads_stats; tối đa 1.000.000 dòng.
+
+    Kết quả: url (link tải, hết hạn sau 24 giờ), rows (số dòng), columns, preview (5 dòng đầu), note.
+    Trả lời: đưa link dạng markdown, nói số dòng và 5 dòng đầu; không chép dữ liệu file vào câu trả lời.
+
+    Ví dụ: tất cả nhà quảng cáo ở Đức theo số creative: measure=creatives, group_by=[advertiser],
+    filters={region:[DE]}.
+    """
+    started = time.monotonic()
+    f, matched, where, group_by = _prepare(filters, group_by)
+    sql, params, meta = build_stats_query(measure, group_by, where, sort, export=True)
+    measured = KNOWN_HEAVY.get((measure, frozenset(group_by)))
+    if measured and not f.model_dump(exclude_none=True):
+        raise ToolError(f"Câu này đã đo là chậm khi chạy cả phạm vi ({measured}), không xuất được một lần. "
+                        + SPLIT_EXPORT_HINT)
+    EXPORT_DIR.mkdir(parents=True, exist_ok=True)
+    _clean_old_exports()
+    name = f"ads_{measure}_by_{'_'.join(group_by)}_{time.strftime('%Y%m%d-%H%M%S')}_{secrets.token_hex(8)}.csv"
+    path = EXPORT_DIR / name
+    try:
+        rows = db.export_csv(sql, params, str(path))
+    except db.QueryTooSlow as exc:
+        raise ToolError(f"{exc} {SPLIT_EXPORT_HINT}") from None
+    if not rows:
+        db._ensure_facts()
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        reader = csv.DictReader(fh)
+        preview = [row for _, row in zip(range(5), reader)]
+        columns = reader.fieldnames or []
+
+    notes = [SCOPE_NOTE, *meta["notes"], f"Link dùng được trên máy chạy hệ thống, hết hạn sau {EXPORT_TTL_HOURS} giờ."]
+    if rows >= MAX_EXPORT_ROWS:
+        notes.append(f"File dừng ở {MAX_EXPORT_ROWS:,} dòng đầu; lọc hẹp hơn để lấy phần còn lại.")
+    if not rows:
+        notes.append("Không có dòng nào khớp bộ lọc.")
+    result = {
+        "measure": measure,
+        "group_by": group_by,
+        "filters": f.model_dump(exclude_none=True, mode="json"),
+        "url": f"{EXPORT_BASE_URL}/exports/{name}",
+        "rows": rows,
+        "columns": columns,
+        "preview": preview,
+        "note": " ".join(notes),
+        "elapsed_ms": round(1000 * (time.monotonic() - started)),
+    }
+    if matched is not None:
+        result["matched_advertisers"] = matched
     return result
 
 

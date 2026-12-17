@@ -1,7 +1,7 @@
-"""Gọi MCP dac-ads qua Streamable HTTP (container ads-mcp, cổng 8000).
+"""Gọi một MCP server qua Streamable HTTP (dùng cho scripts/mcp_smoke.py).
 
-Mỗi thao tác mở một phiên ngắn rồi đóng: đơn giản, không phải giữ kết nối giữa các lượt rerun của
-Streamlit; mở phiên chỉ mất vài chục mili giây so với truy vấn vài giây.
+Mỗi thao tác mở một phiên ngắn rồi đóng: đơn giản, không phải giữ kết nối; mở phiên chỉ mất vài chục mili giây so
+với truy vấn vài giây.
 """
 
 import asyncio
@@ -21,15 +21,8 @@ async def _info(url):
 
 
 def server_info(url):
-    """(instructions của server, danh sách tool). Lỗi kết nối được để nguyên cho UI báo."""
+    """(instructions của server, danh sách tool). Lỗi kết nối được để nguyên cho người gọi báo."""
     return asyncio.run(_info(url))
-
-
-def openai_tools(tools):
-    """Đổi định nghĩa tool MCP sang dạng `tools` của API chat kiểu OpenAI."""
-    return [{"type": "function",
-             "function": {"name": t.name, "description": t.description or "", "parameters": t.input_schema}}
-            for t in tools]
 
 
 async def _call(url, name, arguments):
@@ -46,6 +39,6 @@ def call_tool(url, name, arguments):
         is_error = bool(getattr(result, "is_error", False))
         if not text and getattr(result, "structured_content", None) is not None:
             text = json.dumps(result.structured_content, ensure_ascii=False)
-    except Exception as exc:  # noqa: BLE001 - lỗi mạng/timeout trả về cho mô hình như một lỗi tool
+    except Exception as exc:  # noqa: BLE001 - lỗi mạng/timeout trả về như một lỗi tool
         text, is_error = f"Không gọi được tool {name}: {type(exc).__name__}: {exc}", True
     return text, is_error, round(time.monotonic() - started, 1)

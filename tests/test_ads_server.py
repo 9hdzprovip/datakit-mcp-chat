@@ -1,8 +1,12 @@
 """Kiểm thử phần kiểm tra tham số và dựng SQL của MCP DAC Ads (không cần database)."""
 
+import os
 import re
+import tempfile
+import time
 import unittest
 from datetime import date
+from pathlib import Path
 from unittest.mock import patch
 
 from mcp.server.mcpserver.exceptions import ToolError
@@ -389,7 +393,7 @@ class TransportTest(unittest.TestCase):
         self.assertNotIn("*", security.allowed_hosts)
 
     def test_instructions_name_every_tool(self):
-        for tool in ("data_info", "ads_stats", "ads_lookup"):
+        for tool in ("data_info", "ads_stats", "ads_export", "ads_lookup"):
             self.assertIn(tool, instructions.INSTRUCTIONS)
 
     def test_instructions_cover_paging_and_heavy_queries(self):
@@ -704,6 +708,173 @@ class RunTest(unittest.TestCase):
             with self.assertRaises(db.QueryTooSlow) as ctx:
                 db.run("SELECT 1 AS value", [])
         self.assertEqual(sum(1 for sql in log if sql.startswith("SELECT 1")), 1)
+        self.assertIn("không chạy lại", str(ctx.exception))
+
+
+def export_query(measure="creatives", group_by=None, sort="desc", **filters):
+    return q.build_stats_query(measure, group_by, where(**filters), sort, export=True)
+
+
+class ExportQueryTest(unittest.TestCase):
+    def test_needs_group_by(self):
+        with self.assertRaises(ToolError):
+            export_query(group_by=[])
+
+    def test_all_groups_not_one_page(self):
+        sql, params, _ = export_query(group_by=["advertiser"], region=["DE"])
+        self.assertNotIn("rn >", sql)
+        self.assertIn("LIMIT %s", sql)
+        self.assertEqual(params[-1], c.MAX_EXPORT_ROWS)
+        placeholders_match(self, sql, params)
+
+    def test_named_columns_with_advertiser_name(self):
+        sql, _, _ = export_query(group_by=["advertiser"], region=["DE"])
+        for part in ('AS "advertiser"', 'AS "advertiser_name"', 'AS "creatives"', 'AS "share_percent"',
+                     "LEFT JOIN advertisers a ON a.advertiser_id = t.g1"):
+            self.assertIn(part, sql)
+
+    def test_same_order_as_stats(self):
+        sql, _, _ = export_query(group_by=["advertiser"], sort="asc", region=["DE"])
+        self.assertIn("ORDER BY t.value ASC, t.g1", sql)
+        sql, _, _ = export_query(group_by=["topic", "ad_format"], region=["DE"])
+        self.assertIn("ORDER BY t.group_sum DESC, t.g1, t.value DESC, t.g2", sql)
+        self.assertIn("PARTITION BY g1", sql)
+
+    def test_fixed_order_dimension_passes_order_as_param(self):
+        sql, params, _ = export_query(group_by=["impression_group"], region=["DE"])
+        self.assertIn("array_position(%s::text[], t.g1::text)", sql)
+        self.assertIn(list(c.DIMENSIONS["impression_group"].order), params)
+        placeholders_match(self, sql, params)
+
+    def test_no_share_percent_when_ids_overlap(self):
+        sql, _, meta = export_query(measure="advertisers", group_by=["topic"])
+        self.assertFalse(meta["share"])
+        self.assertNotIn("share_percent", sql)
+
+    def test_auto_split_still_applies(self):
+        sql, params, meta = export_query(group_by=["advertiser", "region"])
+        self.assertEqual(meta["split"], "concat")
+        placeholders_match(self, sql, params)
+
+
+class ExportToolTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = patch.object(tools, "EXPORT_DIR", Path(self.tmp.name))
+        self.dir.start()
+
+    def tearDown(self):
+        self.dir.stop()
+        self.tmp.cleanup()
+
+    def fake_export(self, lines, calls=None):
+        def export_csv(sql, params, path):
+            if calls is not None:
+                calls.append((sql, list(params)))
+            with open(path, "w", encoding="utf-8-sig", newline="") as out:
+                out.write("\n".join(lines) + "\n")
+            return len(lines) - 1
+        return patch.object(db, "export_csv", export_csv)
+
+    def test_returns_link_rows_and_preview(self):
+        lines = ["advertiser,advertiser_name,creatives,share_percent"] + [f"AR{i},Name {i},{100 - i},1.0"
+                                                                         for i in range(8)]
+        with self.fake_export(lines):
+            result = tools.ads_export(group_by=["advertiser"], filters={"region": ["DE"]})
+        self.assertEqual(result["rows"], 8)
+        self.assertEqual(len(result["preview"]), 5)
+        self.assertEqual(result["preview"][0]["advertiser_name"], "Name 0")
+        self.assertEqual(result["columns"][:2], ["advertiser", "advertiser_name"])
+        name = result["url"].rsplit("/exports/", 1)[1]
+        self.assertTrue(result["url"].startswith(tools.EXPORT_BASE_URL + "/exports/"))
+        self.assertEqual(tools.export_path(name), Path(self.tmp.name) / name)
+        self.assertIn("24 giờ", result["note"])
+
+    def test_bad_input_fails_before_database(self):
+        calls = []
+        with self.fake_export(["x"], calls):
+            for bad in ({"group_by": []}, {"measure": "password", "group_by": ["topic"]},
+                        {"group_by": ["topic"], "filters": {"region": ["US"]}}):
+                with self.assertRaises(ToolError):
+                    tools.ads_export(**bad)
+        self.assertEqual(calls, [])
+
+    def test_known_heavy_is_refused_with_split_hint(self):
+        (measure, dims), _ = next(iter(c.KNOWN_HEAVY.items()))
+        calls = []
+        with self.fake_export(["x"], calls), self.assertRaises(ToolError) as ctx:
+            tools.ads_export(measure, list(dims))
+        self.assertEqual(calls, [])
+        self.assertIn("region=[DE]", str(ctx.exception))
+
+    def test_timeout_suggests_exporting_per_region(self):
+        def slow(sql, params, path):
+            raise db.QueryTooSlow("Truy vấn quá 50 giây nên bị ngắt.")
+        with patch.object(db, "export_csv", slow), self.assertRaises(ToolError) as ctx:
+            tools.ads_export(group_by=["topic"])
+        self.assertIn("từng vùng", str(ctx.exception))
+
+    def test_download_path_rejects_unknown_names_and_expired_files(self):
+        good = "ads_creatives_by_advertiser_20261217-213000_0123456789abcdef.csv"
+        (Path(self.tmp.name) / good).write_text("a\n", encoding="utf-8")
+        (Path(self.tmp.name) / "secret.csv").write_text("a\n", encoding="utf-8")
+        self.assertIsNotNone(tools.export_path(good))
+        for bad in ("secret.csv", "../" + good, good.replace(".csv", ".txt"), "ads_x_20261217-213000_zz.csv"):
+            self.assertIsNone(tools.export_path(bad), bad)
+        old = time.time() - (c.EXPORT_TTL_HOURS + 1) * 3600
+        os.utime(Path(self.tmp.name) / good, (old, old))
+        self.assertIsNone(tools.export_path(good))
+        tools._clean_old_exports()
+        self.assertFalse((Path(self.tmp.name) / good).exists())
+
+    def test_download_route_is_registered(self):
+        paths = [route.path for route in s.mcp._custom_starlette_routes]
+        self.assertIn("/exports/{name}", paths)
+
+
+class ExportCsvTest(unittest.TestCase):
+    """db.export_csv với kết nối giả: ghi BOM + dữ liệu COPY, xóa file dở khi lỗi, nhớ câu quá giờ."""
+
+    def setUp(self):
+        db._slow.clear()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.tmp.name, "out.csv")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def connect(self, chunks=(), fail=None):
+        cursor = unittest.mock.MagicMock(rowcount=2)
+        copy = unittest.mock.MagicMock()
+        if fail:
+            copy.__enter__.side_effect = fail
+        copy.__enter__.return_value = iter(chunks)
+        cursor.copy.return_value = copy
+        cursor.__enter__.return_value = cursor
+        conn = unittest.mock.MagicMock()
+        conn.__enter__.return_value = conn
+        conn.cursor.return_value = cursor
+        self.cursor = cursor
+        return patch.multiple(db, pg_conninfo=lambda: {},
+                              psycopg=unittest.mock.MagicMock(
+                                  connect=lambda **kw: conn, errors=db.psycopg.errors,
+                                  OperationalError=db.psycopg.OperationalError))
+
+    def test_writes_bom_and_copy_output(self):
+        with self.connect([b"a,b\n", b"1,2\n", b"3,4\n"]):
+            self.assertEqual(db.export_csv("SELECT 1", [], self.path), 2)
+        with open(self.path, "rb") as fh:
+            self.assertEqual(fh.read(), "\ufeffa,b\n1,2\n3,4\n".encode())
+        statement = self.cursor.copy.call_args[0][0]
+        self.assertTrue(statement.startswith("COPY (SELECT 1) TO STDOUT"))
+
+    def test_timeout_removes_partial_file_and_is_remembered(self):
+        with self.connect(fail=db.psycopg.errors.QueryCanceled()):
+            with self.assertRaises(db.QueryTooSlow):
+                db.export_csv("SELECT 1", [], self.path)
+            self.assertFalse(os.path.exists(self.path))
+            with self.assertRaises(db.QueryTooSlow) as ctx:
+                db.export_csv("SELECT 1", [], self.path)
         self.assertIn("không chạy lại", str(ctx.exception))
 
 

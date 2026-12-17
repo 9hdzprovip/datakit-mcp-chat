@@ -7,6 +7,7 @@ import os
 import threading
 import time
 from collections import OrderedDict
+from contextlib import contextmanager
 from datetime import date
 from decimal import Decimal
 
@@ -42,33 +43,28 @@ def conninfo():
     return pg_conninfo("MCP_PG" if os.environ.get("MCP_PGUSER") else "PG")
 
 
-def run(dataset, sql, params=(), cache=False):
-    """Chạy một câu SELECT → list[dict]. cache=True: dùng lại kết quả nếu chưa có lần nạp mới."""
-    import psycopg
-    from psycopg.rows import dict_row
+def _read_only_conninfo():
+    info = conninfo()
+    info["options"] = (f"-c default_transaction_read_only=on -c statement_timeout={STATEMENT_TIMEOUT_MS} "
+                       "-c lock_timeout=5000 -c work_mem=64MB -c TimeZone=UTC")
+    return info
 
-    key = (sql, repr(list(params)))
+
+def _refuse_if_just_timed_out(key):
     with _lock:
         failed_at = _slow.get(key)
     if failed_at is not None and time.time() - failed_at < SLOW_MEMO_SECONDS:
         raise QueryTooSlow(f"Câu y hệt vừa bị ngắt vì quá {STATEMENT_TIMEOUT_MS // 1000} giây "
                            f"({round(time.time() - failed_at)} giây trước) nên không chạy lại.")
-    info = conninfo()
-    info["options"] = (f"-c default_transaction_read_only=on -c statement_timeout={STATEMENT_TIMEOUT_MS} "
-                       "-c lock_timeout=5000 -c work_mem=64MB -c TimeZone=UTC")
-    version = None
+
+
+@contextmanager
+def _friendly_errors(dataset, key):
+    """Đổi lỗi PostgreSQL thành thông báo dễ hiểu; câu quá giờ được nhớ để không chạy lại ngay."""
+    import psycopg
+
     try:
-        with psycopg.connect(**info, row_factory=dict_row) as conn:
-            if cache:
-                version = conn.execute(f"SELECT MAX(load_id) AS v FROM {q(schema_name(dataset))}.load_log "
-                                       "WHERE status = 'success'").fetchone()["v"]
-                with _lock:
-                    hit = _cache.get((*key, version))
-                    if hit is not None:
-                        _cache.move_to_end((*key, version))
-                if hit is not None:
-                    return [dict(r) for r in hit]
-            rows = conn.execute(sql, params).fetchall()
+        yield
     except psycopg.errors.QueryCanceled:
         with _lock:
             _slow[key] = time.time()
@@ -82,6 +78,28 @@ def run(dataset, sql, params=(), cache=False):
                         f"Chạy lại: python -m datakit load {dataset} (bước nạp cấp quyền đọc).") from None
     except psycopg.OperationalError as exc:
         raise ToolError(f"Không kết nối được PostgreSQL: {exc}") from None
+
+
+def run(dataset, sql, params=(), cache=False):
+    """Chạy một câu SELECT → list[dict]. cache=True: dùng lại kết quả nếu chưa có lần nạp mới."""
+    import psycopg
+    from psycopg.rows import dict_row
+
+    key = (sql, repr(list(params)))
+    _refuse_if_just_timed_out(key)
+    version = None
+    with _friendly_errors(dataset, key):
+        with psycopg.connect(**_read_only_conninfo(), row_factory=dict_row) as conn:
+            if cache:
+                version = conn.execute(f"SELECT MAX(load_id) AS v FROM {q(schema_name(dataset))}.load_log "
+                                       "WHERE status = 'success'").fetchone()["v"]
+                with _lock:
+                    hit = _cache.get((*key, version))
+                    if hit is not None:
+                        _cache.move_to_end((*key, version))
+                if hit is not None:
+                    return [dict(r) for r in hit]
+            rows = conn.execute(sql, params).fetchall()
     rows = [{k: _json(v) for k, v in r.items()} for r in rows]
     if cache and version is not None:
         with _lock:
@@ -90,3 +108,29 @@ def run(dataset, sql, params=(), cache=False):
                 _cache.popitem(last=False)
         return [dict(r) for r in rows]
     return rows
+
+
+def export_csv(dataset, sql, params, path):
+    """Ghi kết quả một câu SELECT ra file CSV (UTF-8 có BOM để Excel đọc đúng dấu) bằng COPY, trả số dòng.
+
+    Cùng điều kiện với run(): kết nối chỉ đọc, ngắt sau STATEMENT_TIMEOUT_MS, câu vừa quá giờ không chạy lại.
+    Dữ liệu chảy thẳng từ PostgreSQL vào file, không giữ cả kết quả trong bộ nhớ.
+    """
+    import psycopg
+
+    key = (sql, repr(list(params)))
+    _refuse_if_just_timed_out(key)
+    try:
+        with _friendly_errors(dataset, key), psycopg.connect(**_read_only_conninfo()) as conn, \
+                open(path, "wb") as out:
+            out.write("\ufeff".encode())
+            with conn.cursor() as cur:
+                with cur.copy(f"COPY ({sql}) TO STDOUT WITH (FORMAT csv, HEADER true, ENCODING 'UTF8')",
+                              params) as copy:
+                    for chunk in copy:
+                        out.write(chunk)
+                return max(cur.rowcount, 0)
+    except BaseException:
+        if os.path.exists(path):
+            os.remove(path)  # không để lại file dở dang
+        raise

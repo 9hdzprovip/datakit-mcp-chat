@@ -1,15 +1,17 @@
-"""4 tool MCP chung cho mọi dataset, dựng từ semantic model: describe, query, records, values.
+"""5 tool MCP chung cho mọi dataset, dựng từ semantic model: describe, query, export, records, values.
 
 build_tools(dataset) trả {tên: (hàm, mô tả)}; kiểu tham số (tên measure/dimension/grain) sinh từ model.yaml nên
-schema của tool liệt kê đúng giá trị hợp lệ của dataset đó. Gọi database qua db.run để test thay được.
+schema của tool liệt kê đúng giá trị hợp lệ của dataset đó. Gọi database qua db.run / db.export_csv để test thay được.
 """
 
+import csv
 from typing import Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import db, spec
+from . import export as exporter
 from .compiler import (FILTER_OPS, PART_OPS, CompileError, Filter, GroupBy, Request, _JoinTree, alias,
                        bucket_labels, compile_stats, dimension_sql, filter_sql, tree_path)
 from .load import q, schema_name
@@ -44,7 +46,8 @@ def _check_page(limit, offset, max_limit):
     if not 1 <= limit <= max_limit:
         raise ToolError(f"limit từ 1 đến {max_limit}; cần nhiều hơn thì lật trang bằng offset")
     if not 0 <= offset <= MAX_OFFSET:
-        raise ToolError(f"offset từ 0 đến {MAX_OFFSET}; sâu hơn thì thêm bộ lọc cho hẹp lại")
+        raise ToolError(f"offset từ 0 đến {MAX_OFFSET}. Muốn xem sâu hơn thì hỏi người dùng chọn: xuất toàn bộ ra file "
+                        "CSV (tool export, cho câu thống kê), hoặc thêm bộ lọc cho hẹp lại")
 
 
 def _measure_text(ms):
@@ -217,6 +220,42 @@ def build_tools(dataset, model=None):
             result["page"] = _page(offset, len(out_rows), n_groups, limit)
         return result
 
+    # --- export ---------------------------------------------------------------------------------------------
+
+    def export(measures: list[MeasureName], group_by: list[GroupName] | None = None,
+               filters: list[FilterArg] | None = None, sort: Literal["desc", "asc"] = "desc",
+               rank: Literal["auto", "overall"] = "auto", per_group: int | None = None) -> dict:
+        groups = [GroupBy(*(g.split(":", 1) if ":" in g else (g, None))) for g in (group_by or [])]
+        if not groups:
+            raise ToolError("export cần group_by (1–2 chiều). Một con số tổng thì dùng query, không cần xuất file.")
+        req = Request(list(measures), groups, _filters(filters), sort, exporter.MAX_EXPORT_ROWS, 0, rank, per_group)
+        try:
+            comp = compile_stats(m, dataset, req)
+        except CompileError as exc:
+            raise ToolError(str(exc)) from None
+        # Câu của query (đã sắp xếp, LIMIT) bọc lại để bỏ cột nội bộ _n_groups; giữ nguyên thứ tự dòng.
+        cols = comp.group_columns + comp.measure_columns + list(comp.share_columns.values())
+        sql = f"SELECT {', '.join(q(c) for c in cols)} FROM ({comp.sql}) x"
+        path = exporter.new_path(dataset, "_".join(g.dimension for g in groups))
+        try:
+            n_rows = db.export_csv(dataset, sql, comp.params, str(path))
+        except db.QueryTooSlow as exc:
+            raise ToolError(f"{exc} {_split_hint(req)} Mỗi phần xuất một file.") from None
+        with open(path, encoding="utf-8-sig", newline="") as fh:
+            reader = csv.DictReader(fh)
+            preview = [row for _, row in zip(range(5), reader)]
+            columns = reader.fieldnames or []
+        notes = list(comp.notes)
+        if len(groups) == 2 and comp.share_columns:
+            notes.append(f"share_percent tính trong từng nhóm của '{groups[0].dimension}'.")
+        notes.append(f"Link dùng được trên máy chạy hệ thống, hết hạn sau {exporter.EXPORT_TTL_HOURS} giờ.")
+        if n_rows >= exporter.MAX_EXPORT_ROWS:
+            notes.append(f"File dừng ở {exporter.MAX_EXPORT_ROWS:,} dòng đầu; thêm bộ lọc để lấy phần còn lại.")
+        if not n_rows:
+            notes.append("Không có dòng nào khớp bộ lọc.")
+        return {"url": exporter.url_for(path), "rows": n_rows, "columns": columns, "preview": preview,
+                "measures": {n: _measure_text(m.measures[n]) for n in measures}, "notes": notes}
+
     # --- records --------------------------------------------------------------------------------------------
 
     def _upward_dims(entity):
@@ -330,6 +369,13 @@ def build_tools(dataset, model=None):
                          f"measures: {', '.join(m.measures)}. group_by: {group_list}. "
                          "Kết quả: rows (kèm <measure>_share_percent khi cộng được), totals (tổng thật không nhóm), "
                          "page (phân trang: has_more/next_offset), notes (phải đọc và nhắc lại)."),
+        "export": (export, "Xuất TOÀN BỘ kết quả thống kê ra file CSV (mở bằng Excel), trả link tải; không giới hạn "
+                           f"{MAX_ROWS} dòng/trang hay offset {MAX_OFFSET}. Tham số như query (measures, group_by 1–2 "
+                           "chiều, filters, sort, rank, per_group), không có limit/offset; tối đa 1.000.000 dòng, cùng "
+                           "thứ tự với query. Dùng khi người dùng muốn cả danh sách, muốn file/Excel/CSV, hoặc muốn "
+                           "các hạng sâu hơn offset tối đa. Kết quả: url (hết hạn sau 24 giờ), rows, columns, preview "
+                           "(5 dòng đầu), notes. Trả lời: đưa link dạng markdown, số dòng và vài dòng preview; không "
+                           "chép dữ liệu file vào câu trả lời."),
         "records": (records, "Xem các dòng cụ thể của một entity (vd. vài đơn hàng, sản phẩm) kèm thuộc tính của "
                              "entity cha; có lọc, sắp xếp, phân trang. Không dùng để đếm (dùng query)."),
         "values": (values, "Giá trị có thật của một dimension (vd. danh mục, thương hiệu, nước), số dòng mỗi giá "

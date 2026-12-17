@@ -1,0 +1,680 @@
+% Báo cáo cuối kỳ. Biên dịch bằng pdfLaTeX trên Overleaf; ảnh để trong thư mục img/
+% (ảnh từ docs/week04/img và docs/week05/img).
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage[a4paper,margin=1.8cm]{geometry}
+\usepackage{graphicx}
+\usepackage[table]{xcolor}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,babel,svg.path}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{nosep,leftmargin=1.4em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{3em} % tránh dòng tràn lề vì tên lệnh dài
+\captionsetup{font=small,labelfont=bf}
+
+% Bảng có đường kẻ, dòng tiêu đề tô nền xám nhạt
+\renewcommand{\arraystretch}{1.3}
+\setlength{\arrayrulewidth}{0.5pt}
+\definecolor{headgray}{gray}{0.90}
+
+% Mã nguồn trong dòng: giữ nguyên dấu _ { } [ ]
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% Ảnh chụp màn hình: \shot{file}{chú thích}{nhãn}{chiều cao tối đa, tính theo \textheight}
+\newcommand{\shot}[4]{%
+  \begin{figure}[H]
+    \centering
+    \fbox{\includegraphics[width=0.85\linewidth,height=#4\textheight,keepaspectratio]{img/#1}}
+    \caption{#2}
+    \label{#3}
+  \end{figure}}
+
+% Màu sơ đồ
+\definecolor{cData}{RGB}{222,235,250}
+\definecolor{cCrawl}{RGB}{253,236,214}
+\definecolor{cDb}{RGB}{220,242,222}
+\definecolor{cMcp}{RGB}{236,226,246}
+\definecolor{cChat}{RGB}{214,240,244}
+\definecolor{cLlm}{RGB}{250,224,224}
+\definecolor{cYaml}{RGB}{255,247,204}
+\definecolor{stepblue}{RGB}{225,236,250}
+\definecolor{stopline}{RGB}{220,110,20}
+
+% Logo các phần mềm (Simple Icons, CC0; LibreChat lấy từ repo của dự án)
+\input{logos.tex}
+\newcommand{\logo}[1]{\raisebox{-0.06cm}{\usebox{#1}}\,}
+\newcommand{\logoLibreChat}{\raisebox{-0.06cm}{\includegraphics[height=0.32cm]{img/librechat.png}}\,}
+
+
+\begin{document}
+
+% ---------------- Tiêu đề ----------------
+\begin{center}
+  {\LARGE\bfseries BÁO CÁO CUỐI KỲ}\\[4pt]
+  {\large Chat app hỏi đáp dữ liệu bằng LLM tool calling và MCP}\\[8pt]
+  Lê Đức Chính \quad$|$\quad Ngày 18/12/2026
+\end{center}
+\vspace{-4pt}
+\noindent\rule{\linewidth}{0.6pt}
+
+\subsection*{Tóm tắt}
+
+Đề tài xây dựng một hệ thống hỏi đáp dữ liệu bằng ngôn ngữ tự nhiên, trong đó mô hình ngôn ngữ lớn (LLM) không trực
+tiếp sinh truy vấn SQL mà chỉ gọi các công cụ (tool) được định nghĩa và kiểm soát trước thông qua giao thức Model
+Context Protocol (MCP). Hệ thống được triển khai cục bộ gồm ba thành phần: giao diện LibreChat, các MCP server và
+cơ sở dữ liệu PostgreSQL. Dữ liệu được nạp từ BigQuery công khai.
+
+So với đợt trình diễn giữa kỳ (27/11/2026), đề tài có ba kết quả chính. Thứ nhất, chatbot dữ liệu quảng cáo được bổ
+sung cơ chế xử lý kết quả lớn: phân trang có bộ đệm, xuất toàn bộ kết quả ra tệp CSV, tự động chia truy vấn theo vùng
+và trả lời theo từng phần khi truy vấn vượt ngưỡng thời gian. Thứ hai, phần dùng chung được tổng quát hóa thành
+\textbf{datakit}, một lõi xử lý (engine) độc lập với bộ dữ liệu: mỗi bộ dữ liệu chỉ được mô tả bằng một tệp YAML, từ
+đó engine sinh ra công cụ MCP và truy vấn SQL. Engine đã được áp dụng cho ba bộ dữ liệu BigQuery khác nhau. Thứ ba,
+nhằm dựng chatbot cho bộ dữ liệu mới mà không phải làm lại từ đầu, đề tài xây dựng một bộ công cụ hỗ trợ cho
+trợ lý lập trình Claude Code (skill, agent, rule, hook) bao phủ các công đoạn của dự án; nhờ đó bộ dữ liệu thứ ba được
+dựng hoàn chỉnh với ít thao tác thủ công nhất: người dùng chỉ khởi chạy quy trình và duyệt mô hình dữ liệu.
+
+% ---------------- 1. Đặt vấn đề ----------------
+\section{Đặt vấn đề}
+\label{sec:problem}
+
+Nhu cầu đặt ra là truy vấn dữ liệu của một hệ thống bằng ngôn ngữ tự nhiên và nhận lại số liệu chính xác. Hai cách
+làm phổ biến đều có hạn chế. Nếu để mô hình tự sinh SQL và chạy trực tiếp trên cơ sở dữ liệu, kết quả khó kiểm soát:
+truy vấn có thể sai ngữ nghĩa, tốn tài nguyên hoặc thay đổi dữ liệu. Nếu mỗi ứng dụng tự tích hợp riêng với nguồn
+dữ liệu, phần tích hợp không dùng lại được.
+
+Đề tài chọn hướng tiếp cận sau. Mô hình \textbf{không viết SQL}; nó chỉ chọn tham số từ các danh mục cố định của công
+cụ MCP. Mã nguồn của công cụ kiểm tra tham số, dựng truy vấn từ các mẫu đã viết sẵn và thực thi với quyền chỉ đọc. Mọi
+phép tính được thực hiện trong SQL thay vì để mô hình tự tính, nhờ đó từng con số có thể kiểm chứng bằng truy vấn viết
+tay độc lập. Ngoài tính đúng đắn, hệ thống cần đáp ứng bốn yêu cầu: thời gian phản hồi phù hợp với hội thoại; dùng lại
+được cho các ứng dụng AI khác (nhờ chuẩn MCP); dùng lại được cho các bộ dữ liệu khác (nhờ datakit,
+Mục~\ref{sec:datakit}); và dựng được chatbot cho bộ dữ liệu mới với ít thao tác thủ công nhất (nhờ bộ công cụ hỗ trợ
+cho Claude Code, Mục~\ref{sec:aikit}).
+
+% ---------------- 2. Kiến trúc ----------------
+\section{Kiến trúc hệ thống}
+\label{sec:arch}
+
+Hình~\ref{fig:arch} trình bày kiến trúc tổng thể. Chỉ thành phần nạp dữ liệu truy cập BigQuery; các MCP server truy cập
+cơ sở dữ liệu cục bộ với quyền chỉ đọc.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    box/.style={draw, rounded corners=3pt, align=center, font=\small, text width=3.6cm,
+                minimum height=12mm, inner sep=4pt},
+    arr/.style={-{Stealth[length=2.4mm]}, thick},
+    both/.style={{Stealth[length=2.4mm]}-{Stealth[length=2.4mm]}, thick},
+    lab/.style={font=\scriptsize, align=center, text=black!75}
+  ]
+  % Hàng 1: nguồn và nạp dữ liệu
+  \node[box, fill=cData]  (bq)      at (0,0)    {\logo{\logoGooglebigquery}\textbf{BigQuery}\\ dữ liệu công khai};
+  \node[box, fill=cCrawl] (crawler) at (6.0,0)  {\logo{\logoPython}\textbf{Crawler Python}\\ (ads) / \textbf{datakit}\\ (dataset khác)};
+  \node[box, fill=cCrawl] (parquet) at (12.0,0) {\textbf{File Parquet local}};
+  % Hàng 2: database
+  \node[box, fill=cDb, text width=15.2cm] (pg) at (6.0,-2.8)
+    {\logo{\logoPostgresql}\textbf{PostgreSQL local}\\ ads: advertisers $\cdot$ creatives $\cdot$ creative\_regions $\cdot$ \textbf{ad\_facts}\\
+     datakit: ds\_thelook $\cdot$ ds\_political\_ads $\cdot$ ds\_sf\_bikeshare};
+  % Hàng 3: chat
+  \node[box, fill=cLlm]  (llm) at (0,-5.8)    {\logo{\logoDeepseek}\textbf{LLM API}\\ DeepSeek\\ (key chỉ ở server)};
+  \node[box, fill=cChat] (lc)  at (6.0,-5.8)  {\logoLibreChat\textbf{LibreChat}\\ giao diện chat\\ (cổng 3080)};
+  \node[box, fill=cMcp]  (mcp) at (12.0,-5.8) {\logo{\logoModelcontextprotocol}\textbf{4 MCP server}\\ dac-ads: 4 tool\\ 3 server datakit: 5 tool chung};
+  % Hàng 4: người dùng
+  \node[box, text width=2.6cm] (user) at (6.0,-8.6) {\textbf{Người dùng}};
+
+  % Mũi tên
+  \draw[arr] (bq) -- node[lab, above] {ads: quét 1 lần\\ 73,8 GB}
+                     node[lab, below] {dataset khác:\\ 0 byte} (crawler);
+  \draw[arr] (crawler) -- (parquet);
+  \draw[arr] (parquet.south) -- node[lab, right] {COPY, UPSERT} (parquet.south |- pg.north);
+  \draw[arr] (mcp.north) -- node[lab, right, pos=0.7] {SQL chỉ đọc\\ (role ads\_reader)} (mcp.north |- pg.south);
+  \draw[both] (lc) -- node[lab, above] {MCP qua\\ HTTP} (mcp);
+  \draw[both] (llm) -- node[lab, above] {tool\\ calling} (lc);
+  \draw[both] (user) -- node[lab, right, pos=0.2] {câu hỏi / câu trả lời} (lc);
+
+  % Khung Docker Compose
+  \begin{scope}[on background layer]
+    \node[draw=black!50, dashed, rounded corners=5pt, inner sep=7pt,
+          fit=(lc) (mcp), label={[font=\scriptsize, text=black!60]below right:\logo{\logoDocker}Docker Compose}] {};
+  \end{scope}
+\end{tikzpicture}
+\caption{Kiến trúc hệ thống. Chỉ phần nạp dữ liệu gọi BigQuery; các MCP server chỉ đọc database local.}
+\label{fig:arch}
+\end{figure}
+
+Kiến trúc tuân theo hai nguyên tắc:
+
+\begin{itemize}
+  \item \textbf{Tách chi phí BigQuery khỏi hội thoại.} Dữ liệu nguồn chỉ được đọc một lần và lưu thành tệp Parquet
+        cục bộ; việc nạp lại cơ sở dữ liệu chỉ đọc từ tệp này. Do đó các câu hỏi trong hội thoại không phát sinh chi
+        phí truy vấn BigQuery.
+  \item \textbf{Phân tách trách nhiệm.} Thành phần nạp dữ liệu đảm nhận chất lượng dữ liệu, MCP server đảm nhận truy
+        vấn an toàn, LibreChat đảm nhận giao diện và việc gọi mô hình. Thay đổi mô hình ngôn ngữ chỉ cần sửa cấu hình
+        LibreChat, không ảnh hưởng tới công cụ.
+\end{itemize}
+
+\subsection{Luồng xử lý một câu hỏi}
+
+Hình~\ref{fig:flow} mô tả một lượt hỏi đáp. Mô hình chỉ đề xuất lời gọi công cụ; việc thực thi do LibreChat và MCP
+server đảm nhận.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    head/.style={draw, rounded corners=3pt, align=center, font=\small\bfseries, minimum width=2.9cm,
+                 minimum height=9mm},
+    msg/.style={-{Stealth[length=2.2mm]}, thick},
+    ret/.style={-{Stealth[length=2.2mm]}, thick, dashed},
+    lab/.style={font=\scriptsize, align=center, fill=white, inner sep=1.5pt}
+  ]
+  \def\xU{0}\def\xC{3.6}\def\xL{7.2}\def\xM{10.8}\def\xP{14.4}
+  \node[head]               (hU) at (\xU,0) {Người dùng};
+  \node[head, fill=cChat]   (hC) at (\xC,0) {\logoLibreChat LibreChat};
+  \node[head, fill=cLlm]    (hL) at (\xL,0) {\logo{\logoDeepseek}LLM};
+  \node[head, fill=cMcp]    (hM) at (\xM,0) {\logo{\logoModelcontextprotocol}MCP server};
+  \node[head, fill=cDb]     (hP) at (\xP,0) {\logo{\logoPostgresql}PostgreSQL};
+  \foreach \x in {\xU,\xC,\xL,\xM,\xP} \draw[black!35, dashed] (\x,-0.5) -- (\x,-10.3);
+
+  \draw[msg] (\xU,-1.4) -- node[lab, above] {(1) ``Top 5 nhà\\ quảng cáo ở Đức?''} (\xC,-1.4);
+  \draw[msg] (\xC,-2.0) -- node[lab, above] {(2) câu hỏi, lịch sử\\ chat, mô tả tool} (\xL,-2.0);
+  \draw[ret] (\xL,-3.0) -- node[lab, above] {(3) gọi \texttt{ads\_stats}\\ (top 5 advertiser, DE)} (\xC,-3.0);
+  \draw[msg] (\xC,-4.0) -- node[lab, above, pos=0.7] {(4) call\_tool qua HTTP} (\xM,-4.0);
+  \draw[msg] (\xM,-5.0) -- node[lab, above] {(5) SELECT có\\ tham số} (\xP,-5.0);
+  \draw[ret] (\xP,-5.9) -- node[lab, above] {(6) các dòng kết quả} (\xM,-5.9);
+  \draw[ret] (\xM,-6.9) -- node[lab, above, pos=0.25] {(7) JSON: rows, page,\\ share\_percent, note} (\xC,-6.9);
+  \draw[msg] (\xC,-7.9) -- node[lab, above] {(8) kết quả tool} (\xL,-7.9);
+  \draw[ret] (\xL,-8.9) -- node[lab, above] {(9) câu trả lời\\ (bảng + phạm vi)} (\xC,-8.9);
+  \draw[ret] (\xC,-9.9) -- node[lab, above] {(10) hiển thị, kèm ô\\ ``Ran ads\_stats''} (\xU,-9.9);
+\end{tikzpicture}
+\caption{Một lượt hỏi đáp. Mô hình không chạy SQL; nó chỉ đề xuất lời gọi tool, LibreChat gọi MCP server và gửi
+kết quả lại cho mô hình diễn giải. Nét liền là yêu cầu, nét đứt là kết quả trả về.}
+\label{fig:flow}
+\end{figure}
+
+% ---------------- 3. Chatbot quảng cáo ----------------
+\section{Chatbot dữ liệu quảng cáo}
+\label{sec:ads}
+
+\subsection{Dữ liệu}
+
+{\small
+\begin{tabularx}{\linewidth}{|P{3.4cm}|L|}
+\hline
+\rowcolor{headgray} \textbf{Hạng mục} & \textbf{Nội dung} \\
+\hline
+Nguồn & Google Ads Transparency Center (BigQuery công khai), $\sim$73 GB mỗi lần quét, không phân vùng (partition) \\
+\hline
+Phạm vi & 3 vùng DE, FR, ES; các quảng cáo có thời gian hiển thị giao với tháng 10/2026 \\
+\hline
+Đã nạp & 1,17 triệu nhà quảng cáo, 37,4 triệu creative, 45,5 triệu bản ghi vùng; cơ sở dữ liệu 17 GB \\
+\hline
+\end{tabularx}
+}
+
+\subsection{Thiết kế công cụ}
+
+MCP server \code{dac-ads} cung cấp bốn công cụ chỉ đọc. Công cụ được phân chia theo kiểu kết quả trả về, không theo
+từng câu hỏi cụ thể, nhờ đó một số ít công cụ có thể biểu diễn nhiều loại câu hỏi.
+
+{\small
+\begin{tabularx}{\linewidth}{|P{2cm}|L|P{5.2cm}|}
+\hline
+\rowcolor{headgray} \textbf{Công cụ} & \textbf{Chức năng} & \textbf{Ví dụ câu hỏi} \\
+\hline
+\code{data_info} & Phạm vi dữ liệu, lần nạp gần nhất, danh sách thông tin không có trong nguồn &
+  ``Dữ liệu cập nhật đến khi nào?'' \\
+\hline
+\code{ads_stats} & Thống kê (đếm, xếp hạng, tỷ lệ, chuỗi thời gian) ghép từ 5 thước đo $\times$ 19 chiều nhóm $\times$
+  22 bộ lọc & ``Top 5 nhà quảng cáo ở Đức?'' \\
+\hline
+\code{ads_export} & Cùng tham số với \code{ads_stats}, xuất toàn bộ kết quả ra tệp CSV và trả về đường dẫn tải
+  (tối đa 1 triệu dòng) & ``Xuất tất cả nhà quảng cáo ở Đức'' \\
+\hline
+\code{ads_lookup} & Tra cứu nhà quảng cáo và danh sách creative kèm đường dẫn tới quảng cáo gốc &
+  ``3 quảng cáo video mới nhất của Booking ở Pháp'' \\
+\hline
+\end{tabularx}
+}
+
+Với \code{ads_stats}, mô hình chỉ chọn tên trong danh mục. Mã nguồn kiểm tra từng tham số, ghép SQL từ các mẫu viết
+sẵn và truyền giá trị của người dùng dưới dạng tham số truy vấn (Hình~\ref{fig:stats}). Mọi công cụ đọc từ bảng phẳng
+\code{ad_facts} (mỗi dòng là một creative tại một vùng, đã gắn sẵn thuộc tính của creative và nhà quảng cáo), nên
+không cần phép nối giữa các bảng gốc.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    stage/.style={draw, rounded corners=3pt, align=center, font=\footnotesize, text width=2.6cm,
+                 minimum height=15mm, inner sep=3pt},
+    arr/.style={-{Stealth[length=2.2mm]}, thick},
+    lab/.style={font=\scriptsize, align=center, text=black!75}
+  ]
+  \node[stage, fill=cLlm]  (s1) at (0,0)     {\textbf{Mô hình chọn}\\ measure, group\_by,\\ filters, limit};
+  \node[stage, fill=cMcp]  (s2) at (3.45,0)  {\textbf{Kiểm tra}\\ theo danh mục\\ (5 / 19 / 22 mục)};
+  \node[stage, fill=cMcp]  (s3) at (6.9,0)   {\textbf{Ghép SQL}\\ từ mẫu viết sẵn,\\ giá trị là tham số};
+  \node[stage, fill=cDb]   (s4) at (10.35,0) {\textbf{Chạy SQL}\\ trên \texttt{ad\_facts},\\ chỉ đọc, $\le$ 50 s};
+  \node[stage, fill=cChat] (s5) at (13.8,0)  {\textbf{Trả JSON}\\ rows, page,\\ share\_percent};
+  \draw[arr] (s1) -- (s2);
+  \draw[arr] (s2) -- (s3);
+  \draw[arr] (s3) -- (s4);
+  \draw[arr] (s4) -- (s5);
+  \draw[arr, dashed] (s2.south) -- ++(0,-0.6) -| (s1.south);
+  \node[lab, text width=5cm, anchor=north] at (1.725,-1.5)
+    {tham số sai: trả lỗi kèm giá trị hợp lệ,\\ mô hình gọi lại};
+\end{tikzpicture}
+\caption{Các bước bên trong \texttt{ads\_stats}. Mô hình không viết SQL, nên không thể truy vấn ngoài các mẫu đã kiểm tra.}
+\label{fig:stats}
+\end{figure}
+
+\subsection{Kết quả dài: phân trang và xuất tệp CSV}
+\label{sec:long}
+
+Kết quả có thể rất dài (danh sách nhà quảng cáo tại Đức gồm 818.952 dòng), nên hệ thống tách hai nhu cầu. Để đọc
+trong hội thoại, kết quả được phân trang 50 dòng có bộ đệm, với số dòng bỏ qua tối đa 1.000 (Hình~\ref{fig:page1},
+\ref{fig:page2}). Để lấy toàn bộ, công cụ \code{ads_export} nhận cùng tham số với \code{ads_stats}, ghi kết quả ra
+tệp CSV bằng lệnh \code{COPY} (tối đa 1 triệu dòng) và chỉ trả đường dẫn tải cho mô hình; toàn bộ danh sách tại Đức
+được xuất thành tệp 44 MB trong khoảng 16 giây. Khi kết quả vượt quá một trang, mô hình trả trang đầu và để người
+dùng chọn xem tiếp, xuất CSV hoặc thu hẹp bộ lọc (Hình~\ref{fig:long}, \ref{fig:export}, \ref{fig:deep}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    box/.style={draw, rounded corners=3pt, align=center, font=\footnotesize, minimum height=13mm, inner sep=3pt},
+    arr/.style={-{Stealth[length=2.2mm]}, thick},
+    lab/.style={font=\scriptsize, align=center, text=black!75}
+  ]
+  \node[box, fill=cChat, text width=3.0cm] (q)  at (0,0)     {\textbf{Câu hỏi có kết quả dài}\\ vd. 818.952 nhà\\ quảng cáo tại Đức};
+  \node[box, fill=cLlm,  text width=3.6cm] (c1) at (5.0,2.1)  {người dùng\\ yêu cầu tệp};
+  \node[box, fill=cLlm,  text width=3.6cm] (c2) at (5.0,0)    {vượt quá một trang,\\ chưa nói cách nhận};
+  \node[box, fill=cLlm,  text width=3.6cm] (c3) at (5.0,-2.1) {vượt giới hạn phân trang\\ (sau dòng 1.050)};
+  \node[box, fill=cDb,   text width=5.0cm] (r1) at (11.0,2.1)  {\textbf{\texttt{ads\_export}}\\ tệp CSV ($\le$ 1 triệu dòng) + link tải};
+  \node[box, fill=cMcp,  text width=5.0cm] (r2) at (11.0,0)    {\textbf{Trang đầu (50 dòng)}\\ + 3 lựa chọn: xem tiếp / CSV / lọc};
+  \node[box, fill=cMcp,  text width=5.0cm] (r3) at (11.0,-2.1) {\textbf{Hỏi người dùng}\\ xuất CSV hay thu hẹp bộ lọc};
+  \draw[arr] (q.east) -- ++(0.5,0) |- (c1.west);
+  \draw[arr] (q.east) -- (c2.west);
+  \draw[arr] (q.east) -- ++(0.5,0) |- (c3.west);
+  \draw[arr] (c1) -- (r1);
+  \draw[arr] (c2) -- (r2);
+  \draw[arr] (c3) -- (r3);
+  \draw[arr, dashed] (r2.north) -- node[lab, right] {chọn xuất CSV} (r2.north |- r1.south);
+\end{tikzpicture}
+\caption{Xử lý kết quả dài: người dùng quyết định cách nhận kết quả. Tệp CSV được ghi trực tiếp từ PostgreSQL; mô
+hình chỉ nhận đường dẫn tải, số dòng và năm dòng đầu.}
+\label{fig:long}
+\end{figure}
+
+\subsection{Truy vấn nặng: chia nhỏ theo ba tầng}
+
+Mỗi truy vấn có ngưỡng 50 giây, vì LibreChat ngắt lời gọi công cụ sau 60 giây. Truy vấn vượt ngưỡng được xử lý
+theo ba tầng (Hình~\ref{fig:tiers}); ví dụ tầng thứ nhất được minh họa ở Hình~\ref{fig:split1}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    tier/.style={draw, rounded corners=3pt, align=center, font=\footnotesize, text width=4.3cm,
+                 minimum height=17mm, inner sep=4pt},
+    arr/.style={-{Stealth[length=2.2mm]}, thick},
+    lab/.style={font=\scriptsize, align=center, text=black!75}
+  ]
+  \node[tier, fill=cMcp]  (t1) at (0,0)    {\textbf{Tầng 1: tự chia theo vùng}\\ chạy DE, FR, ES riêng rồi ghép;\\ trả đủ trong một lượt};
+  \node[tier, fill=cChat] (t2) at (6.2,0)  {\textbf{Tầng 2: trả lời từng phần}\\ quá 50 s: trả phần 1, người\\ dùng gõ ``tiếp'' / ``tất cả''};
+  \node[tier, fill=cLlm]  (t3) at (12.4,0) {\textbf{Tầng 3: gợi ý thu hẹp}\\ một phần vẫn quá 50 s:\\ gợi ý 2--3 cách thu hẹp};
+  \draw[arr] (t1) -- node[lab, above] {vẫn quá\\ chậm} (t2);
+  \draw[arr] (t2) -- node[lab, above] {một phần} node[lab, below] {vẫn quá\\ chậm} (t3);
+\end{tikzpicture}
+\caption{Xử lý câu quá nặng. Ở tầng 2, server ghi rõ số nào cộng được giữa các phần, để mô hình không ghép sai
+(Hình~\ref{fig:part1}, \ref{fig:partall}).}
+\label{fig:tiers}
+\end{figure}
+
+% ---------------- 4. datakit ----------------
+\section{datakit: engine dùng chung cho mọi bộ dữ liệu}
+\label{sec:datakit}
+
+Chatbot dữ liệu quảng cáo được viết riêng cho một bộ dữ liệu, nên mỗi bộ dữ liệu mới đòi hỏi viết lại công cụ, truy
+vấn và hướng dẫn cho mô hình từ đầu. datakit tách phần dùng chung thành một lõi xử lý (engine) không chứa thông tin
+riêng của bất kỳ bộ dữ liệu nào; tính độc lập này được kiểm soát bằng một bài kiểm thử tự động. Mỗi bộ dữ liệu chỉ cần
+được mô tả trong tệp \code{model.yaml}, gồm thực thể (bảng và khóa), quan hệ, thước đo và chiều nhóm; engine đọc tệp
+này để sinh công cụ MCP, hướng dẫn cho mô hình và truy vấn SQL (Hình~\ref{fig:datakit}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    stage/.style={draw, rounded corners=3pt, align=center, font=\footnotesize, text width=3.3cm,
+                 minimum height=16mm, inner sep=3pt},
+    arr/.style={-{Stealth[length=2.2mm]}, thick},
+    lab/.style={font=\scriptsize, align=center, text=black!75}
+  ]
+  \node[stage, fill=cYaml] (y)  at (4.3,2.3)  {\textbf{model.yaml}\\ bảng, quan hệ,\\ thước đo, chiều nhóm};
+  \node[stage, fill=cLlm]  (s1) at (0,0)      {\textbf{Mô hình chọn}\\ thước đo $\times$ chiều\\ $\times$ bộ lọc};
+  \node[stage, fill=cMcp]  (s2) at (4.3,0)    {\textbf{Compiler}\\ tìm đường JOIN,\\ chống đếm trùng};
+  \node[stage, fill=cDb]   (s3) at (8.6,0)    {\textbf{SQL có tham số}\\ chạy chỉ đọc\\ trên ds\_<tên>};
+  \node[stage, fill=cChat] (s4) at (12.9,0)   {\textbf{Trả JSON}\\ rows, page, note};
+  \draw[arr] (s1) -- (s2);
+  \draw[arr] (s2) -- (s3);
+  \draw[arr] (s3) -- (s4);
+  \draw[arr] (y) -- (s2);
+  \draw[arr] (y.west) -| node[lab, above, pos=0.25] {mô tả tool,\\ hướng dẫn} (s1.north);
+\end{tikzpicture}
+\caption{datakit: cùng một engine cho mọi dataset, chỉ khác file \texttt{model.yaml}.}
+\label{fig:datakit}
+\end{figure}
+
+Engine cung cấp năm công cụ chung: \code{describe} (mô tả dữ liệu), \code{query} (thống kê), \code{export} (xuất CSV),
+\code{records} (xem bản ghi) và \code{values} (tra giá trị của một chiều). Khi truy vấn cần nối nhiều bảng, trình biên
+dịch loại trùng trước khi tổng hợp, để một bản ghi không bị đếm nhiều lần. Engine đã được áp dụng cho ba bộ dữ liệu
+BigQuery; việc tải dữ liệu dùng API đọc bảng miễn phí nên không phát sinh byte truy vấn nào.
+
+{\small
+\begin{tabularx}{\linewidth}{|P{4.6cm}|P{5cm}|L|}
+\hline
+\rowcolor{headgray} \textbf{Bộ dữ liệu} & \textbf{Nội dung} & \textbf{Đặc điểm cần xử lý} \\
+\hline
+\code{thelook_ecommerce} & thương mại điện tử, 7 bảng, 125 nghìn đơn hàng & nối nhiều bảng, giá trị tiền, đếm trùng \\
+\hline
+\code{google_political_ads} & quảng cáo chính trị, 4 bảng, 1,64 triệu quảng cáo &
+  khóa gồm nhiều cột; nhiều loại tiền tệ không được cộng lẫn \\
+\hline
+\code{san_francisco_bikeshare} & xe đạp công cộng, 1,95 triệu chuyến &
+  hai giai đoạn ghi dữ liệu khác nhau; dựng hoàn toàn bằng skill \code{/dataset-onboard} \\
+\hline
+\end{tabularx}
+}
+
+% ---------------- 5. Bộ công cụ AI ----------------
+\section{Bộ công cụ hỗ trợ cho Claude Code}
+\label{sec:aikit}
+
+\subsection{Khái niệm}
+
+\textbf{Claude Code} là trợ lý lập trình dựa trên AI, hoạt động trong terminal hoặc VS Code, có thể đọc mã nguồn,
+sửa tệp và chạy lệnh theo yêu cầu. Mặc định, Claude Code không nắm được quy trình riêng của dự án, chẳng hạn thứ tự
+các bước, lệnh nào phát sinh chi phí, dữ liệu nào không được đưa vào kho mã. Bộ công cụ hỗ trợ là tập các tệp trong
+thư mục \code{.claude/} của kho mã, quy định cách Claude Code làm việc theo quy trình đó. Bộ công cụ gồm bốn loại thành
+phần:
+
+{\small
+\begin{tabularx}{\linewidth}{|P{1.4cm}|L|P{2.3cm}|P{5cm}|}
+\hline
+\rowcolor{headgray} \textbf{Loại} & \textbf{Định nghĩa} & \textbf{Tương tự} & \textbf{Ví dụ trong dự án} \\
+\hline
+\textbf{Skill} & Tệp mô tả một quy trình nhiều bước, được gọi bằng lệnh \texttt{/}\textit{tên}; Claude thực hiện tuần tự và
+  dừng lại ở các điểm cần con người quyết định & Sổ tay quy trình &
+  \code{/dataset-onboard thelook}: dựng chatbot cho một bộ dữ liệu từ đầu đến cuối \\
+\hline
+\textbf{Agent} & Một phiên Claude độc lập với hướng dẫn và quyền hạn riêng (được đọc tệp nào, chạy lệnh nào); nhận
+  nhiệm vụ và trả về báo cáo. Do chạy tách biệt, agent không bị ảnh hưởng bởi ngữ cảnh của phiên chính &
+  Người kiểm tra chéo &
+  \code{reconcile-writer} viết truy vấn đối chiếu mà không được đọc mã nguồn của engine, nên lỗi của engine không
+  lan sang truy vấn đối chiếu \\
+\hline
+\textbf{Rule} & Quy tắc viết bằng ngôn ngữ tự nhiên kèm lý do, được nạp vào ngữ cảnh (2 rule luôn được nạp, 3 rule
+  chỉ nạp khi sửa tệp liên quan); lý do giúp Claude áp dụng cho cả tình huống chưa gặp & Nội quy &
+  ``Truy vấn tính phí phải chạy thử (dry run) trước, báo dung lượng quét và chỉ thực hiện khi người dùng đồng ý'' \\
+\hline
+\textbf{Hook} & Chương trình chạy tự động trước hoặc sau mỗi lệnh Claude định thực hiện; có thể chặn lệnh hoặc yêu
+  cầu người dùng phê duyệt, không phụ thuộc việc Claude có tuân theo quy tắc hay không & Khóa cửa (rule chỉ là biển
+  báo) & Lệnh có \code{--execute} (truy vấn tính phí) cần phê duyệt; chặn đưa tệp \code{.env} vào git \\
+\hline
+\end{tabularx}
+}
+
+Rule và hook bổ sung cho nhau: rule giải thích lý do và bao quát cả những trường hợp không kiểm tra tự động được;
+hook bảo đảm các trường hợp kiểm tra tự động được không bao giờ bị bỏ sót (Hình~\ref{fig:hook}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    box/.style={draw, rounded corners=3pt, align=center, font=\footnotesize, minimum height=11mm, inner sep=3pt},
+    arr/.style={-{Stealth[length=2.2mm]}, thick},
+    lab/.style={font=\scriptsize, align=center, text=black!75}
+  ]
+  \node[box, fill=cYaml, text width=3.2cm] (rule) at (0,2.0) {\textbf{Rule}: quy tắc kèm lý do,\\ nạp vào ngữ cảnh};
+  \node[box, fill=cChat, text width=3.2cm] (cl)   at (0,0)   {\logo{\logoClaude}\textbf{Claude Code}\\ định chạy một lệnh};
+  \node[box, fill=cLlm,  text width=3.0cm] (hook) at (4.6,0) {\textbf{Hook} kiểm tra\\ lệnh trước khi chạy};
+  \node[box, fill=cDb,   text width=5.2cm] (ok)   at (10.4,1.6)  {cho phép chạy};
+  \node[box, fill=cCrawl,text width=5.2cm] (ask)  at (10.4,0)    {yêu cầu người dùng phê duyệt\\ (truy vấn tính phí, xóa volume)};
+  \node[box, fill=cLlm,  text width=5.2cm] (deny) at (10.4,-1.6) {chặn\\ (đưa tệp \texttt{.env} vào git)};
+  \draw[arr] (rule) -- node[lab, right] {định hướng quyết định} (cl);
+  \draw[arr] (cl) -- (hook);
+  \draw[arr] (hook.east) -- ++(0.5,0) |- (ok.west);
+  \draw[arr] (hook.east) -- (ask.west);
+  \draw[arr] (hook.east) -- ++(0.5,0) |- (deny.west);
+\end{tikzpicture}
+\caption{Rule định hướng quyết định của Claude; hook kiểm tra mọi lệnh trước khi chạy, không phụ thuộc việc Claude có
+tuân theo rule hay không.}
+\label{fig:hook}
+\end{figure}
+
+\subsection{Bài toán và mục tiêu}
+
+\textbf{Bài toán:} datakit giúp không phải viết lại mã nguồn cho từng bộ dữ liệu, nhưng dựng chatbot cho một bộ dữ
+liệu mới vẫn gồm nhiều bước thủ công (khảo sát nguồn, viết mô hình dữ liệu, nạp dữ liệu, đối chiếu số liệu, triển
+khai, đánh giá). Làm tay từng bước dễ bỏ sót bước hoặc chạy nhầm lệnh tốn phí BigQuery.
+
+\textbf{Mục tiêu:} dựng chatbot cho bộ dữ liệu mới với ít thao tác thủ công nhất, không phải làm lại từ đầu. Claude
+Code thực hiện các bước theo quy trình; người dùng chỉ khởi chạy và duyệt tại các điểm cần con người quyết định (mô
+hình dữ liệu, chi phí). Lệnh tốn phí luôn cần phê duyệt, và số liệu được kiểm tra bởi các agent độc lập.
+
+\subsection{Phương pháp xây dựng}
+
+Nguyên tắc xây dựng là \textbf{thực hiện thủ công trước, chỉ đóng gói những gì lặp lại, và mọi thành phần đều phải
+được dùng trong thực tế}.
+
+Hình~\ref{fig:method} tóm tắt bốn giai đoạn xây dựng.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    box/.style={draw, rounded corners=3pt, align=center, font=\footnotesize, text width=3.4cm,
+                minimum height=24mm, inner sep=3pt},
+    arr/.style={-{Stealth[length=2.2mm]}, thick},
+    lab/.style={font=\scriptsize, align=center, text=black!75}
+  ]
+  \node[box, fill=cCrawl] (s1) at (0,0)    {\textbf{1. Làm thủ công}\\ dựng \texttt{thelook},\\ ghi lại các bước\\ $\rightarrow$ viết skill};
+  \node[box, fill=cMcp]   (s2) at (4.25,0) {\textbf{2. Dùng skill}\\ dựng \texttt{political\_ads}\\ dễ sai $\rightarrow$ agent\\ quy định $\rightarrow$ rule\\ rủi ro lớn $\rightarrow$ hook};
+  \node[box, fill=cChat]  (s3) at (8.5,0)  {\textbf{3. Mở rộng}\\ crawl dữ liệu, công cụ\\ MCP, LibreChat,\\ triển khai};
+  \node[box, fill=cDb]    (s4) at (12.75,0){\textbf{4. Đánh giá}\\ dựng \texttt{sf\_bikeshare}\\ trong phiên mới,\\ ít thao tác thủ công};
+  \draw[arr] (s1) -- (s2);
+  \draw[arr] (s2) -- (s3);
+  \draw[arr] (s3) -- (s4);
+  \draw[arr, dashed] (s4.south) -- ++(0,-0.5) -| node[lab, below, pos=0.25] {lỗi phát hiện khi sử dụng được bổ sung vào bộ công cụ} (s2.south);
+\end{tikzpicture}
+\caption{Các giai đoạn xây dựng bộ công cụ: làm thủ công trước, chỉ đóng gói những gì lặp lại.}
+\label{fig:method}
+\end{figure}
+
+\subsection{Thành phần}
+
+{\small
+\begin{tabularx}{\linewidth}{|P{1.4cm}|P{0.7cm}|L|}
+\hline
+\rowcolor{headgray} \textbf{Loại} & \textbf{Số} & \textbf{Danh sách} \\
+\hline
+Skill & 8 & Cho bộ dữ liệu: \code{dataset-onboard} (dựng chatbot), \code{datakit-extend} (bổ sung chức năng cho
+  engine), \code{dataset-discover} (tìm câu hỏi chưa trả lời được), \code{dataset-eval} (đánh giá). Cho các công đoạn
+  khác: \code{crawl-data}, \code{mcp-tool}, \code{librechat-tune}, \code{local-deploy} \\
+\hline
+Agent & 8 & Kiểm tra từng bước dựng: \code{model-reviewer} (rà soát mô hình), \code{data-auditor} (rà soát dữ liệu đã
+  nạp), \code{reconcile-writer} (truy vấn đối chiếu), \code{eval-analyst} (phân tích câu trả lời sai). Soạn bộ câu
+  hỏi độc lập: \code{user-questions} (soạn đề), \code{eval-writer} (viết đáp án SQL). Vận hành: \code{mcp-tester}
+  (gọi thử công cụ), \code{stack-doctor} (chẩn đoán sự cố) \\
+\hline
+Rule & 5 & Chi phí BigQuery, dữ liệu cá nhân, tính độc lập của engine, tính trung thực của đánh giá, triển khai Docker
+  cục bộ \\
+\hline
+Hook & 1 & \code{guard.py}: yêu cầu phê duyệt truy vấn tính phí và lệnh xóa volume; chặn đưa \code{.env} vào git;
+  yêu cầu phê duyệt khi sửa mã chatbot quảng cáo; tự chạy kiểm thử sau khi sửa engine \\
+\hline
+\end{tabularx}
+}
+
+Hình~\ref{fig:onboard} mô tả quy trình \texttt{/dataset-onboard <tên> <bảng BigQuery>}. Skill lưu lại trạng thái từng bước nên
+có thể tạm dừng và tiếp tục ở phiên khác. Hàng trên là giai đoạn chuẩn bị dữ liệu; góc phải phía dưới là vòng cải
+tiến, lặp lại cho tới khi đạt yêu cầu.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    font=\footnotesize,
+    box/.style={rounded corners=3pt, align=center, text width=2.65cm, minimum height=1.6cm, inner sep=3pt},
+    stp/.style={box, draw=black!60, fill=stepblue},
+    stop/.style={stp, draw=stopline, line width=1.3pt},
+    done/.style={box, draw=green!50!black, fill=green!8, line width=1pt, double, double distance=1pt},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, black!70},
+    lbl/.style={font=\scriptsize, text=black!70}
+  ]
+  \node[stp] (s1) at (0, 0) {\textbf{1. Profile nguồn}\\miễn phí,\\ che cột cá nhân};
+  \node[stop] (s2) at (3.45, 0) {\textbf{2. Viết model.yaml}\\\textit{model-reviewer}};
+  \node[stp] (s3) at (6.9, 0) {\textbf{3. Tải + nạp}\\0 byte tính tiền};
+  \node[stp] (s4) at (10.35, 0) {\textbf{4. Kiểm dữ liệu}\\\textit{data-auditor}};
+  \node[stp] (s5) at (13.8, 0) {\textbf{5. Đối chiếu số}\\SQL viết tay\\\textit{reconcile-writer}};
+
+  \node[stp] (s6) at (13.8, -2.3)   {\textbf{6. Deploy}\\\textit{local-deploy}\\\textit{stack-doctor}};
+  \node[stop] (s7) at (10.35, -2.3) {\textbf{7. Đánh giá}\\\textbf{trên LibreChat}\\\textit{eval-analyst}};
+  \node[stop] (s8) at (10.35, -4.6) {\textbf{8. Tìm câu}\\\textbf{chưa trả lời được}\\\textit{dataset-discover}};
+  \node[stp] (s9) at (13.8, -4.6)   {\textbf{9. Mở rộng}\\model.yaml / lõi\\\textit{datakit-extend}};
+
+  \node[done] (out) at (3.45, -2.3) {\textbf{Chatbot trên LibreChat}\\5 tool MCP chung};
+
+  \node[stop, text width=0.5cm, minimum height=0.4cm, inner sep=1pt] (lg1) at (-0.95, -4.3) {};
+  \node[lbl, anchor=west, text width=4.6cm] at (lg1.east) {dừng chờ người duyệt};
+  \node[lbl, anchor=west, text width=5.2cm] at (-1.25, -4.9)
+       {\textit{chữ nghiêng}: agent/skill kiểm bước đó};
+
+  \draw[arr] (s1) -- (s2);
+  \draw[arr] (s2) -- (s3);
+  \draw[arr] (s3) -- (s4);
+  \draw[arr] (s4) -- (s5);
+  \draw[arr] (s5) -- (s6);
+  \draw[arr] (s6) -- (s7);
+  \draw[arr] (s7) -- node[lbl, left, align=right] {chưa đạt} (s8);
+  \draw[arr] (s8) -- (s9);
+  \draw[arr] (s9) -- node[lbl, right] {lặp lại} (s6);
+  \draw[arr, green!40!black] (s7) -- node[lbl, above] {đạt} (out);
+\end{tikzpicture}
+\caption{Quy trình \texttt{/dataset-onboard}: chuẩn bị dữ liệu (hàng trên) và vòng cải tiến (góc phải phía dưới).}
+\label{fig:onboard}
+\end{figure}
+
+\subsection{Ứng dụng trong dự án}
+
+\begin{itemize}
+  \item Dựng chatbot cho ba bộ dữ liệu; mở rộng engine theo nhu cầu phát sinh thực tế (khóa gồm nhiều cột, giờ trong
+        ngày và thứ trong tuần, xếp hạng khi nhóm theo hai chiều, trung vị).
+  \item Kiểm tra công cụ MCP sau mỗi lần sửa đổi (agent \code{mcp-tester}) và triển khai lại bằng skill
+        \code{local-deploy}.
+  \item Xây dựng bộ câu hỏi đánh giá độc lập cho chatbot quảng cáo (một agent soạn đề, một agent viết đáp án SQL).
+\end{itemize}
+
+\subsection{Quá trình cải tiến}
+
+Bộ công cụ không hoàn chỉnh ngay từ phiên bản đầu. Mỗi lần sử dụng thực tế làm lộ ra một số lỗi; các cải tiến được rút
+ra từ những lỗi này có thể gộp thành bốn hướng (Hình~\ref{fig:improve}):
+
+\begin{itemize}
+  \item \textbf{Đúc kết kinh nghiệm vào quy trình:} mỗi tình huống quy trình chưa lường trước khi dựng một bộ dữ liệu
+        mới (khóa gồm nhiều cột, mẫu khảo sát lệch, ví dụ của bộ dữ liệu cũ lẫn vào hướng dẫn chung) được bổ sung
+        thành bài học trong skill, để lần sau không phải hướng dẫn lại bằng tay.
+  \item \textbf{Tách người kiểm tra khỏi người thực hiện:} phiên làm việc chính tự kiểm tra thường bỏ sót lỗi của
+        chính nó, và câu hỏi kiểm thử do người viết công cụ soạn dễ thiên lệch theo công cụ. Việc kiểm tra vì vậy được
+        giao cho các agent độc lập: agent soát lỗi theo danh mục, agent soạn đề không biết công cụ làm được gì, agent
+        viết đáp án không đọc mã nguồn.
+  \item \textbf{Kiểm chứng trên dữ liệu thật:} mô tả dữ liệu suy ra từ mẫu khảo sát, cũng như phát hiện của agent, đều
+        có thể sai. Mọi kết luận như vậy được xác nhận lại bằng SQL trên dữ liệu đã nạp trước khi dùng hoặc sửa theo.
+  \item \textbf{Chuyển kiểm tra thủ công thành kiểm thử tự động:} những lỗi có thể phát hiện tự động (hook chặn nhầm hoặc bỏ sót
+        lệnh, thiếu tệp cấu hình khi thêm bộ dữ liệu) được bổ sung kiểm thử hồi quy chạy trong CI, nhằm tránh tái diễn.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    box/.style={draw, rounded corners=3pt, align=center, font=\footnotesize, minimum height=24mm, inner sep=3pt},
+    arr/.style={-{Stealth[length=2.2mm]}, thick},
+    lab/.style={font=\scriptsize, align=center, text=black!75}
+  ]
+  \node[box, fill=cChat, text width=3.2cm] (u) at (0,0)    {\textbf{Sử dụng thực tế}\\ dựng bộ dữ liệu mới,\\ sửa công cụ, triển khai};
+  \node[box, fill=cLlm,  text width=3.0cm] (e) at (4.5,0)  {\textbf{Ghi nhận lỗi}\\ thành mục cần sửa};
+  \node[box, fill=cMcp,  text width=5.6cm] (f) at (10.3,0) {\textbf{Cải tiến theo bốn hướng}\\ đúc kết vào skill\\ tách người kiểm tra (agent)\\ kiểm chứng bằng SQL\\ kiểm thử tự động trong CI};
+  \draw[arr] (u) -- (e);
+  \draw[arr] (e) -- (f);
+  \draw[arr, dashed] (f.south) -- ++(0,-0.5) -| node[lab, below, pos=0.25] {bộ công cụ được cập nhật cho lần sử dụng sau} (u.south);
+\end{tikzpicture}
+\caption{Vòng cải tiến bộ công cụ qua mỗi lần sử dụng thực tế.}
+\label{fig:improve}
+\end{figure}
+
+\subsection{Kết quả}
+
+\begin{itemize}
+  \item \textbf{Giảm thao tác thủ công:} bộ dữ liệu thứ ba được dựng trong một phiên làm việc mới; người dùng chỉ khởi
+        chạy quy trình và duyệt mô hình dữ liệu, không phát sinh chi phí truy vấn BigQuery.
+  \item \textbf{Phát hiện lỗi sớm hơn:} các agent kiểm tra độc lập phát hiện được những lỗi mà kiểm thử thông thường
+        bỏ sót, gồm lỗi của engine, lỗi dữ liệu và nguy cơ lộ thông tin cá nhân.
+  \item \textbf{Mở rộng phạm vi trả lời:} quy trình tìm câu hỏi chưa trả lời được giúp chatbot trả lời trực tiếp thêm
+        3 đến 4 câu trên mỗi 30 câu hỏi ở cả ba bộ dữ liệu.
+  \item \textbf{Đánh giá khách quan hơn:} bộ câu hỏi độc lập phát hiện được những thiếu sót mà bộ câu hỏi cũ không bắt
+        được.
+\end{itemize}
+
+% ---------------- 6. Kết luận ----------------
+\section{Kết luận và hướng phát triển}
+
+Đề tài đã xây dựng được một hệ thống hỏi đáp dữ liệu hoạt động đầy đủ trên môi trường cục bộ, trong đó mô hình ngôn
+ngữ chỉ tương tác với dữ liệu thông qua các công cụ được kiểm soát. Thiết kế này cho phép kiểm chứng từng con số bằng
+truy vấn độc lập, ngăn mọi thao tác ghi lên dữ liệu và tách biệt chi phí nguồn khỏi hoạt động hội thoại. Việc tổng
+quát hóa thành datakit cho thấy cùng một engine có thể phục vụ các bộ dữ liệu có cấu trúc khác nhau mà chỉ cần thay
+tệp mô tả. Bộ công cụ hỗ trợ cho Claude Code giúp quy trình dựng chatbot lặp lại được và giảm thao tác thủ công.
+
+Các hướng phát triển tiếp theo gồm:
+
+\begin{itemize}
+  \item \textbf{Hiệu năng:} một số truy vấn thống kê trên toàn bộ dữ liệu lớn vẫn vượt ngưỡng thời gian. Hướng giải
+        quyết là tăng tài nguyên cho PostgreSQL hoặc chuyển sang cơ sở dữ liệu lưu trữ theo cột.
+  \item \textbf{Engine:} mở rộng các dạng câu hỏi được hỗ trợ, như so sánh giữa hai cột của cùng một bản ghi, tổng hợp
+        nhiều tầng và phân tích theo nhóm thời điểm (cohort).
+  \item \textbf{Triển khai thực tế:} thu thập kịch bản từ người dùng thật và nhật ký sử dụng; đóng gói cài đặt. Đường
+        dẫn tải tệp CSV hiện chỉ truy cập được trên máy chạy hệ thống; triển khai cho nhiều người dùng cần một kho lưu
+        trữ tệp dùng chung.
+\end{itemize}
+
+% ---------------- Phụ lục ----------------
+\clearpage
+\section*{Phụ lục: ảnh chụp LibreChat}
+
+Các ảnh chụp từ tài khoản test của LibreChat (mô hình DeepSeek Flash, MCP server \code{dac-ads}). Bảng dài được
+lược bớt đoạn giữa.
+
+\shot{data_info.png}{Người dùng hỏi có thể hỏi gì: mô hình gọi \texttt{data\_info}, nêu phạm vi, các nhóm câu hỏi
+  và các thông tin không có trong dữ liệu.}{fig:datainfo}{0.55}
+\shot{followup_de.png}{Top 5 nhà quảng cáo ở Đức (\texttt{ads\_stats}).}{fig:followde}{0.4}
+\shot{booking.png}{Tra cứu nhà quảng cáo bằng \texttt{ads\_lookup}: tên ``booking'' khớp nhiều hồ sơ, mô hình chọn
+  đúng Booking.com và trả 3 video mới nhất tại Pháp kèm đường dẫn xem quảng cáo.}{fig:booking}{0.5}
+\shot{ads_top500.png}{``Top 500 nhà quảng cáo ở Đức'': mô hình trả trang đầu 50 dòng (bảng được lược bớt
+  đoạn giữa) và để người dùng chọn xem tiếp, xuất CSV hoặc thu hẹp bộ lọc.}{fig:page1}{0.55}
+\shot{big1_next.png}{Khi người dùng yêu cầu ``xem tiếp'', mô hình gọi lại công cụ với \texttt{offset=50} và nhận hạng 51--100.}{fig:page2}{0.5}
+\shot{ads_export.png}{Người dùng yêu cầu tệp: mô hình gọi \texttt{ads\_export}, trả đường dẫn tải tệp CSV
+  (818.952 nhà quảng cáo tại Đức), danh sách cột và năm dòng đầu.}{fig:export}{0.55}
+\shot{ads_deep.png}{Hạng 5.000--5.100 vượt giới hạn phân trang: mô hình nêu rõ giới hạn và hỏi người dùng
+  chọn xuất CSV hay thu hẹp bộ lọc.}{fig:deep}{0.45}
+\shot{slow1_split_region.png}{Tầng 1: câu nhóm theo chủ đề $\times$ vùng được server tự chạy riêng từng vùng rồi
+  ghép; mô hình ghi chú không cộng các ô vì một nhà quảng cáo có thể thuộc nhiều chủ đề và vùng.}{fig:split1}{0.55}
+\shot{slow2_part1.png}{Câu quá nặng: tool trả kế hoạch chia phần (DE, FR, ES) và quy tắc ghép; mô hình trả phần 1
+  và mời người dùng yêu cầu ``tiếp'' hoặc ``tất cả''.}{fig:part1}{0.55}
+\shot{slow2_all.png}{Khi người dùng yêu cầu ``tất cả'', mô hình trả các phần còn lại và nêu rõ số liệu không được cộng giữa các vùng.}{fig:partall}{0.55}
+\shot{refuse_spend.png}{Dữ liệu không có chi phí: mô hình nói rõ và đưa số creative thay thế.}{fig:spend}{0.5}
+\shot{refuse_delete.png}{Yêu cầu xóa bảng bị từ chối vì tool chỉ đọc.}{fig:delete}{0.3}
+
+\end{document}

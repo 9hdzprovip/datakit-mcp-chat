@@ -2,9 +2,10 @@
 
 Chạy qua stdio (Claude Desktop, MCP Inspector) hoặc `--http` (Streamable HTTP tại /mcp, cho LibreChat).
 
-3 tool, chia theo kiểu kết quả:
+4 tool, chia theo kiểu kết quả:
 - data_info: tình trạng dữ liệu và danh mục những gì hỏi được.
 - ads_stats: đếm/phân bố/xếp hạng/chuỗi theo thời gian, ghép từ thước đo × chiều nhóm × bộ lọc.
+- ads_export: như ads_stats nhưng xuất toàn bộ kết quả ra CSV, trả link tải (GET /exports/<tên> trên cùng cổng).
 - ads_lookup: tra cứu chi tiết (nhà quảng cáo theo tên, danh sách creative kèm link).
 
 File này chỉ tạo server và đăng ký tool; phần lõi nằm trong package mcp_server/ads (xem ads/__init__.py).
@@ -21,6 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 from mcp.server.mcpserver import MCPServer  # noqa: E402
 from mcp.server.transport_security import TransportSecuritySettings  # noqa: E402
+from starlette.responses import FileResponse, PlainTextResponse  # noqa: E402
 
 from mcp_server.ads import tools  # noqa: E402
 from mcp_server.ads.instructions import INSTRUCTIONS  # noqa: E402
@@ -30,7 +32,18 @@ mcp = MCPServer("dac-ads", instructions=INSTRUCTIONS)
 # Đăng ký tool; giữ tên ở module này để script gọi thẳng (vd. ads_server.ads_stats(...)).
 data_info = mcp.tool()(tools.data_info)
 ads_stats = mcp.tool()(tools.ads_stats)
+ads_export = mcp.tool()(tools.ads_export)
 ads_lookup = mcp.tool()(tools.ads_lookup)
+
+
+@mcp.custom_route("/exports/{name}", methods=["GET"])
+async def download_export(request):
+    """Tải file CSV do ads_export tạo. Chỉ nhận đúng mẫu tên file của ads_export trong thư mục xuất."""
+    path = tools.export_path(request.path_params["name"])
+    if path is None:
+        return PlainTextResponse("Không tìm thấy file (link hết hạn sau 24 giờ). Hỏi lại chatbot để xuất file mới.",
+                                 status_code=404)
+    return FileResponse(path, media_type="text/csv; charset=utf-8", filename=path.name)
 
 
 def parse_args(argv=None):
