@@ -3,160 +3,306 @@
 Theo đúng deck Google Slides "Slide demo final 18/12" (18 slide) và video `demo_ads_slide.mp4` (2 phút 08 giây,
 8 cảnh, số cảnh hiện ở góc trên bên phải video).
 
-Cách tính: nói vừa phải ~150 tiếng/phút (2,5 tiếng/giây), mỗi lần chuyển slide thêm ~2 giây. Lời các slide ~1.170
-tiếng ≈ 7 phút 15 giây, video 2 phút 08 giây (lời thuyết minh chỉ ~80 giây, còn chỗ để im chờ hình): cả bài ≈ 9 phút
-35 giây, dự phòng ~25 giây. Lố thì cắt theo cột phải bảng dưới.
+Ký hiệu:
+- *(Nghiêng)* = hướng dẫn, không đọc. Chữ **đậm** = từ khóa, nhấn giọng.
+- **➜ Chuyển:** = câu nối sang slide sau. Nói câu này **khi còn ở slide cũ**, bấm sang slide mới đúng lúc nói chữ
+  cuối, dừng nửa nhịp cho người nghe nhìn slide mới rồi mới nói tiếp.
 
-*(Nghiêng)* = hướng dẫn, không đọc. Chữ **đậm** = từ khóa, nhấn giọng.
+Cách tính: nói vừa phải ~150 tiếng/phút (2,5 tiếng/giây); bấm slide ngay ở chữ cuối câu chuyển nên mỗi lần chỉ thêm
+~1 giây. Lời slide 1–16 kể cả câu chuyển ~1.100 tiếng ≈ 7 phút 35 giây, video 2 phút 08 giây, slide 18 ~7 giây: cả bài
+≈ 9 phút 50 giây, dự phòng ~10 giây. Còn dư giờ thì thêm câu ở mục "Câu thêm"; lố thì cắt theo cột phải bảng dưới.
 
 ## Mốc đồng hồ
 
-| Hết slide | Nên ở khoảng | Nếu lố hơn 30 giây |
+| Hết slide | Nên ở khoảng | Nếu lố hơn 20 giây |
 |---|---|---|
-| 4 (Kiến trúc) | 1:30 | Slide 5 và 7 chỉ nói câu đầu |
-| 10 (Truy vấn nặng) | 4:00 | Slide 14 chỉ nói câu cuối |
-| 16 (Kết luận) | 7:15 | Bỏ câu hướng phát triển ở slide 16 |
-| 17 (hết video) | 9:25 | |
+| 5 (Một câu hỏi được xử lý thế nào) | 2:10 | Slide 6 và 7 bỏ câu cuối |
+| 10 (Truy vấn nặng) | 4:20 | Slide 11 bỏ ví dụ đơn hàng; slide 14 bỏ câu cuối |
+| 16 (Kết luận) | 7:35 | Bỏ câu hướng phát triển ở slide 16 |
+| 17 (hết video) | 9:45 | |
 
 ---
 
 ## Slide 1. Bìa (~10 giây)
 
-Em chào anh chị. Em là Lê Đức Chính, thực tập vị trí Ad Tech Developer. Hôm nay em báo cáo đề tài: chat app hỏi đáp dữ
-liệu bằng LLM tool calling và MCP.
+Em chào anh chị. Em là Lê Đức Chính, thực tập vị trí Ad Tech Developer. Đề tài của em: **chat app hỏi đáp dữ liệu
+bằng LLM tool calling và MCP**.
 
-## Slide 2. Nội dung (~4 giây)
+*(Bấm luôn, không cần câu chuyển.)*
 
-Bài trình bày gồm sáu phần, cuối cùng là video demo.
+## Slide 2. Nội dung (~7 giây)
 
-## Slide 3. Đặt vấn đề (~28 giây)
+Bài gồm sáu phần như trên slide, phần cuối là video demo.
 
-*(Chỉ lần lượt 3 thẻ.)* Nhu cầu là hỏi dữ liệu bằng ngôn ngữ tự nhiên và nhận lại **số liệu chính xác, kiểm chứng
-được**. Hướng tiếp cận của em: mô hình **không viết SQL**, chỉ chọn tham số trong danh mục cố định của công cụ MCP; mã
-nguồn dựng truy vấn từ mẫu và chạy **chỉ đọc**. Hệ thống cần phản hồi nhanh, dùng lại được cho ứng dụng và bộ dữ liệu
-khác, và dựng chatbot mới với ít thao tác tay nhất.
+**➜ Chuyển:** Em bắt đầu từ bài toán.
+
+## Slide 3. Đặt vấn đề (~38 giây)
+
+*(Đọc thẳng chữ trên slide, từ trên xuống: đoạn in nghiêng rồi thân ba thẻ, bỏ qua tiêu đề thẻ.)*
+
+Hãy hình dung một người làm marketing muốn biết: tháng 10 ở Đức, **ai chạy nhiều quảng cáo nhất?** Dữ liệu có
+sẵn trên BigQuery, nhưng người đó không viết được SQL.
+
+*(Thẻ 1.)* Người dùng cần hỏi bằng ngôn ngữ tự nhiên, và nhận lại con số **chính xác, kiểm chứng được**.
+
+*(Thẻ 2.)* Để AI tự viết SQL thì khó kiểm soát. Vì vậy, mô hình **không viết SQL**: nó chỉ chọn tham số trong danh
+mục cố định, còn truy vấn do mã nguồn dựng từ mẫu và chỉ được phép đọc.
+
+*(Thẻ 3.)* Ngoài ra, hệ thống cần phản hồi nhanh, dùng lại được cho ứng dụng AI và bộ dữ liệu khác, và dựng chatbot
+mới với ít thao tác tay nhất.
+
+**➜ Chuyển:** Từ những yêu cầu đó, em thiết kế kiến trúc như sau.
 
 ## Slide 4. Kiến trúc hệ thống (~30 giây)
 
-Hệ thống có hai luồng. *(Chỉ hàng trên, trái sang phải.)* Luồng nạp: crawler hoặc datakit quét BigQuery **một lần**,
-lưu thành file Parquet, rồi COPY và UPSERT vào PostgreSQL local. *(Chỉ hàng dưới.)* Luồng hỏi đáp: người dùng chat trên
-LibreChat; LibreChat gọi DeepSeek bằng tool calling, gọi bốn MCP server qua HTTP, và MCP server chỉ chạy SQL **chỉ đọc**.
-*(Chỉ ô PostgreSQL.)* Hai luồng chỉ gặp nhau ở database, nên hỏi bao nhiêu cũng **không tốn thêm tiền BigQuery**.
+Hệ thống có **hai luồng**. *(Chỉ hàng trên.)* Luồng nạp: crawler hoặc datakit đọc BigQuery **một lần**, lưu thành
+Parquet, rồi COPY và UPSERT vào PostgreSQL local. *(Chỉ hàng dưới.)* Luồng hỏi đáp: LibreChat gọi DeepSeek bằng tool
+calling, gọi bốn MCP server qua HTTP, và MCP server chỉ chạy SQL chỉ đọc. *(Chỉ ô PostgreSQL.)* Hai luồng chỉ gặp nhau
+ở database, nên chat **không tốn thêm tiền BigQuery**.
 
-## Slide 5. Một câu hỏi được xử lý thế nào (~25 giây)
+**➜ Chuyển:** Vậy khi người dùng gõ một câu hỏi, chuyện gì xảy ra?
 
-Lấy câu "top 5 nhà quảng cáo ở Đức". *(Chỉ bước 1–3.)* LibreChat gửi câu hỏi kèm mô tả công cụ cho mô hình; mô hình
-chỉ **đề xuất** gọi ads_stats, không chạm database. *(Chỉ bước 4–7.)* LibreChat gọi MCP server, server chạy SELECT có
-tham số rồi trả JSON. *(Chỉ bước 8–10.)* Mô hình diễn giải kết quả, người dùng thấy bảng kèm ô "Ran ads_stats" để kiểm
-tra.
+## Slide 5. Một câu hỏi được xử lý thế nào (~28 giây)
 
-## Slide 6. Chatbot quảng cáo: 4 công cụ chỉ đọc (~22 giây)
+Lấy câu "top 5 nhà quảng cáo ở Đức". *(Chỉ bước 1–3.)* Mô hình nhận câu hỏi kèm mô tả các tool, nhưng chỉ
+**đề xuất** gọi ads_stats với vùng Đức, lấy 5. *(Chỉ bước 4–7.)* LibreChat gọi MCP server; server kiểm tham
+số, chạy SELECT, trả JSON. *(Chỉ bước 8–10.)* Mô hình diễn giải thành bảng, kèm ô "Ran ads_stats" để người dùng đối
+chiếu. **Con số luôn do SQL tính**.
 
-*(Chỉ từng thẻ.)* Chatbot quảng cáo có bốn công cụ: data_info cho biết phạm vi dữ liệu; ads_stats làm thống kê;
-ads_export xuất toàn bộ kết quả ra CSV; ads_lookup tra cứu quảng cáo kèm đường dẫn gốc. Tất cả đọc **một bảng phẳng**
-45,5 triệu dòng, không phải JOIN.
+**➜ Chuyển:** Giờ đến sản phẩm đầu tiên: chatbot quảng cáo.
 
-## Slide 7. Bên trong ads_stats (~18 giây)
+## Slide 6. Chatbot quảng cáo: 4 công cụ chỉ đọc (~20 giây)
 
-Mô hình chỉ chọn trong 5 thước đo, 19 chiều nhóm và 22 bộ lọc. Giá trị truyền bằng tham số nên không truy vấn được
-ngoài mẫu đã kiểm tra. Tham số sai thì công cụ trả danh sách giá trị hợp lệ để mô hình **tự gọi lại**.
+*(Chỉ từng thẻ.)* Chatbot có bốn công cụ: data_info cho biết phạm vi dữ liệu, ads_stats làm thống kê, ads_export xuất
+CSV, ads_lookup tra quảng cáo kèm đường dẫn gốc. Cả bốn đọc **một bảng phẳng** 45,5 triệu dòng, không phải JOIN.
+
+**➜ Chuyển:** Công cụ được dùng nhiều nhất là ads_stats.
+
+## Slide 7. Bên trong ads_stats (~20 giây)
+
+*(Chỉ từng thẻ.)* Mô hình chỉ chọn trong 5 thước đo, 19 chiều nhóm và 22 bộ lọc. SQL lấy từ mẫu viết sẵn, giá trị
+truyền bằng tham số, nên không chạy được truy vấn nào ngoài mẫu đã kiểm tra. Tham số sai thì tool trả danh sách giá
+trị hợp lệ để mô hình **tự gọi lại**.
+
+**➜ Chuyển:** Dùng thật thì em gặp hai vấn đề. Thứ nhất: kết quả quá dài.
 
 ## Slide 8. Kết quả dài: phân trang và xuất CSV (~32 giây)
 
-Vấn đề đầu tiên là kết quả dài, ví dụ Đức có 818.952 nhà quảng cáo. Có **ba nhánh**. *(Chỉ nhánh trên.)* Người dùng đã
-đòi tệp thì gọi thẳng ads_export, trả link CSV. *(Nhánh giữa.)* Chưa nói cách nhận thì trả trang đầu 50 dòng kèm ba lựa
-chọn; chọn xuất CSV thì đi lên nhánh trên. *(Nhánh dưới.)* Hỏi hạng sâu quá dòng 1.050 thì hỏi lại: xuất CSV hay thu
-hẹp. Tệp do PostgreSQL ghi thẳng, mô hình chỉ nhận **đường dẫn tải**.
+Đức có **818.952** nhà quảng cáo, không thể đổ hết vào khung chat. Có **ba nhánh**.
+*(Nhánh trên.)* Đã đòi tệp thì gọi thẳng ads_export, trả link CSV. *(Nhánh giữa.)* Chưa nói cách nhận thì trả 50 dòng
+đầu kèm ba lựa chọn: xem tiếp, xuất CSV, thu hẹp. *(Nhánh dưới.)* Hỏi hạng sâu quá dòng 1.050 thì hỏi lại người dùng.
+Tệp do PostgreSQL ghi thẳng, mô hình chỉ cầm **đường dẫn tải**.
+
+**➜ Chuyển:** Trên LibreChat, ba nhánh đó trông như thế này.
 
 ## Slide 9. Minh họa trên LibreChat: kết quả dài (~6 giây)
 
-Đây là ảnh minh họa trên LibreChat; phần này em sẽ cho xem trong video demo.
+*(Chỉ lần lượt 3 ảnh.)* Phần này em sẽ cho xem trong video.
 
-## Slide 10. Truy vấn nặng: chia nhỏ theo ba tầng (~37 giây)
+**➜ Chuyển:** Vấn đề thứ hai khó hơn: truy vấn chạy quá lâu.
 
-Vấn đề thứ hai là truy vấn nặng, xử lý theo **ba tầng**, đi từ trái sang phải; chỉ khi tầng trước vẫn quá chậm mới
-sang tầng sau. Tầng một: câu có nhóm theo vùng thì server chạy riêng Đức, Pháp, Tây Ban Nha rồi ghép, *(chỉ ảnh trái)*
-người dùng nhận một bảng. Tầng hai: vẫn quá 50 giây thì trả phần một, *(chỉ ảnh phải)* người dùng gõ "tiếp" hoặc "tất
-cả". Tầng ba: một phần riêng vẫn quá chậm mới gợi ý thu hẹp. Ngưỡng 50 giây vì LibreChat ngắt công cụ sau 60 giây.
+## Slide 10. Truy vấn nặng: chia nhỏ theo ba tầng (~38 giây)
+
+Em chia nhỏ theo **ba tầng**. *(Tầng 1, chỉ ảnh trái.)* Câu có nhóm theo vùng
+thì server tự chạy riêng Đức, Pháp, Tây Ban Nha rồi ghép thành một bảng. *(Tầng 2, chỉ ảnh phải.)* Vẫn
+quá 50 giây, hoặc đã đo trước là chậm, thì server trả phần một; người dùng gõ "tiếp" hoặc "tất cả", và
+server ghi rõ số nào cộng được giữa các phần. *(Tầng 3.)* Một phần riêng vẫn quá chậm thì mới gợi ý thu hẹp. Ngưỡng
+50 giây vì LibreChat ngắt công cụ ở **60 giây**.
+
+**➜ Chuyển:** Chatbot này chỉ phục vụ một bộ dữ liệu. Làm sao dùng lại cho bộ khác?
 
 ## Slide 11. datakit (~35 giây)
 
-Chatbot quảng cáo viết riêng cho một bộ dữ liệu; để dùng lại, em xây **datakit**. *(Chỉ ô vàng.)* Mỗi bộ dữ liệu chỉ
-cần file **model.yaml**. File này đi hai ngả: sang trái thành mô tả công cụ cho mô hình, xuống dưới cho compiler. *(Chỉ
-hàng giữa.)* Mô hình chọn thước đo, chiều, bộ lọc; compiler tìm đường JOIN, **chống đếm trùng**, sinh SQL chỉ đọc, trả
-JSON. *(Chỉ 3 thẻ.)* Ba bộ dữ liệu rất khác nhau dùng chung năm công cụ, tải về tốn 0 byte truy vấn.
+Câu trả lời là **datakit**: phần chung thành một engine, phần riêng của mỗi bộ dữ liệu gói trong **một file**.
+*(Chỉ ô model.yaml.)* File đó là **model.yaml**, khai báo bảng, quan hệ và thước đo. *(Lần tay theo mũi tên, trái sang
+phải.)* Từ file này, mô hình biết mình được chọn gì; nó chọn thước đo, chiều và bộ lọc. Compiler nhận lựa chọn đó, tự
+tìm đường JOIN, **chống đếm trùng**, để một đơn có hai danh mục không bị đếm hai lần, rồi sinh SQL chỉ đọc. *(Chỉ 3
+thẻ.)* Nhờ vậy, ba bộ dữ liệu rất khác nhau dùng chung năm công cụ, không sửa dòng code nào, tải về tốn **0 byte**.
 
-## Slide 12. Bộ công cụ hỗ trợ cho Claude Code (~35 giây)
+**➜ Chuyển:** Không còn phải viết code, nhưng vẫn còn nhiều bước tay. Đó là phần thứ tư.
 
-datakit bỏ được việc viết lại mã, nhưng dựng chatbot mới vẫn nhiều bước tay và dễ chạy nhầm lệnh tốn phí. Mục tiêu của
-bộ công cụ: **người dùng chỉ khởi chạy và duyệt**, còn Claude Code làm theo quy trình. *(Chỉ 4 thẻ.)* Gồm bốn loại: tám
-skill là quy trình nhiều bước, tám agent là người kiểm tra độc lập, năm rule là quy định kèm lý do, và một hook chặn
-hoặc bắt duyệt lệnh nguy hiểm.
+## Slide 12. Bộ công cụ hỗ trợ cho Claude Code (~28 giây)
 
-## Slide 13. Phương pháp xây dựng bộ công cụ (~34 giây)
+*(Chỉ dải trên.)* Dựng chatbot mới vẫn nhiều bước. Làm tay thì dễ sót, chạy nhầm một lệnh là tốn phí. Mục tiêu của
+em: **người dùng chỉ khởi chạy và duyệt**.
+*(Chỉ 4 thẻ.)* Bộ công cụ có bốn loại. **Skill** là quy trình nhiều bước. **Agent** là người kiểm tra độc lập. **Rule**
+là lời dặn kèm lý do. **Hook** kiểm mọi lệnh trước khi chạy. Nói gọn: rule là dặn, **hook là khóa**.
 
-Phương pháp là **làm tay trước rồi mới đóng gói**. *(Chỉ 4 ô hàng trên.)* Em dựng thelook bằng tay rồi viết thành skill;
-dùng skill dựng political_ads, bước dễ sai thành agent, quy định thành rule, hậu quả lớn thành hook; mở rộng cho mọi
-công đoạn; rồi đánh giá bằng sf_bikeshare. *(Chỉ mũi tên đứt.)* Lỗi gặp ở bước đánh giá quay lại sửa bộ công cụ. *(Chỉ
-hàng dưới.)* Rule chỉ định hướng; còn trước mỗi lệnh, hook kiểm tra: cho chạy, bắt duyệt, hoặc chặn. Claude có quên
-rule thì hook **vẫn chặn**.
+**➜ Chuyển:** Bộ công cụ này không viết một lần là xong, mà xây dần từ thực tế.
 
-## Slide 14. Quy trình /dataset-onboard (~26 giây)
+## Slide 13. Phương pháp xây dựng bộ công cụ (~38 giây)
 
-Đây là skill chính. *(Chỉ hàng trên.)* Bước 1 đến 5 chuẩn bị dữ liệu: profile nguồn, viết model, nạp, kiểm dữ liệu,
-đối chiếu số bằng SQL viết tay. *(Chỉ vòng dưới phải.)* Bước 6 đến 9 là vòng cải tiến: deploy, đánh giá; chưa đạt thì
-tìm câu chưa trả lời được, mở rộng, rồi deploy lại; đạt thì ra chatbot. Ô viền cam là chỗ **dừng chờ người duyệt**.
+Nguyên tắc là **làm tay trước, đóng gói sau**. *(Chỉ 4 ô hàng trên.)* Em dựng bộ đầu tiên bằng tay, rồi viết thành
+skill. Dùng skill dựng bộ thứ hai, chỗ nào sai thì thêm agent, rule hoặc hook. Rồi mở rộng cho mọi công đoạn, và đánh
+giá bằng bộ thứ ba. *(Chỉ mũi tên đứt.)* Lỗi gặp khi dùng được đưa ngược vào bộ công cụ, *(chỉ 4 thẻ dưới)* theo một
+trong bốn hướng này. Ví dụ: một lỗi compiler em tự kiểm không thấy, agent độc lập thử mù thì bắt được.
 
-## Slide 15. Quá trình cải tiến và kết quả (~35 giây)
+**➜ Chuyển:** Skill quan trọng nhất là dataset-onboard.
 
-Ban đầu bộ công cụ chưa tốt. *(Chỉ vòng trên.)* Em cải tiến theo vòng lặp: dùng thật, ghi nhận lỗi, sửa theo bốn hướng,
-và mũi tên đứt đưa bản đã sửa về lần dùng sau. *(Chỉ 4 ô kết quả.)* Kết quả: bộ dữ liệu thứ ba dựng trong phiên mới, em
-chỉ khởi chạy và duyệt; agent độc lập bắt được lỗi em bỏ sót; mỗi bộ dữ liệu trả lời thẳng thêm **3 đến 4 câu trên 30**;
-và bộ câu hỏi độc lập lộ ra thiếu sót mà bộ cũ không bắt được.
+## Slide 14. Quy trình /dataset-onboard (~22 giây)
 
-## Slide 16. Kết luận và hướng phát triển (~25 giây)
+*(Chỉ hàng trên, trái sang phải.)* Năm bước đầu chuẩn bị dữ liệu. Trong đó, agent soát model, kiểm dữ liệu, và viết
+SQL tay độc lập để **đối chiếu số**. *(Chỉ vòng dưới phải.)* Bốn bước sau là vòng cải tiến: deploy, đánh giá; chưa đạt
+thì tìm câu chưa trả lời được, mở rộng, rồi quay lại deploy. *(Chỉ ô cam.)* Ô viền cam là chỗ **dừng chờ người
+duyệt**; ngoài các ô đó, Claude tự làm.
 
-Tóm lại, hệ thống chạy đầy đủ local, mô hình chỉ chạm dữ liệu qua công cụ được kiểm soát, và **mỗi con số kiểm chứng
-được**. Hướng phát triển: cơ sở dữ liệu lưu theo cột cho truy vấn nặng, thêm dạng câu hỏi cho engine như cohort, và
-triển khai với người dùng thật. Sau đây là video demo.
+**➜ Chuyển:** Dùng bộ công cụ này, em thu được ba kết quả.
+
+## Slide 15. Kết quả của bộ công cụ (~23 giây)
+
+*(Đọc từng hàng, từ trái sang phải.)* Một: trước em dựng tay từng bước. Giờ bộ thứ ba dựng trong **một phiên mới**, em
+chỉ khởi chạy và duyệt. Hai: trước tự kiểm thì bỏ sót. Giờ **agent độc lập** thử mù bắt được. Ba: trước câu hỏi do
+chính người viết công cụ soạn. Giờ **bộ câu độc lập** tìm ra thiếu sót mà bộ cũ không thấy.
+
+**➜ Chuyển:** Em xin tóm lại.
+
+## Slide 16. Kết luận và hướng phát triển (~22 giây)
+
+*(Chỉ thẻ Kết luận.)* Hệ thống chạy đầy đủ trên máy local. Mô hình chỉ chạm dữ liệu qua công cụ được kiểm soát. Và
+**mỗi con số đều kiểm chứng được**. *(Chỉ 3 thẻ phải.)* Hướng phát triển: CSDL lưu theo cột cho truy vấn nặng,
+thêm dạng câu hỏi như cohort, và triển khai với người dùng thật.
+
+**➜ Chuyển:** Bây giờ, mời anh chị xem hệ thống chạy thật trên LibreChat. *(Bấm sang slide 17, chạy video ngay.)*
 
 ## Slide 17. Demo trên LibreChat (2 phút 08 giây, nói đè lên video)
 
-*(Bấm chạy video rồi nói theo số cảnh ở góc phải. Nói xong một cảnh mà hình chưa sang thì im, chờ. Nếu nói chưa xong mà
-hình đã sang cảnh khác thì bỏ nốt câu đó, nói luôn cảnh mới.)*
+*(Nói theo số cảnh ở góc phải. Mỗi cảnh mở bằng một từ nối ngắn để người nghe biết đã sang cảnh mới. Nói xong mà
+hình chưa sang thì im, chờ. Nói chưa xong mà hình đã sang thì bỏ nốt câu đó, nói luôn cảnh mới.)*
 
-**① 0:00–0:16 · Luồng chung.** Đầu tiên em hỏi chatbot hỏi được những gì. Nó gọi data_info và trả phạm vi: 45,5 triệu
+**① 0:00–0:16 · Luồng chung.** Đầu tiên, em hỏi chatbot hỏi được những gì. Nó gọi data_info và trả phạm vi: 45,5 triệu
 bản ghi, ba nước, tháng 10, kèm những gì không có trong dữ liệu.
 
-**② 0:16–0:28 · ads_stats.** Câu thống kê: top 5 nhà quảng cáo ở Đức. Mô hình gọi ads_stats, trả bảng kèm tỷ lệ.
+**② 0:16–0:28 · ads_stats.** Tiếp theo là câu ở đầu bài: top 5 nhà quảng cáo ở Đức. Mô hình gọi ads_stats, trả bảng
+kèm tỷ lệ.
 
-**③ 0:28–0:56 · Kết quả lớn.** Hỏi top 500: chatbot trả 50 dòng đầu, rồi đưa ba lựa chọn: xem tiếp, xuất CSV, lọc hẹp.
-*(Khoảng 0:48.)* Em chọn xuất CSV: ads_export trả link tải đủ 818.952 dòng.
+**③ 0:28–0:56 · Kết quả lớn.** Giờ hỏi top 500: chatbot trả 50 dòng đầu, rồi đưa ba lựa chọn: xem tiếp, xuất CSV, lọc
+hẹp. *(Khoảng 0:48.)* Em chọn xuất CSV: ads_export trả link tải đủ 818.952 dòng.
 
-**④ 0:56–1:24 · Câu quá nặng.** Câu này là độ dài chạy quảng cáo nhân nhóm lượt hiển thị, đã đo là chậm. Server không
-chạy cả khối mà trả phần một là Đức. *(Khoảng 1:08.)* Em gõ "tất cả": chatbot trả tiếp Pháp và Tây Ban Nha, và ghi chú
-không cộng các vùng với nhau.
+**④ 0:56–1:24 · Câu quá nặng.** Còn đây là truy vấn nặng: độ dài chạy quảng cáo nhân nhóm lượt hiển thị, đã đo là
+chậm. Server không chạy cả khối mà trả phần một là Đức. *(Khoảng 1:08.)* Em gõ "tất cả": chatbot trả tiếp Pháp và Tây
+Ban Nha, và ghi chú không cộng các vùng với nhau.
 
-**⑤ 1:24–1:36 · Giới hạn.** Hỏi chi phí quảng cáo: chatbot nói nguồn không có và gợi ý số thay thế. Yêu cầu xóa bảng:
-chatbot từ chối, vì chỉ có quyền đọc.
+**⑤ 1:24–1:36 · Giới hạn.** Thử giới hạn: hỏi chi phí quảng cáo, chatbot nói nguồn không có và gợi ý số thay thế. Yêu
+cầu xóa bảng: chatbot từ chối, vì chỉ có quyền đọc.
 
 **⑥⑦⑧ 1:36–2:08 · datakit.** Cuối cùng là ba bộ dữ liệu datakit, cùng engine, chỉ khác file YAML. thelook: năm danh mục
 doanh thu cao nhất. *(Khoảng 1:48.)* political_ads: mười nhà quảng cáo chi nhiều nhất ở Mỹ. *(Khoảng 2:00.)*
 sf_bikeshare: số chuyến theo năm.
 
+*(Video dừng, bấm sang slide 18.)*
+
 ## Slide 18. Cảm ơn (~7 giây)
 
-Phần trình bày của em đến đây là hết. Em cảm ơn anh chị đã lắng nghe và mong nhận được góp ý ạ.
+Phần trình bày của em đến đây là hết. Em cảm ơn anh chị đã lắng nghe và rất mong nhận được góp ý ạ.
 
 ---
 
 ## Khi tập
 
 - Tập cả bài có bấm giờ, ít nhất một lần nói đè lên video thật.
-- Nếu lố: cắt theo cột phải của bảng mốc đồng hồ (tiết kiệm ~40 giây). Không cắt slide 12–15 (mentor dặn trình bày kỹ
-  bộ công cụ).
-- Video đã có khung giải thích bên phải, nên lời thuyết minh chỉ cần nói "đang làm gì", không đọc lại khung.
+- Câu chuyển dễ làm lố giờ nếu ứng biến: nói đúng như kịch bản, không thêm "và sau đây em xin...".
+- Hiệu ứng chuyển slide trong Google Slides: dùng **một** kiểu cho cả deck, "Hòa tan" (Dissolve) ~0,3 giây; không
+  dùng hiệu ứng bay/lật, không animation từng phần tử (tốn lượt bấm). Slide 17 đặt video tự chạy khi bấm.
+- Nếu lố: cắt theo cột phải của bảng mốc đồng hồ. Không cắt slide 12–15 (mentor dặn trình bày kỹ bộ công cụ).
+- Video đã có khung giải thích bên phải, nên lời thuyết minh chỉ nói "đang làm gì", không đọc lại khung.
 - Số liệu chi tiết (đối chiếu, eval, 0 số bịa) để dành cho phần hỏi đáp: xem [on-tap-bao-ve.md](on-tap-bao-ve.md).
+
+### Câu thêm nếu còn dư giờ (mỗi câu ~5 giây, thêm vào cuối lời slide, trước câu chuyển)
+
+- Slide 4: "Mỗi phần một việc: nạp lo chất lượng dữ liệu, MCP lo truy vấn an toàn, LibreChat lo giao diện; đổi mô hình
+  chỉ cần sửa cấu hình LibreChat."
+- Slide 6: "Bảng ad_facts 17 GB, chia theo vùng; câu chậm nhất giảm từ 73,5 giây xuống 16,2 giây."
+- Slide 7: "Có bộ kiểm thử đưa chuỗi tấn công SQL vào mọi trường để chắc không lọt."
+- Slide 10: "Câu trong video, nếu chạy cả khối mất 82,8 giây, nên server chia phần ngay mà không chạy thử."
+- Slide 11: "Có kiểm thử tự động bảo đảm engine không chứa tên bảng hay cột của bộ dữ liệu nào."
+- Slide 14: "Skill lưu trạng thái từng bước, nên dừng giữa chừng vẫn làm tiếp được ở phiên khác."
+
+---
+
+# Phụ lục: bộ công cụ hỗ trợ Claude Code (để tự nắm, không đọc)
+
+Tất cả nằm trong thư mục `.claude/`. Tổng quan chi tiết: [docs/week06/ai-kit.md](../week06/ai-kit.md).
+
+**Bốn loại, khác nhau ở đâu:**
+
+| Loại | Là gì | Ví như | Ai kích hoạt | Có ép được không |
+|---|---|---|---|---|
+| Skill (8) | Quy trình nhiều bước, viết bằng chữ, có điểm dừng chờ duyệt | Sổ tay quy trình | Người gõ `/tên` hoặc Claude tự chọn khi việc khớp mô tả | Không, Claude làm theo |
+| Agent (8) | Phiên Claude riêng, được đọc gì và dùng công cụ gì đều bị giới hạn, làm xong trả báo cáo | Đồng nghiệp kiểm tra chéo | Skill hoặc phiên chính gọi | Giới hạn công cụ thì ép được |
+| Rule (5) | Quy định kèm lý do, tự nạp vào ngữ cảnh | Nội quy | Tự nạp (luôn luôn, hoặc khi sửa file khớp đường dẫn) | Không, Claude có thể quên |
+| Hook (1) | Script Python chạy trước/sau mỗi lệnh của Claude | Khóa cửa | Tự động, mọi lệnh | **Có**, không phụ thuộc Claude |
+
+## 1. Skill (`.claude/skills/<tên>/SKILL.md`)
+
+| Skill | Dùng khi | Làm gì | Điểm dừng chờ người |
+|---|---|---|---|
+| `/dataset-onboard` | Làm chatbot cho bộ dữ liệu mới, hoặc làm tiếp bộ đang dở | 9 bước: profile nguồn → viết model.yaml → tải + nạp → kiểm dữ liệu → đối chiếu số → deploy → đánh giá → tìm câu thiếu → mở rộng. Ghi trạng thái vào `datasets/<tên>/status.md` | Duyệt model.yaml; duyệt kết quả đánh giá; duyệt việc mở rộng nào đáng làm |
+| `/datakit-extend` | Bộ dữ liệu cần khả năng engine chưa có (vd. khóa nhiều cột, kiểu lọc mới) | Sửa lõi datakit **tổng quát**, viết unit test, rồi đối chiếu lại **mọi** bộ dữ liệu để không làm hỏng bộ cũ | Duyệt thiết kế trước khi sửa lõi |
+| `/dataset-discover` | Muốn biết chatbot còn thiếu gì | Agent đóng vai người dùng viết câu hỏi thật → chạy thử → phân loại câu chưa trả lời được: thiếu khai báo model / thiếu khả năng engine / dữ liệu không có → đề xuất cách lấp | Duyệt cái nào đáng làm |
+| `/dataset-eval` | Chấm lại chatbot sau khi sửa | Chạy bộ câu main + holdout qua LibreChat, phân loại câu trượt, sửa tổng quát, xoay vòng holdout | Duyệt cách sửa |
+| `/crawl-data` | Crawl lại dữ liệu quảng cáo, đổi phạm vi vùng/ngày | pilot → dry run (báo số GB) → snapshot (tính tiền) → nạp → dựng ad_facts → đối chiếu | **Dừng trước mọi bước tốn tiền** |
+| `/mcp-tool` | Thêm/sửa tool MCP (ads hoặc datakit) | Thiết kế tham số → SQL → test → đo thời gian → hướng dẫn cho mô hình → deploy → gọi thử thật | Duyệt thiết kế tool |
+| `/librechat-tune` | Muốn chatbot trả lời tốt hơn, thử mô hình khác | **Mỗi lần đổi một thứ** (mô hình, cấu hình, hướng dẫn), đo trước/sau trên bộ câu hỏi | Duyệt thay đổi |
+| `/local-deploy` | Sau khi sửa code MCP, model.yaml, librechat.yaml | `docker compose` build/restart rồi chạy 4 bước kiểm: container lên, MCP trả lời, LibreChat thấy tool, gọi thử một tool | Khi kiểm thất bại thì gọi `stack-doctor` |
+
+## 2. Agent (`.claude/agents/<tên>.md`)
+
+Nguyên tắc chung: mỗi agent **không được biết** những gì có thể làm nó thiên vị, chạy SQL trên dữ liệu thật ở chế độ
+chỉ đọc, và trả báo cáo; người quyết định sửa hay không.
+
+| Agent | Kiểm khâu nào | Cách kiểm | Bị giới hạn |
+|---|---|---|---|
+| `model-reviewer` | model.yaml (đầu vào của compiler), bước 2 | Soát theo checklist: cột cá nhân lọt vào, thước đo mơ hồ hoặc cộng lẫn đơn vị/tiền tệ, quan hệ sai, mô tả thiếu ví dụ, câu nghiệp vụ cần hỏi người dùng | Chỉ đọc, không sửa |
+| `data-auditor` | Dữ liệu đã nạp, bước 4 | Tự viết SQL tìm giá trị giữ chỗ, null, ngày bất thường, đơn vị lẫn lộn, hai bảng lệch nhau | Chỉ đọc; lúc thử mù đọc bản model.yaml đã xóa gợi ý |
+| `reconcile-writer` | **Số của compiler**, bước 5 | Viết SQL tay độc lập cho từng câu hỏi vào `reconcile.yaml`; `datakit reconcile` so với kết quả compiler | **Không đọc code compiler** |
+| `eval-analyst` | Kết quả chấm chatbot, bước 7 | Đọc từng câu trượt và từng lời gọi tool; phân loại lỗi tool / dữ liệu / mô hình / bộ chấm; đề xuất sửa tổng quát | Không sửa prompt cho riêng một câu |
+| `user-questions` | Viết đề đánh giá | Đóng vai người dùng nghiệp vụ, viết câu hỏi thực tế | **Không biết tool làm được gì**: chỉ đọc profile nguồn, không đọc model.yaml hay code |
+| `eval-writer` | Viết đáp án cho đề | Tự viết `answer_sql`, thử từng câu trên dữ liệu thật | Không đọc model.yaml, compiler, bộ câu cũ |
+| `mcp-tester` | Tool MCP sau khi sửa | Gọi thật tool với trường hợp thường, biên, sai; báo tool lỗi, chậm, lời báo lỗi không chỉ cách sửa | Không tốn token mô hình (gọi thẳng HTTP) |
+| `stack-doctor` | Hệ thống chat bị trục trặc | Đọc log và trạng thái container, chẩn đoán nguyên nhân | Chỉ đọc, không sửa |
+
+**Kết quả thử mù trên political_ads** (cài lỗi đã biết, agent không được đọc ghi chú):
+
+| Agent | Lỗi cài sẵn | Tìm ra? | Tìm thêm |
+|---|---|---|---|
+| `data-auditor` | Khoảng chi USD ngoài Mỹ là giá trị giữ chỗ 0–100 | ✅ ~7 phút | Lỗi nhãn tuần (tuần Chủ nhật gắn nhãn thứ Hai); 11 điểm khác |
+| `eval-analyst` | 3 câu trượt vì lọc vùng thừa, số vẫn đúng | ✅ đúng cả 3 | **Lỗi compiler `UNION` khi trộn ≥ 3 bảng gốc** (phiên chính bỏ sót vì mô hình tự gọi lại và bộ chấm vẫn cho đạt); một câu chấm đạt nhưng sai ngày |
+| `reconcile-writer` | SQL tay phải khớp compiler mà không đọc compiler | ✅ 12/12 khớp | Một câu sát timeout → gợi ý hướng tối ưu |
+| `model-reviewer` | Thước đo cộng USD + INR; tên nhà quảng cáo thiếu `searchable` | ✅ cả hai | **profile đã commit còn tên người thật** (đã che tay). Báo nhầm 1 chỗ ("GB, US" là có thật) |
+
+Vì sao cần nhiều agent: mỗi agent nhìn một khâu. Lỗi compiler `UNION` lọt qua `reconcile-writer` (12 câu đối chiếu
+không có câu nào trộn 3 bảng) nhưng bị `eval-analyst` bắt ở khâu chấm chatbot.
+
+## 3. Rule (`.claude/rules/<tên>.md`)
+
+| Rule | Nạp khi nào | Nội dung chính | Lý do |
+|---|---|---|---|
+| `cost-safety` | Luôn luôn | Miễn phí: metadata, dry run, `tabledata.list`. Tính tiền: mọi query thật, chỉ chạy sau khi dry run, báo số GB và người dùng đồng ý; luôn đặt `maximum_bytes_billed`; duyệt một lần không phải duyệt mãi; không lách hook | Nguồn ads ~73 GB mỗi lần quét, lọc không giảm byte |
+| `privacy` | Luôn luôn | Cột cá nhân (tên, email, điện thoại, địa chỉ, IP, tọa độ...) mặc định không nạp; giá trị mẫu trong profile phải che; không gửi dữ liệu ra ngoài; không commit/in `.env` | Profile được commit lên git; `.env` chứa mật khẩu, khóa API |
+| `datakit-core` | Khi sửa `datakit/`, `datasets/`, test datakit | Lõi không chứa tên bảng/cột của bộ dữ liệu nào; cần khả năng mới thì qua `datakit-extend`; không đụng code ads; định nghĩa nghiệp vụ do người dùng quyết | Giữ engine dùng chung được |
+| `eval-integrity` | Khi sửa bộ câu hỏi, bộ chấm, kết quả eval | Holdout chỉ để đo, không sửa theo câu holdout; đọc câu trả lời thật trước khi kết luận; sửa tool/dữ liệu/bộ chấm chứ không thêm câu vào hướng dẫn cho riêng một câu test; sửa bộ chấm thì ghi điểm trước và sau | Tránh "học tủ" làm điểm đẹp giả |
+| `docker-local` | Khi sửa compose, LibreChat, Dockerfile | Không xóa volume; sửa code phải `--build`, rồi restart LibreChat; cổng chỉ mở 127.0.0.1; không nới danh sách host; MCP chỉ dùng tài khoản chỉ đọc | Nạp lại dữ liệu mất hàng giờ; an toàn mạng và quyền |
+
+## 4. Hook (`.claude/hooks/guard.py`, test ở `tests/test_guard_hook.py`)
+
+Đăng ký trong `.claude/settings.json`: chạy **trước** mỗi lệnh Bash/Edit/Write và **sau** mỗi lần Edit/Write.
+
+| Lúc | Gặp gì | Quyết định |
+|---|---|---|
+| Trước lệnh Bash | Có `--execute` hoặc `bq query` (trừ `--dry_run`) | **Bắt người bấm duyệt** (query tính tiền) |
+| Trước lệnh Bash | Xóa volume Docker (`down -v`, `volume rm`, `volume prune`, `system prune --volumes`) | **Bắt người bấm duyệt** |
+| Trước lệnh Bash | `git add` file `.env`, hoặc commit khi đã staged `.env` | **Chặn** |
+| Trước Edit/Write | Sửa code chatbot ads (`mcp_server/`, `crawler/`...) | **Bắt duyệt** (việc datakit không đụng code ads) |
+| Trước Edit/Write | Sửa file `.env` | **Bắt duyệt** |
+| Sau Edit/Write | Vừa sửa `datakit/*.py` | Tự chạy test lõi; nếu lõi nhắc tên bảng/cột của một bộ dữ liệu thì **chặn**, bắt sửa lại |
+| Còn lại | Lệnh bình thường | Cho chạy |
+
+Hook bản đầu từng chặn nhầm và có đường lọt (script gọi thẳng API BigQuery không qua `--execute`). Đã sửa bộ tách
+lệnh, thêm test cho hook, và thêm test quét code thiếu `maximum_bytes_billed`.
+
+**Câu nói gọn nếu bị hỏi:** "Skill là quy trình, agent là người kiểm tra độc lập, rule là nội quy kèm lý do, hook là
+khóa. Rule Claude có thể quên, nên những việc hậu quả lớn như tốn tiền, mất dữ liệu, lộ mật khẩu thì em ép bằng
+hook."
 
 ---
 
@@ -207,9 +353,6 @@ quả.**
 
 **Ý chính:** mô hình chỉ ở bước 3 và 9: chọn tham số và diễn giải. Nó không bao giờ chạm database; con số trong câu trả
 lời là con số SQL tính ra.
-
-**Cần sửa slide:** bước 2 ghi "mô tả 3 tool", nhưng ads giờ có 4 tool (thêm ads_export). Sửa thành "mô tả 4 tool" hoặc
-"mô tả các tool".
 
 **Có thể bị hỏi:**
 - *Mô hình chọn sai tham số thì sao?* Bước 5 kiểm tham số; sai thì trả lỗi kèm danh sách giá trị hợp lệ, mô hình gọi
@@ -310,6 +453,23 @@ bộ dữ liệu nào.
   tệ không được cộng lẫn. sf_bikeshare: dựng hoàn toàn bằng skill.
 - *0 byte là sao?* Đọc bảng bằng API `tabledata.list` (miễn phí), không chạy query.
 
+## Slide 12. Bộ công cụ hỗ trợ cho Claude Code
+
+Bốn thẻ, mỗi thẻ một loại thành phần (không kể tên từng cái; danh sách đầy đủ trong báo cáo):
+- **Skill:** quy trình nhiều bước, có điểm dừng chờ duyệt, lưu trạng thái để làm tiếp ở phiên khác. Ví dụ duy nhất
+  cần nhớ: `/dataset-onboard` (slide 14).
+- **Agent:** chạy với ngữ cảnh riêng, soát kết quả bước trước; agent viết đáp án không đọc model.yaml hay compiler.
+- **Rule → Claude Code ("định hướng"):** rule là chữ, nạp vào ngữ cảnh. Claude *nên* làm theo nhưng có thể quên.
+- **Hook:** mỗi khi Claude định chạy lệnh, `guard.py` chạy trước và quyết định:
+  - **cho phép chạy**: lệnh bình thường;
+  - **yêu cầu người duyệt**: lệnh tính phí BigQuery (`--execute`, `bq query`), xóa volume Docker;
+  - **chặn**: đưa file `.env` (mật khẩu) vào git.
+
+**Ý chính:** rule là "dặn", hook là "khóa": hook chạy với mọi lệnh, không phụ thuộc Claude có nhớ rule hay không.
+
+**Có thể bị hỏi:** *Có bao nhiêu skill/agent?* 8 skill, 8 agent, 5 rule, 1 hook; kể theo công đoạn (dữ liệu, MCP,
+LibreChat, deploy, crawl) thay vì đọc tên.
+
 ## Slide 13. Phương pháp xây dựng bộ công cụ
 
 **Hàng trên, 4 bước theo thời gian:**
@@ -321,14 +481,14 @@ bộ dữ liệu nào.
 
 **Mũi tên đứt từ 4 về 2:** lỗi lộ ra khi đánh giá được bổ sung vào bộ công cụ (vòng lặp).
 
-**Hàng dưới, khác nhau giữa rule và hook:**
-- Rule → Claude Code ("định hướng"): rule là chữ, nạp vào ngữ cảnh. Claude *nên* làm theo nhưng có thể quên.
-- Claude Code → Hook → ba ngả: mỗi khi Claude định chạy lệnh, hook (`guard.py`) chạy trước và quyết định:
-  - **cho phép chạy**: lệnh bình thường;
-  - **yêu cầu người duyệt**: lệnh tính phí BigQuery (`--execute`, `bq query`), xóa volume Docker;
-  - **chặn**: đưa file `.env` (mật khẩu) vào git.
+**Hàng dưới, bốn hướng sửa lỗi** (ví dụ thật để kể nếu được hỏi):
+- **Đúc kết vào skill:** dataset 2 lộ 8 chỗ skill chưa lường trước (vd. khóa nhiều cột) → ghi vào skill.
+- **Tách người kiểm tra (agent):** tự kiểm bỏ sót một lỗi compiler → tách agent độc lập, thử mù trên dữ liệu có lỗi cài
+  sẵn; agent tìm ra lỗi cài sẵn và cả hai lỗi bị bỏ sót.
+- **Đối chiếu SQL:** đáp án do agent viết SQL tay trên dữ liệu thật, không đọc code compiler.
+- **Kiểm thử tự động:** hook bản đầu chặn nhầm và có đường lọt → sửa kèm test để không tái phát.
 
-**Ý chính:** rule là "dặn", hook là "khóa": hook chạy với mọi lệnh, không phụ thuộc Claude có nhớ rule hay không.
+**Ý chính:** bộ công cụ không viết một lần; mỗi lỗi gặp khi dùng thật thành một thay đổi theo một trong bốn hướng.
 
 ## Slide 14. Quy trình /dataset-onboard
 
@@ -349,20 +509,15 @@ bộ dữ liệu nào.
 
 **Ý chính:** người chỉ quyết ở 3 ô cam; còn lại Claude làm và agent kiểm.
 
-## Slide 15. Quá trình cải tiến và kết quả
+## Slide 15. Kết quả của bộ công cụ
 
-**Vòng trên:** Sử dụng thực tế → Ghi nhận lỗi thành mục cần sửa → Cải tiến theo 4 hướng → (mũi tên đứt) bộ công cụ mới
-dùng cho lần sau.
-
-Bốn hướng cải tiến, ví dụ thật để kể nếu được hỏi:
-- **Đúc kết vào skill:** dataset 2 lộ 8 chỗ skill chưa lường trước (vd. khóa nhiều cột) → ghi vào skill.
-- **Tách người kiểm tra (agent):** tự kiểm bỏ sót một lỗi compiler → tách agent độc lập, thử mù trên dữ liệu có lỗi cài
-  sẵn; agent tìm ra lỗi cài sẵn và cả hai lỗi bị bỏ sót.
-- **Kiểm chứng bằng SQL trên dữ liệu thật:** đáp án do agent viết SQL tay, không đọc code compiler.
-- **Kiểm thử tự động:** hook bản đầu chặn nhầm và có đường lọt → sửa kèm test để không tái phát.
-
-4 ô kết quả: giảm thao tác tay (dataset 3 chỉ khởi chạy + duyệt), phát hiện lỗi sớm, trả lời thẳng thêm 3–4 câu/30,
-đánh giá khách quan hơn (bộ câu độc lập).
+Bảng 3 hàng, cột trái "Trước", cột phải "Sau khi có bộ công cụ":
+1. Thao tác tay: dựng thelook từng bước bằng tay → sf_bikeshare dựng trong một phiên mới, chỉ khởi chạy + duyệt, 0 byte
+   BigQuery.
+2. Phát hiện lỗi: phiên chính tự kiểm bỏ sót (lỗi compiler) → agent độc lập thử mù bắt được lỗi engine, dữ liệu, nguy cơ
+   lộ thông tin cá nhân.
+3. Đánh giá: câu hỏi do người viết công cụ soạn, dễ thiên lệch → agent soạn đề không biết công cụ, agent viết đáp án
+   không đọc mã; lộ ra thiếu sót bộ cũ không thấy.
 
 ---
 
