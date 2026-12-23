@@ -22,8 +22,8 @@ PowerShell:
 
 ```powershell
 # 1. Lấy code và tạo file cấu hình
-git clone https://github.com/dtvn-training/2026-HN-LeDucChinh.git
-cd 2026-HN-LeDucChinh
+git clone https://github.com/9hdzprovip/datakit-mcp-chat.git
+cd datakit-mcp-chat
 copy .env.example .env                       # sửa: PGPORT=5433, PGPASSWORD và POSTGRES_PASSWORD (đặt giống nhau)
 copy librechat\.env.example librechat\.env
 python -m scripts.ops.gen_librechat_secrets      # dán các dòng in ra vào librechat\.env, rồi điền DEEPSEEK_API_KEY

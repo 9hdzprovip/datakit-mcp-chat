@@ -22,8 +22,8 @@ LibreChat (3080) ──> mô hình AI ──(gọi tool)──> các container M
 ## 2. Cấu hình (một lần)
 
 ```powershell
-git clone https://github.com/dtvn-training/2026-HN-LeDucChinh.git
-cd 2026-HN-LeDucChinh
+git clone https://github.com/9hdzprovip/datakit-mcp-chat.git
+cd datakit-mcp-chat
 copy .env.example .env
 copy librechat\.env.example librechat\.env
 python -m scripts.ops.gen_librechat_secrets
