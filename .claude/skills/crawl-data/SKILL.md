@@ -15,9 +15,9 @@ trong `docs/week01/business-questions.md` (script kiểm sẽ báo lỗi nếu l
 
 ## Các bước (dừng ở bước có ⚠)
 
-1. **Pilot (miễn phí)**: `.\.venv\Scripts\python.exe scripts/crawl.py --pilot 1000 --dry-run` — preview API, kiểm
-   biến đổi (`crawler/transform.py`), xem số dòng ngày lỗi được đếm.
-2. **Dry run snapshot (miễn phí)**: `.\.venv\Scripts\python.exe scripts/crawl.py --snapshot` → số GB sẽ quét.
+1. **Pilot (miễn phí)**: `.\.venv\Scripts\python.exe -m scripts.ads.crawl --pilot 1000 --dry-run` — preview API, kiểm
+   biến đổi (`ads/crawler/transform.py`), xem số dòng ngày lỗi được đếm.
+2. **Dry run snapshot (miễn phí)**: `.\.venv\Scripts\python.exe -m scripts.ads.crawl --snapshot` → số GB sẽ quét.
 3. ⚠ **Snapshot (TÍNH TIỀN)**: báo người dùng số GB từ bước 2 và hỏi rõ. Chỉ khi được đồng ý trong cuộc trò chuyện
    này: `... --snapshot --execute` (`maximum_bytes_billed` 80 GB). Ghi ra `data/snapshots/scope_.../` + manifest;
    có manifest rồi thì script từ chối quét lại — không xóa manifest để "chạy lại cho nhanh".
@@ -25,9 +25,9 @@ trong `docs/week01/business-questions.md` (script kiểm sẽ báo lỗi nếu l
    (dừng, không tự chọn), UPSERT, `crawl_log` running → success/failed. Chạy nền; thử trước với `--limit 10000`.
 5. **Dựng ad_facts (~22 phút)**: `... --refresh-facts` (bảng MCP đọc).
 6. **Đối chiếu**:
-   - `.\.venv\Scripts\python.exe scripts/reconcile.py --parquet` (miễn phí: so với Parquet local),
-   - `.\.venv\Scripts\python.exe scripts/check_facts.py` (ads_stats so với bảng tổng hợp, kèm thời gian),
-   - ⚠ `scripts/reconcile.py --execute` so thẳng với BigQuery: tính tiền, hỏi trước.
+   - `.\.venv\Scripts\python.exe -m scripts.ads.reconcile --parquet` (miễn phí: so với Parquet local),
+   - `.\.venv\Scripts\python.exe -m scripts.ads.check_facts` (ads_stats so với bảng tổng hợp, kèm thời gian),
+   - ⚠ `python -m scripts.ads.reconcile --execute` so thẳng với BigQuery: tính tiền, hỏi trước.
 7. **Deploy**: dữ liệu đổi thì cache MCP tự hết hạn theo lần dựng `ad_facts`; đổi code thì skill `local-deploy`.
 
 ## Kiểm sau mỗi lần nạp

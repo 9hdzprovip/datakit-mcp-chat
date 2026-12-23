@@ -4,13 +4,13 @@ from dataclasses import dataclass, field
 
 
 class CompileError(ValueError):
-    """Yêu cầu không hợp lệ với model (tên sai, phép lọc không dùng được...). Thông báo kèm lựa chọn hợp lệ."""
+    """The request does not fit the model (wrong name, unusable operator...). The message lists the valid choices."""
 
 
 @dataclass(frozen=True)
 class GroupBy:
     dimension: str
-    grain: str | None = None        # chỉ cho chiều thời gian
+    grain: str | None = None        # time dimensions only
 
 
 @dataclass(frozen=True)
@@ -18,7 +18,7 @@ class Filter:
     dimension: str
     op: str
     value: object = None
-    part: str | None = None         # lọc theo một phần của chiều thời gian: hour_of_day, day_of_week
+    part: str | None = None         # filter by a part of a time dimension: hour_of_day, day_of_week
 
 
 @dataclass
@@ -29,18 +29,18 @@ class Request:
     sort: str = "desc"
     limit: int = 50
     offset: int = 0
-    rank: str = "auto"              # nhóm 2 chiều: auto (theo chiều đầu, rồi số đo) | overall (top cặp toàn bộ)
-    per_group: int | None = None    # nhóm 2 chiều: chỉ giữ N dòng đầu trong mỗi nhóm của chiều đầu
+    rank: str = "auto"              # two dimensions: auto (by the first dimension, then value) | overall (top pairs)
+    per_group: int | None = None    # two dimensions: keep the first N rows of each group of the first dimension
 
 
 @dataclass
 class Compiled:
     sql: str
     params: list
-    group_columns: list         # tên cột nhóm trong kết quả
+    group_columns: list         # names of the group columns in the result
     measure_columns: list
-    share_columns: dict         # measure → cột share_percent (chỉ measure cộng được, không overlap)
-    overlap: dict               # measure → True nếu một dòng gốc có thể thuộc nhiều nhóm
+    share_columns: dict         # measure -> share_percent column (additive measures without overlap only)
+    overlap: dict               # measure -> True if one base row can belong to several groups
     notes: list
 
 
@@ -48,7 +48,7 @@ _REQUEST_KEYS = {"measures", "group_by", "filters", "sort", "limit", "offset", "
 
 
 def parse_request(data) -> Request:
-    """{'measures': [...], 'group_by': ['<chiều>', '<chiều thời gian>:month'], 'filters': [{dimension, op, value}], ...}"""
+    """{'measures': [...], 'group_by': ['<dimension>', '<time dimension>:month'], 'filters': [...], ...}"""
     if not isinstance(data, dict):
         raise CompileError("yêu cầu phải là object")
     extra = set(data) - _REQUEST_KEYS

@@ -1,4 +1,4 @@
-"""Kiểm thử tool MCP của datakit với database giả (patch datakit.db.run): tham số hợp lệ, SQL được gọi."""
+"""datakit MCP tools with a fake database (patches datakit.db.run): argument checks and the SQL they send."""
 
 import copy
 import tempfile
@@ -79,7 +79,7 @@ class RankToolTest(unittest.TestCase):
 
 
 class ExportToolTest(unittest.TestCase):
-    """Tool export với db.export_csv giả: câu SQL lấy mọi nhóm, link tải, chặn tên file lạ."""
+    """export tool with a fake db.export_csv: the SQL covers every group, and the link works."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

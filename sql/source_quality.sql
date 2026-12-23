@@ -1,4 +1,4 @@
--- Chỉ đọc bảng tạm của cùng phiên kiểm chứng, không quét lại nguồn public.
+-- Only reads the temp table of the same verification session; does not scan the public source again.
 WITH key_counts AS (
     SELECT creative_id, region_code, COUNT(*) AS n
     FROM _SESSION.scoped GROUP BY creative_id, region_code

@@ -1,4 +1,4 @@
-"""Kiểm tra và chuẩn hóa tham số mô hình gửi lên; sai thì báo ToolError kèm giá trị hợp lệ."""
+"""Validate and normalise the arguments sent by the model; errors are ToolErrors that list the valid values."""
 
 from datetime import date
 
@@ -9,7 +9,7 @@ from .catalog import MAX_LIMIT, MAX_OFFSET, REGIONS, Filters
 
 
 def _region(region):
-    """Chuẩn hóa mã vùng; None nghĩa là cả phạm vi."""
+    """Normalise a region code; None means the full scope."""
     if region is None or not str(region).strip():
         return None
     code = str(region).strip().upper()
@@ -19,7 +19,7 @@ def _region(region):
 
 
 def _regions(values):
-    """Danh sách vùng đã chuẩn hóa, theo thứ tự REGIONS; None nếu bỏ trống hoặc đủ cả 3 vùng."""
+    """Normalised regions in REGIONS order; None when empty or when all 3 regions are given."""
     codes = {_region(v) for v in values or ()} - {None}
     if not codes or len(codes) == len(REGIONS):
         return None
@@ -41,7 +41,7 @@ def _offset(offset):
 
 
 def _page(offset, limit, returned, total, has_more):
-    """Khối phân trang trả kèm kết quả; total=None khi không đếm tổng (danh sách creative)."""
+    """Paging block of a result; total=None when the total is not counted (creative list)."""
     return {"offset": offset, "limit": limit, "returned": returned, "total": total,
             "has_more": has_more, "next_offset": offset + limit if has_more else None}
 
@@ -60,7 +60,7 @@ def _choice(value, options, name):
 
 
 def _filters(filters):
-    """Nhận Filters, dict hoặc None (khi gọi trực tiếp từ Python/test); lỗi đổi thành ToolError."""
+    """Accept Filters, a dict or None (direct calls from Python/tests); errors become ToolError."""
     if filters is None:
         return Filters()
     if isinstance(filters, Filters):
@@ -74,7 +74,7 @@ def _filters(filters):
 
 
 def _like(text):
-    """Mẫu ILIKE chứa chuỗi, thoát ký tự đại diện của người dùng."""
+    """ILIKE pattern "contains text", with the user's wildcards escaped."""
     text = str(text).strip()
     if len(text) < 2:
         raise ToolError("Chuỗi tìm kiếm phải có ít nhất 2 ký tự.")

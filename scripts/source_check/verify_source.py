@@ -1,4 +1,4 @@
-"""Lấy kết quả thật và kiểm tra khóa trên một snapshot tạm; mặc định chỉ dry run."""
+"""Get real results and check keys on a temporary snapshot; dry run by default."""
 
 import argparse
 import gzip
@@ -23,7 +23,7 @@ COLUMNS = (
 
 
 def reconcile(results, quality):
-    """Đối chiếu các tổng độc lập và quan hệ bao hàm; chưa phải đối chiếu local."""
+    """Check independent totals and inclusion rules against each other; not a comparison with the local database."""
     q = {item["question"]: item["rows"] for item in results}
     creative_count = q["Q05"][0]["total_creatives"]
     advertisers = q["Q01"][0]["total_advertisers"]

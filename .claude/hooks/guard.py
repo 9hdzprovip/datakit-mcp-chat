@@ -1,16 +1,16 @@
-"""Hook của Claude Code cho repo này: biến các luật "kiểm được bằng máy" trong .claude/rules/ thành chặn thật.
+"""Claude Code hook of this repo: enforces the machine-checkable rules of .claude/rules/.
 
-Đọc JSON sự kiện từ stdin (PreToolUse / PostToolUse), in JSON quyết định ra stdout. Chỉ dùng thư viện chuẩn,
-riêng bước chạy test thì gọi Python của .venv. Chạy tay để thử:
+Reads the event JSON from stdin (PreToolUse / PostToolUse) and prints a decision as JSON. Only uses the standard
+library, except for running a test with the .venv Python. Try it by hand:
     echo '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"x --execute"}}' | python guard.py
 
-Luật (lý do ghi ở .claude/rules/):
-- Bash có `--execute` hoặc `bq query` (không --dry_run) → hỏi người (query BigQuery tính tiền).
-- `git add`/`git commit` đụng tới file .env (trừ .env.example) → chặn hẳn.
-- Lệnh Docker xóa volume (`compose down -v`, `volume rm/prune`, `system prune --volumes`) → hỏi người (mất dữ liệu).
-- Sửa file trong mcp_server/ hoặc crawler/ (code ads) → hỏi người.
-- Sửa/ghi file .env → hỏi người.
-- Sau khi sửa datakit/*.py → chạy test "lõi không nhắc tên dataset"; lỗi thì báo lại cho Claude.
+Rules (reasons are in .claude/rules/):
+- Bash with `--execute` or `bq query` (without --dry_run) -> ask (billed BigQuery query).
+- `git add`/`git commit` touching a .env file (except .env.example) -> deny.
+- Docker commands deleting volumes (`compose down -v`, `volume rm/prune`, `system prune --volumes`) -> ask (data loss).
+- Editing files in ads/ -> ask.
+- Editing/writing a .env file -> ask.
+- After editing datakit/*.py -> run the "core mentions no dataset names" test and report failures to Claude.
 """
 
 import json
@@ -20,14 +20,14 @@ import subprocess
 import sys
 
 ROOT = os.environ.get("CLAUDE_PROJECT_DIR") or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-LEAK_TEST = "tests.test_datakit_spec.TheLookTest.test_core_does_not_mention_thelook"
+LEAK_TEST = "tests.test_datakit.test_spec.TheLookTest.test_core_does_not_mention_thelook"
 
 
 def rel(path):
-    """Đường dẫn tương đối so với gốc repo, dấu '/', chữ thường (Windows không phân biệt hoa thường)."""
+    """Path relative to the repo root, with '/', lower case (Windows ignores case)."""
     try:
         path = os.path.relpath(path, ROOT)
-    except ValueError:          # khác ổ đĩa
+    except ValueError:          # another drive
         pass
     return path.replace("\\", "/").lower()
 
@@ -47,8 +47,9 @@ QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
 
 
 def segments(command):
-    """Các lệnh con thật của một dòng Bash: bỏ nội dung heredoc (văn bản ghi ra file, không phải lệnh) rồi tách
-    theo ; && || | và xuống dòng. Chuỗi trong ngoặc giữ nguyên để còn thấy tên file."""
+    """The real sub-commands of a Bash line: drop heredoc bodies (text written to files, not commands), then split on
+    ; && || | and newlines. Quoted strings stay, so file names are still visible.
+    """
     command = HEREDOC.sub("\n", command)
     return [s.strip() for s in re.split(r"\n|;|&&|\|\||\|", command) if s.strip()]
 
@@ -70,7 +71,7 @@ def deletes_docker_volume(w):
 
 def check_bash(command):
     for seg in segments(command):
-        bare = QUOTED.sub("''", seg)            # cờ nằm trong chuỗi (vd. echo "--execute") không phải cờ thật
+        bare = QUOTED.sub("''", seg)            # a flag inside a string (e.g. echo "--execute") is not a real flag
         if re.search(r"(^|\s)--execute\b", bare) or (re.search(r"\bbq\s+query\b", bare) and "--dry_run" not in bare):
             return pre_decision("ask", "Lệnh này chạy query BigQuery TÍNH TIỀN (luật cost-safety). Chỉ đồng ý khi đã "
                                        "xem dry run/estimate và người dùng đã duyệt số GB.")
@@ -93,7 +94,7 @@ def check_bash(command):
 
 def check_edit(path):
     p = rel(path)
-    if p.startswith(("mcp_server/", "crawler/")):
+    if p.startswith("ads/"):
         return pre_decision("ask", f"{p} là code chatbot ads (luật: việc datakit không đụng code ads). Chỉ đồng ý "
                                    "nếu người dùng yêu cầu sửa ads.")
     if is_env_file(path):

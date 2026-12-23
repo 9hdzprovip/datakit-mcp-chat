@@ -26,7 +26,7 @@ git clone https://github.com/dtvn-training/2026-HN-LeDucChinh.git
 cd 2026-HN-LeDucChinh
 copy .env.example .env                       # sửa: PGPORT=5433, PGPASSWORD và POSTGRES_PASSWORD (đặt giống nhau)
 copy librechat\.env.example librechat\.env
-python scripts\gen_librechat_secrets.py      # dán các dòng in ra vào librechat\.env, rồi điền DEEPSEEK_API_KEY
+python -m scripts.ops.gen_librechat_secrets      # dán các dòng in ra vào librechat\.env, rồi điền DEEPSEEK_API_KEY
 
 # 2. Database và Python
 docker compose up -d                         # PostgreSQL ở 127.0.0.1:5433
@@ -34,7 +34,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
 # 3. Nạp dữ liệu quảng cáo mẫu (có sẵn trong repo, vài giây)
-.\.venv\Scripts\python.exe scripts\crawl.py --load-snapshot samples\oct2026_de_fr_es --truncate-first
+.\.venv\Scripts\python.exe -m scripts.ads.crawl --load-snapshot samples\oct2026_de_fr_es --truncate-first
 
 # 4. Bật MCP server và LibreChat
 docker compose --profile chat up -d --build
@@ -61,21 +61,23 @@ DeepSeek `deepseek-flash` → **Add Tools / MCP Servers** chọn `dac-ads` → *
 | Chatbot trả lời được gì, chưa được gì và vì sao | [docs/week07/scenarios.md](docs/week07/scenarios.md) |
 | Thêm dataset mới bằng bộ công cụ AI (Claude Code `/dataset-onboard`) | [docs/guides/onboard-dataset.md](docs/guides/onboard-dataset.md) |
 | Từng dataset datakit: có gì, không có gì | [thelook](datasets/thelook/README.md), [political_ads](datasets/political_ads/README.md), [sf_bikeshare](datasets/sf_bikeshare/README.md) |
+| Kiến trúc code: phần nào nằm đâu, sửa gì ở đâu, đường dẫn cũ → mới | [docs/guides/architecture.md](docs/guides/architecture.md) |
 | Bộ công cụ AI (skills, agents, rules, hook) | [docs/week06/ai-kit.md](docs/week06/ai-kit.md) |
 
 ## Cấu trúc repo
 
 | Thư mục | Nội dung |
 |---|---|
-| `crawler/`, `scripts/crawl.py` | Lấy dữ liệu quảng cáo từ BigQuery, lưu Parquet, nạp PostgreSQL, dựng bảng phẳng `ad_facts` |
-| `mcp_server/` | MCP server quảng cáo: 4 tool `data_info`, `ads_stats`, `ads_export` (xuất CSV, link tải), `ads_lookup`, kèm hướng dẫn cho mô hình |
+| `ads/crawler/` | Lấy dữ liệu quảng cáo từ BigQuery, lưu Parquet, nạp PostgreSQL, dựng bảng phẳng `ad_facts` |
+| `ads/mcp_server/` | MCP server quảng cáo: 4 tool `data_info`, `ads_stats`, `ads_export` (xuất CSV, link tải), `ads_lookup`, kèm hướng dẫn cho mô hình |
 | `datakit/` | Engine dùng chung: khảo sát nguồn, tải, nạp, compiler SQL, 5 tool MCP (`describe`, `query`, `export`, `records`, `values`), đối chiếu, chấm điểm |
+| `common/` | Phần ads và datakit cùng dùng: cấu hình, chạy SQL chỉ đọc, xuất CSV, HTTP, client LibreChat |
 | `datasets/<tên>/` | Mô tả từng dataset (`model.yaml`, `source.yaml`), trạng thái, bộ câu hỏi đánh giá |
 | `librechat/` | Cấu hình LibreChat, nối với 4 MCP server |
 | `samples/` | Dữ liệu quảng cáo mẫu (2,7 MB) |
 | `db/`, `sql/` | Schema, migration; SQL lấy phạm vi dữ liệu từ nguồn |
-| `scripts/` | Kiểm tra nguồn, đối chiếu số, gọi thử MCP (`mcp_smoke.py`), chấm chatbot trên LibreChat |
-| `tests/` | Unit test, không cần database, BigQuery hay API key |
+| `scripts/` | Lệnh chạy tay, gọi bằng `python -m scripts.<nhóm>.<tên>`: `ads/` (crawl, đối chiếu, chấm chatbot), `source_check/` (kiểm nguồn), `bench/` (đo tốc độ), `ops/` (gọi thử MCP, tạo khóa) |
+| `tests/` | Unit test chia theo `ads`, `datakit`, `common`, `repo`; không cần database, BigQuery hay API key |
 | `.claude/` | Bộ công cụ AI cho Claude Code |
 | `docs/` | Hướng dẫn (`guides/`) và tài liệu từng tuần |
 
@@ -97,13 +99,13 @@ DeepSeek `deepseek-flash` → **Add Tools / MCP Servers** chọn `dac-ads` → *
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests                 # không cần database
-.\.venv\Scripts\python.exe scripts\mcp_smoke.py --server ads              # gọi thử MCP đang chạy, không tốn token
+.\.venv\Scripts\python.exe -m scripts.ops.mcp_smoke --server ads              # gọi thử MCP đang chạy, không tốn token
 .\.venv\Scripts\python.exe -m datakit reconcile sf_bikeshare              # số của tool so với SQL viết tay
 .\.venv\Scripts\python.exe -m datakit eval sf_bikeshare                   # chấm chatbot qua LibreChat (tốn token)
-.\.venv\Scripts\python.exe scripts\test_librechat.py --output data\librechat_test\results.json   # chatbot quảng cáo (tốn token)
+.\.venv\Scripts\python.exe -m scripts.ads.eval_chatbot --output data\librechat_test\results.json   # chatbot quảng cáo (tốn token)
 ```
 
-`scripts\test_librechat.py` và `datakit eval` cần một tài khoản LibreChat để test: đặt `LIBRECHAT_TEST_EMAIL`,
+`scripts.ads.eval_chatbot` và `datakit eval` cần một tài khoản LibreChat để test: đặt `LIBRECHAT_TEST_EMAIL`,
 `LIBRECHAT_TEST_PASSWORD` trong biến môi trường (`datakit eval` đọc được cả từ file `librechat\.env.test`).
 
 ## Tiến độ

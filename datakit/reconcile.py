@@ -1,10 +1,10 @@
-"""So kết quả compiler với SQL viết tay trên database thật: datasets/<tên>/reconcile.yaml.
+"""Compare the compiler with hand-written SQL on the real database: datasets/<name>/reconcile.yaml.
 
-Mỗi mục: label, request (như tham số tool), sql (viết tay, {schema} = schema của dataset). So tập (nhóm, giá trị)
-sau khi làm tròn 4 chữ số; báo thời gian chạy của câu compiler.
+Each entry: label, request (same as the tool arguments), sql (hand-written, {schema} = dataset schema). Compares the
+sets of (group, value) rounded to 4 digits and reports how long the compiled query took.
 
-Thêm: mỗi measure khai báo scope {chiều: v} được kiểm tự động — tổng không lọc phải bằng tổng có lọc chiều = v
-(chạy thật bộ lọc qua đường nối của compiler). Lệch nghĩa là khai báo scope sai.
+Also checks every declared scope {dimension: v}: the unfiltered total must equal the total filtered by dimension = v
+(the filter really runs through the compiler's joins). A difference means the declaration is wrong.
 """
 
 import time
@@ -23,8 +23,9 @@ def _norm(rows):
 
 
 def run(dataset, conn, progress=print, path=None, scopes=True):
-    """path: file đối chiếu khác (vd. bản nháp); mặc định datasets/<tên>/reconcile.yaml. scopes: kiểm cả khai báo
-    scope của measure."""
+    """path: another reconcile file (e.g. a draft); default datasets/<name>/reconcile.yaml. scopes: also check the scope
+    declarations of the measures.
+    """
     model = spec.load_model(dataset)
     cases = spec.read_yaml(path or spec.dataset_dir(dataset) / "reconcile.yaml")["cases"]
     results = []
@@ -56,7 +57,7 @@ def run(dataset, conn, progress=print, path=None, scopes=True):
 
 
 def check_scopes(model, dataset, conn, progress=print):
-    """Mỗi (measure, chiều, v) trong scope: không lọc == lọc chiều = v (apply_scope=False để bộ lọc chạy thật)."""
+    """Every (measure, dimension, v) in a scope: unfiltered == filtered (apply_scope=False really runs the filter)."""
     results = []
     for name, ms in model.measures.items():
         for dim, value in ms.scope.items():

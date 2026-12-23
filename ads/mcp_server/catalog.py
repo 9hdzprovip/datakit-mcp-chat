@@ -1,7 +1,7 @@
-"""Danh mục: phạm vi dữ liệu, giới hạn trả về, thước đo, chiều nhóm và bộ lọc.
+"""Catalog: data scope, output limits, measures, group-by dimensions and filters.
 
-Mô hình không viết SQL: mỗi thước đo, chiều nhóm, bộ lọc là một mục ở đây, ánh xạ sang biểu thức SQL viết
-sẵn; giá trị người dùng luôn truyền bằng tham số (xem queries.build_where).
+The model never writes SQL: every measure, dimension and filter is an entry here, mapped to a fixed SQL expression.
+User values always go through parameters (see queries.build_where).
 """
 
 from dataclasses import dataclass
@@ -12,21 +12,21 @@ from pydantic import BaseModel, ConfigDict, Field
 REGIONS = ("DE", "FR", "ES")
 PERIOD_START, PERIOD_END = date(2026, 10, 1), date(2026, 10, 31)
 SCOPE_NOTE = "Phạm vi: DE/FR/ES, bản ghi vùng có thời gian quảng cáo giao với 01–31/10/2026."
-MAX_LIMIT = 50            # số dòng một trang của ads_stats và danh sách nhà quảng cáo
-MAX_TIME_ROWS = 100       # chuỗi theo ngày/tuần: đủ cho 3 tháng
-MAX_ROWS = 300            # tổng số dòng một lần trả (khi nhóm theo 2 chiều)
-MAX_LOOKUP_CREATIVES = 20  # danh sách creative kèm link dài: trang nhỏ hơn để mô hình in được hết
-MAX_OFFSET = 1000         # lật trang tối đa tới dòng 1000; sâu hơn thì nên lọc hẹp lại
-PAGE_WINDOW = 500         # ads_stats một chiều lấy cả khối 500 hạng rồi cache, lật trang không phải chạy lại
-MAX_NAME_MATCHES = 20     # advertiser_name khớp quá số này thì yêu cầu hỏi cụ thể hơn
-# Kiểu chia theo vùng bật sẵn khi không lọc vùng (xem build_stats_query); chọn theo số đo của
-# scripts/bench/split.py (27/11/2026, data/week04/bench_split.json): chỉ concat nhanh hơn rõ
-# (nhà quảng cáo × chủ đề × vùng 74,3 → 13,0 s; × vùng 21,6 → 9,2 s). union lúc nhanh lúc chậm hơn nhiều
-# (nhóm lượt hiển thị 9,9 → 48,1 s), sum chậm hơn 1–3 s: không bật, câu quá giờ đi qua split_plan.
+MAX_LIMIT = 50            # rows per page of ads_stats and of the advertiser list
+MAX_TIME_ROWS = 100       # day/week series: enough for 3 months
+MAX_ROWS = 300            # total rows in one result (two dimensions)
+MAX_LOOKUP_CREATIVES = 20  # creatives come with long links: a smaller page lets the model print all of it
+MAX_OFFSET = 1000         # deepest page start; go deeper with narrower filters
+PAGE_WINDOW = 500         # one-dimension ads_stats fetches and caches 500 ranks at once, so paging does not rerun
+MAX_NAME_MATCHES = 20     # more advertiser_name matches than this: ask for a more specific name
+# Region split modes used by default when no region filter is given (see build_stats_query), chosen from
+# scripts/bench/split.py measurements (27/11/2026, data/week04/bench_split.json): only concat is clearly faster
+# (advertisers x topic x region 74.3 -> 13.0 s; x region 21.6 -> 9.2 s). union is sometimes much slower
+# (impression groups 9.9 -> 48.1 s) and sum is 1-3 s slower, so both stay off; slow queries go through split_plan.
 AUTO_SPLIT = {"concat"}
-# Tổ hợp (measure, group_by) đã đo là quá 50 giây khi chạy cả phạm vi, không bộ lọc (cùng file đo ở trên, cột
-# "gộp"). Đúng điều kiện đó thì không chạy thử (khỏi chờ 50 giây vô ích) mà trả ngay kế hoạch chia phần. Có bộ lọc
-# thì chưa đo nên vẫn chạy bình thường; quá giờ thì cũng ra kế hoạch chia phần như mọi câu khác.
+# (measure, group_by) pairs measured above 50 seconds on the full scope without filters (same file, "gộp" column).
+# Exactly those calls are not tried (no pointless 50 second wait) and get the part-by-part plan at once. Filtered
+# calls were not measured, so they run normally; if they time out they get the same plan.
 KNOWN_HEAVY = {
     ("advertisers", frozenset({"duration_bucket", "impression_group"})): "82,8 giây",
     ("advertisers", frozenset({"duration_bucket"})): "58,7 giây",
@@ -54,7 +54,7 @@ HAS_BOUNDS = "(lower_bound IS NOT NULL AND upper_bound IS NOT NULL)"
 
 @dataclass(frozen=True)
 class Measure:
-    sql: str            # biểu thức gộp, hoặc cột cần đếm khác nhau nếu distinct=True
+    sql: str            # aggregate expression, or the column to count when distinct=True
     distinct: bool
     description: str
 
@@ -62,10 +62,10 @@ class Measure:
 @dataclass(frozen=True)
 class Dim:
     sql: str
-    per_region: bool    # giá trị khác nhau giữa các vùng của cùng một creative
+    per_region: bool    # value differs between the regions of one creative
     description: str
-    time_col: str | None = None     # chiều thời gian: sắp theo thời gian, mặc định lọc tháng 10
-    order: tuple = ()               # chiều có thứ tự cố định (nhóm lượt hiển thị, độ dài)
+    time_col: str | None = None     # time dimension: ordered by time, filtered to October by default
+    order: tuple = ()               # dimension with a fixed order (impression group, duration)
 
 
 MEASURES = {
@@ -108,7 +108,7 @@ DIMENSIONS = {
     "last_shown_week": Dim("date_trunc('week', last_shown)::date", True,
                            "tuần (thứ Hai) ghi nhận lần cuối", "last_shown"),
 }
-# Chuỗi ngày/tuần không lọc ngày sẽ trải từ 2023: mặc định lọc theo kỳ dữ liệu.
+# An unfiltered day/week series would start in 2023, so it is limited to the data period by default.
 FINE_TIME_DIMS = ("first_shown_day", "first_shown_week", "last_shown_day", "last_shown_week")
 
 SORTS = ("desc", "asc")

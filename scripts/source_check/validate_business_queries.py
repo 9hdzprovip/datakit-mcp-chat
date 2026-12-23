@@ -1,4 +1,4 @@
-"""Dry run 15 câu hỏi theo cùng phạm vi; không thực thi truy vấn lấy kết quả."""
+"""Dry run the 15 business questions on the same scope; never runs them for results."""
 
 import argparse
 import json

@@ -1,6 +1,8 @@
-"""4 tool của MCP DAC Ads. Hàm thường; server.py đăng ký chúng với MCP server.
+"""The 4 tools of the ads MCP server, as plain functions registered by server.py.
 
-Gọi database qua db.run / db.export_csv (không import thẳng tên) để test thay được bằng hàm giả.
+The docstrings of data_info, ads_stats, ads_export and ads_lookup are the tool descriptions sent to the model: changing
+or translating them changes how the chatbot behaves.
+Tools reach the database through db.run / db.export_csv (never import the names) so tests can replace them.
 """
 
 import csv
@@ -54,7 +56,7 @@ Dimensions = Literal[tuple(DIMENSIONS)]
 
 
 def _id_total(measure, where):
-    """Số ID khác nhau với cùng bộ lọc (mẫu số của percent_of_ids). Quá giờ thì bỏ qua, giữ kết quả chính."""
+    """Distinct IDs under the same filters (denominator of percent_of_ids). On timeout, keep only the main result."""
     sql, params, _ = build_stats_query(measure, [], where)
     try:
         rows = db.run(sql, params, cache=True)
@@ -64,14 +66,14 @@ def _id_total(measure, where):
 
 
 def _prepare(filters, group_by):
-    """Phần chung của ads_stats và ads_export: kiểm bộ lọc, tra tên nhà quảng cáo, dựng WHERE."""
+    """Shared by ads_stats and ads_export: check filters, look up advertiser names, build WHERE."""
     f = _filters(filters)
     matched = None
     if f.advertiser_name:
         matched = db._resolve_advertisers(f.advertiser_name)
     where = build_where(f, [r["advertiser_id"] for r in matched] if matched is not None else None)
     group_by = list(group_by or [])
-    for name in group_by:  # chuỗi ngày/tuần không lọc ngày: mặc định lọc theo kỳ dữ liệu
+    for name in group_by:  # day/week series without a date filter: use the data period
         dim = DIMENSIONS.get(name)
         if name in FINE_TIME_DIMS and not (getattr(f, f"{dim.time_col}_from") or getattr(f, f"{dim.time_col}_to")):
             where.clauses.append(f"{dim.time_col} BETWEEN %s AND %s")
@@ -125,7 +127,7 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
     f, matched, where, group_by = _prepare(filters, group_by)
     sql, params, meta = build_stats_query(measure, group_by, where, sort, limit, offset)
     measured = KNOWN_HEAVY.get((measure, frozenset(group_by)))
-    if measured and not f.model_dump(exclude_none=True):  # đúng điều kiện đã đo: cả phạm vi, không bộ lọc
+    if measured and not f.model_dump(exclude_none=True):  # exactly the measured case: full scope, no filters
         raise ToolError(too_slow_message(
             f"Câu này đã đo là chậm khi chạy cả phạm vi một lần ({measured}) nên không chạy cả khối.",
             split_plan(measure, group_by, f)))
@@ -141,7 +143,7 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
         total = rows[0]["value"] if rows else 0
         result_rows = [{measure: total}]
     else:
-        # Số liệu chung của cả kết quả lấy trước khi cắt trang (khối PAGE_WINDOW có thể rộng hơn trang).
+        # Read values about the whole result before cutting the page (a PAGE_WINDOW block can be larger than a page).
         if rows:
             n_groups = rows[0]["n_groups"]
             if len(group_by) == 1 and meta["share"]:
@@ -164,8 +166,8 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
         if ordered and len(group_by) == 1:
             result_rows.sort(key=lambda row: ordered.index(row[group_by[0]]) if row[group_by[0]] in ordered else 99)
 
-    # Một chiều mà một ID nằm được ở nhiều dòng: không có share_percent, thay bằng % trên số ID khác nhau
-    # (cùng bộ lọc), để câu "bao nhiêu % nhà quảng cáo..." có số đúng mà mô hình không phải tự chia.
+    # One dimension where an ID can sit in several rows: no share_percent, but the percentage over distinct IDs (same
+    # filters), so "what % of advertisers..." has a correct number and the model does not have to divide.
     id_total = None
     if len(group_by) == 1 and meta["share_overlap"] and result_rows:
         id_total = _id_total(measure, where)
@@ -188,7 +190,7 @@ def ads_stats(measure: Measures = "creatives", group_by: list[Dimensions] | None
     if id_total:
         result["id_total"] = id_total
     if group_by:
-        # Trang tính theo nhóm của chiều 1 (một chiều: mỗi nhóm một dòng).
+        # Pages count groups of dimension 1 (with one dimension, one row per group).
         returned = len({r[group_by[0]] for r in result_rows}) if len(group_by) == 2 else len(result_rows)
         known = n_groups or 0
         result["page"] = _page(offset, meta["limit"], returned, n_groups, offset + meta["limit"] < known)
@@ -306,14 +308,14 @@ def _lookup(what, name, f, sort, limit, offset, started):
     extra = None
     if what == "advertisers" and not (name or f.advertiser_name or f.advertiser_id):
         where = build_where(f)
-        if not where.clauses:  # không có bộ lọc nào thật sự (kể cả danh sách rỗng): không liệt kê cả phạm vi
+        if not where.clauses:  # no effective filter (empty lists included): do not list the full scope
             raise ToolError(
                 "what='advertisers' cần name (tên thật của nhà quảng cáo, vd. 'zalando'), filters.advertiser_id, "
                 "hoặc ít nhất một bộ lọc để liệt kê (vd. filters={advertiser_location:[VN]} cho nhà quảng cáo "
                 "trụ sở Việt Nam). Không đặt name là tên nước hay từ khóa chung để thay cho bộ lọc. Nếu câu "
                 "hỏi chưa rõ muốn xem nhà quảng cáo nào, hỏi lại người dùng.")
         rows = db.run(*build_advertiser_list_query(where, limit, offset))
-        # Trang rỗng do offset quá lớn thì không biết tổng (n_matches đi kèm từng dòng).
+        # An empty page from a large offset does not know the total (n_matches comes with each row).
         n_matches = rows[0]["n_matches"] if rows else (0 if offset == 0 else None)
         extra = {"n_matches": n_matches,
                  "page": _page(offset, limit, len(rows), n_matches, offset + limit < (n_matches or 0))}
@@ -331,7 +333,7 @@ def _lookup(what, name, f, sort, limit, offset, started):
             match, params = "(a.advertiser_name ILIKE %s OR a.advertiser_legal_name ILIKE %s)", [pattern, pattern]
         else:
             match, params = "a.advertiser_id = ANY(%s)", [list(f.advertiser_id)]
-        # Bộ lọc thuộc về nhà quảng cáo vẫn áp dụng khi tìm theo tên (vd. tên chứa "hasaki" và trụ sở VN).
+        # Advertiser filters still apply to a name search (e.g. name contains "hasaki" and located in VN).
         if f.advertiser_location:
             match += " AND a.advertiser_location = ANY(%s)"
             params.append([c.strip().upper() for c in f.advertiser_location])
@@ -360,7 +362,7 @@ def _lookup(what, name, f, sort, limit, offset, started):
         where = build_where(f, [r["advertiser_id"] for r in matched] if matched is not None else None)
         where_sql = (" WHERE " + " AND ".join(where.clauses)) if where.clauses else ""
         order = LOOKUP_SORTS[sort]
-        # Khóa phụ (creative_id, region_code) để thứ tự cố định giữa các trang.
+        # Secondary key (creative_id, region_code) keeps the order stable between pages.
         rows = db.run(
             "SELECT x.creative_id, x.region_code, x.advertiser_id, a.advertiser_name, x.ad_format, x.topic, "
             "x.ad_funded_by, x.is_grant, x.first_shown, x.last_shown, x.lower_bound AS impressions_lower_bound, "

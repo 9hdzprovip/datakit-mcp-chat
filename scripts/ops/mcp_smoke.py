@@ -1,14 +1,14 @@
-"""Gọi thử MCP server qua Streamable HTTP: liệt kê tool, gọi từng lời gọi, đo thời gian, báo lỗi.
+"""Try an MCP server over Streamable HTTP: list its tools, make calls, measure time, report errors.
 
-Dùng cho agent mcp-tester và skill local-deploy (kiểm sau khi build lại container). Không tốn token mô hình.
+Used by the mcp-tester agent and the local-deploy skill (after rebuilding containers). Costs no model tokens.
 
-    python -m scripts.ops.mcp_smoke --server political_ads                    # chỉ liệt kê tool + gọi lời gọi khói
+    python -m scripts.ops.mcp_smoke --server political_ads                    # list tools and make the smoke call
     python -m scripts.ops.mcp_smoke --server ads --call data_info '{}'
     python -m scripts.ops.mcp_smoke --server thelook --cases cases.json --output data/mcp_smoke/thelook.json
 
---server: ads (8000), thelook (8001), political_ads (8002), sf_bikeshare (8003) — cổng máy trong compose.yaml; hoặc --url tùy ý.
---cases: file JSON [{"tool": ..., "args": {...}, "expect": "ok" | "error"}]; expect bỏ trống = "ok".
-Mã thoát 1 nếu có lời gọi trái kỳ vọng hoặc chậm hơn --slow giây.
+--server: ads (8000), thelook (8001), political_ads (8002), sf_bikeshare (8003) = ports in compose.yaml; or --url.
+--cases: JSON file [{"tool": ..., "args": {...}, "expect": "ok" | "error"}]; expect defaults to "ok".
+Exits with code 1 if a call does not match its expectation or takes longer than --slow seconds.
 """
 
 import argparse
@@ -21,7 +21,7 @@ from scripts.ops.mcp_client import call_tool, server_info
 
 SERVERS = {"ads": "http://127.0.0.1:8000/mcp", "thelook": "http://127.0.0.1:8001/mcp",
            "political_ads": "http://127.0.0.1:8002/mcp", "sf_bikeshare": "http://127.0.0.1:8003/mcp"}
-# Lời gọi khói mặc định: tool không cần tham số, chỉ đọc mô tả dữ liệu.
+# Default smoke call: tools without arguments that only describe the data.
 SMOKE = {"data_info": {}, "describe": {}}
 
 

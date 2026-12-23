@@ -6,11 +6,11 @@ from ..spec import formula_tokens, measure_column
 from .joins import alias
 from .request import CompileError
 
-ADDITIVE = {"count", "sum"}       # cộng được giữa các nhóm khi không có fan-out (count_distinct thì không)
+ADDITIVE = {"count", "sum"}       # add up across groups when there is no fan-out (count_distinct does not)
 
 
 def expand_measures(m, names):
-    """Measure được hỏi → danh sách measure cơ bản cần tính (derived được tách ra thành thành phần)."""
+    """Requested measures -> basic measures to compute (derived ones are replaced by their parts)."""
     base = []
     for name in names:
         ms = m.measures.get(name)
@@ -24,7 +24,7 @@ def expand_measures(m, names):
 
 
 def derived_sql(ms):
-    """Formula → SQL trên các cột measure đã gộp; chia cho 0 ra NULL."""
+    """Formula -> SQL over the aggregated measure columns; division by zero gives NULL."""
     tokens = formula_tokens(ms.formula)
     out, i = [], 0
     while i < len(tokens):
@@ -63,7 +63,7 @@ def _render(tokens):
 
 
 def measure_parts(m, name):
-    """→ (biểu thức giá trị hoặc None, (sql điều kiện, params) hoặc None, entity cần join cho cột)."""
+    """-> (value expression or None, (condition sql, params) or None, entity to join for the column)."""
     ms = m.measures[name]
     owner, column = measure_column(m, ms)
     value = f"{alias(owner)}.{q(column)}" if column else None
@@ -92,8 +92,9 @@ def agg_sql(m, name, idx, has_value, has_cond):
 
 
 def result_type(m, name):
-    """Kiểu PostgreSQL của kết quả measure gốc. Dùng cho NULL giữ chỗ khi UNION ALL nhiều entity: NULL không kiểu ở
-    hai nhánh đầu bị suy thành text rồi va với số ở nhánh sau."""
+    """PostgreSQL type of a basic measure. Used for placeholder NULLs when several entities are UNIONed: untyped NULLs
+    in the first two branches are inferred as text and then clash with numbers in a later branch.
+    """
     ms = m.measures[name]
     if ms.agg in ("count", "count_distinct"):
         return "bigint"
@@ -103,7 +104,7 @@ def result_type(m, name):
     col_type = m.entities[owner].columns[col]
     if ms.agg in ("min", "max"):
         return PG_TYPES[col_type]
-    return "double precision" if col_type == "float" else "numeric"     # sum/avg của bigint/numeric ra numeric
+    return "double precision" if col_type == "float" else "numeric"     # sum/avg of bigint/numeric is numeric
 
 
 def _same_value(a, b):
@@ -113,7 +114,7 @@ def _same_value(a, b):
 
 
 def scope_redundant(m, measure, f):
-    """Bộ lọc f thừa với measure: measure khai báo scope {chiều: v} và f là eq v hoặc in [..., v, ...]."""
+    """Filter f adds nothing to the measure: its scope declares {dimension: v} and f is eq v or in [..., v, ...]."""
     ms = m.measures.get(measure)
     if ms is None or f.part is not None or f.dimension not in ms.scope:
         return False

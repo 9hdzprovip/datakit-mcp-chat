@@ -1,12 +1,12 @@
-"""Bảng tổng hợp sẵn cho MCP tool (db/migrations/04_aggregates.sql).
+"""Precomputed totals for the week 2 MCP tools (db/migrations/04_aggregates.sql), now kept for comparison only.
 
-Dữ liệu chỉ đổi khi crawler nạp lại, nên đếm một lần sau mỗi lần nạp; tool chỉ đọc vài trăm đến
-vài nghìn dòng thay vì quét 37–45 triệu dòng (đo ngày 11/11/2026: 5/9 lần gọi vượt 50 giây).
+The data only changes when the crawler loads it, so counting once per load lets a tool read hundreds or thousands
+of rows instead of scanning 37-45 million (measured 11/11/2026: 5 of 9 calls took more than 50 seconds).
 
-Cách đếm giữ đúng nghĩa SQL gốc Q01–Q15 (docs/week01/business-questions.md):
-- Theo từng vùng, mỗi creative có đúng một bản ghi (khóa creative_id, region_code), nên COUNT(*)
-  bằng số creative khác nhau.
-- 'ALL' đếm creative/nhà quảng cáo khác nhau trên toàn phạm vi, không cộng các vùng.
+Counts keep the exact meaning of the Q01-Q15 SQL (docs/week01/business-questions.md):
+- Per region, each creative has exactly one record (key creative_id, region_code), so COUNT(*) equals the number of
+  distinct creatives.
+- 'ALL' counts distinct creatives/advertisers over the whole scope; it is not the sum of the regions.
 """
 
 import time
@@ -20,8 +20,8 @@ AGG_TABLES = ("agg_overview", "agg_advertiser_creatives", "agg_advertiser_dim",
 SCOPE = ("r.region_code = ANY(%(regions)s) AND r.first_shown <= %(end)s "
          "AND r.last_shown >= %(start)s")
 
-# Bảng trung gian (UNLOGGED, xóa khi xong). agg_scoped: mỗi bản ghi vùng trong phạm vi kèm thuộc
-# tính creative. agg_scoped_all: mỗi creative có ít nhất một bản ghi vùng trong phạm vi.
+# Temporary tables (UNLOGGED, dropped at the end). agg_scoped: every region record in scope with its creative
+# attributes. agg_scoped_all: every creative with at least one region record in scope.
 SCOPED_SQL = [
     "DROP TABLE IF EXISTS agg_scoped, agg_scoped_all",
     "CREATE UNLOGGED TABLE agg_scoped AS "
@@ -44,7 +44,7 @@ LOWER_BOUND_GROUP = (
     "WHEN lower_bound < 100000 THEN '10000-99999' ELSE '100000+' END"
 )
 
-# Thứ tự quan trọng: agg_advertiser_dim và agg_overview đọc agg_advertiser_creatives.
+# Order matters: agg_advertiser_dim and agg_overview read agg_advertiser_creatives.
 FILL_SQL = [
     ("agg_advertiser_creatives",
      "INSERT INTO agg_advertiser_creatives "
@@ -86,8 +86,9 @@ FILL_SQL = [
 
 
 def refresh_aggregates(conn, regions, start, end, crawl_id=None, log=print):
-    """Tính lại toàn bộ bảng tổng hợp. Thay dữ liệu trong một transaction: tool đọc giữa chừng
-    vẫn thấy bộ số cũ đầy đủ, hoặc chờ khóa (tool tự ngắt sau 5 giây với thông báo rõ)."""
+    """Rebuild every aggregate table. Data is replaced in one transaction: a tool reading meanwhile either sees the
+    complete old numbers or waits for the lock (and gives up after 5 seconds with a clear message).
+    """
     started = time.monotonic()
     params = {"regions": list(regions), "start": start, "end": end}
     conn.execute(DDL_PATH.read_text(encoding="utf-8"))

@@ -1,7 +1,8 @@
-"""5 tool MCP chung cho mọi dataset, dựng từ semantic model: describe, query, export, records, values.
+"""The 5 MCP tools shared by every dataset, built from the semantic model: describe, query, export, records, values.
 
-build_tools(dataset) trả {tên: (hàm, mô tả)}; kiểu tham số (tên measure/dimension/grain) sinh từ model.yaml nên
-schema của tool liệt kê đúng giá trị hợp lệ của dataset đó. Gọi database qua db.run / db.export_csv để test thay được.
+build_tools(dataset) returns {name: (function, description)}. Argument types (measure/dimension/grain names) come from
+model.yaml, so the tool schema lists exactly the valid values of that dataset. Tools reach the database through
+db.run / db.export_csv so tests can replace them.
 """
 
 import csv
@@ -19,17 +20,17 @@ from .naming import q, schema_name
 
 exports = ExportStore("DATAKIT_EXPORT", "datakit_exports")
 
-MAX_ROWS = 50           # dòng một trang của query (chuỗi thời gian: MAX_TIME_ROWS)
+MAX_ROWS = 50           # rows per page of query (time series: MAX_TIME_ROWS)
 MAX_TIME_ROWS = 100
 MAX_RECORDS = 20
 MAX_VALUES = 50
 MAX_OFFSET = 5000
-SPLIT_PARTS = 12        # số phần tối đa liệt kê trong kế hoạch chia khi quá giờ
-MAX_TEXT = 200          # records nhiều dòng: chuỗi dài hơn bị cắt (1 dòng thì trả đủ)
+SPLIT_PARTS = 12        # most parts listed in the split plan after a timeout
+MAX_TEXT = 200          # records with several rows: longer strings are cut (a single row is returned in full)
 
 
 def _cut_text(rows):
-    """Cắt chuỗi dài hơn MAX_TEXT ký tự (tại chỗ); trả danh sách cột đã bị cắt."""
+    """Cut strings longer than MAX_TEXT characters (in place); return the columns that were cut."""
     cut = set()
     for r in rows:
         for k, v in r.items():
@@ -54,7 +55,7 @@ def _check_page(limit, offset, max_limit):
 
 
 def _measure_text(ms):
-    """Mô tả measure; có scope thì nói rõ đã gồm sẵn phạm vi đó (không cần lọc thêm)."""
+    """Measure description; with a scope, say it is already limited to it (no extra filter needed)."""
     if not ms.scope:
         return ms.description
     scope = ", ".join(f"{d} = {v}" for d, v in ms.scope.items())
@@ -68,7 +69,7 @@ def _page(offset, returned, total, limit):
 
 
 def group_choices(m):
-    """Giá trị hợp lệ của group_by: tên chiều, và '<chiều thời gian>:<grain>'."""
+    """Valid group_by values: dimension names and '<time dimension>:<grain>'."""
     out = []
     for name, d in m.dimensions.items():
         out.append(name)
@@ -78,7 +79,7 @@ def group_choices(m):
 
 
 def filter_choices(m):
-    """Giá trị hợp lệ của filters[].dimension: tên chiều, và '<chiều thời gian>:hour_of_day|day_of_week'."""
+    """Valid filters[].dimension values: dimension names and '<time dimension>:hour_of_day|day_of_week'."""
     out = []
     for name, d in m.dimensions.items():
         out.append(name)
@@ -236,7 +237,7 @@ def build_tools(dataset, model=None):
             comp = compile_stats(m, dataset, req)
         except CompileError as exc:
             raise ToolError(str(exc)) from None
-        # Câu của query (đã sắp xếp, LIMIT) bọc lại để bỏ cột nội bộ _n_groups; giữ nguyên thứ tự dòng.
+        # Wrap the query (already sorted, with LIMIT) to drop the internal _n_groups column; row order is kept.
         cols = comp.group_columns + comp.measure_columns + list(comp.share_columns.values())
         sql = f"SELECT {', '.join(q(c) for c in cols)} FROM ({comp.sql}) x"
         path = exports.new_path(dataset, "_".join(g.dimension for g in groups))
@@ -262,7 +263,7 @@ def build_tools(dataset, model=None):
     # --- records --------------------------------------------------------------------------------------------
 
     def _upward_dims(entity):
-        """Chiều thuộc entity cha (đi lên được) → mỗi dòng có đúng một giá trị, hiện kèm bản ghi."""
+        """Dimensions of parent entities (reachable upwards) -> exactly one value per row, shown with the record."""
         out = []
         for name, d in m.dimensions.items():
             if d.entity == entity:
@@ -304,7 +305,7 @@ def build_tools(dataset, model=None):
         elif sort_by in visible:
             sort_expr = f"{alias(entity)}.{q(sort_by)}"
         elif sort_by in m.dimensions and m.dimensions[sort_by].entity == entity:
-            sort_expr = f"{alias(entity)}.{q(m.dimensions[sort_by].column)}"   # tên chiều của chính entity
+            sort_expr = f"{alias(entity)}.{q(m.dimensions[sort_by].column)}"   # names of the entity's own dimensions
         elif sort_by in extra:
             sort_expr = q(sort_by)
         else:

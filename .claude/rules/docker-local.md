@@ -2,8 +2,9 @@
 paths:
   - "compose.yaml"
   - "librechat/**"
-  - "mcp_server/Dockerfile"
+  - "ads/mcp_server/Dockerfile"
   - "datakit/Dockerfile"
+  - "common/**"
 ---
 
 # Docker và hệ thống chạy local

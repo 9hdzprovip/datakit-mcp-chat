@@ -1,11 +1,13 @@
-# Bộ câu hỏi chat cho political_ads: python -m datakit eval political_ads --set main|holdout
+# Chat questions for political_ads: python -m datakit eval political_ads --set main|holdout
 #
-# main: dùng khi phát triển. holdout: viết cùng lúc với main (04/12/2026), TRƯỚC lần chạy đầu tiên, chỉ để đo —
-# không sửa tool/prompt dựa trên một câu holdout; câu nào đã dùng để sửa thì chuyển sang main và viết câu mới.
-# Định dạng expect/answer_has: xem datasets/thelook/questions.yaml.
-# answer_sql: câu SELECT tính đáp án trên dữ liệu đã nạp lúc chấm; mọi giá trị nó trả phải có trong câu trả lời (số
-# làm tròn 0,5%, có tỷ/triệu 1%; ngày nhiều cách viết). Thêm 04/12 sau lần chạy 1 (M13 gọi tool đúng nhưng trả lời
-# sai ngày mà vẫn đạt); thêm cho MỌI câu có đáp án rõ, không riêng câu trượt.
+# main: used during development. holdout: written together with main (04/12/2026), BEFORE the first run, only for
+# measuring: never change a tool/prompt because of a holdout question; once used for a fix, a question moves to main
+# and a new one is written.
+# Format of expect/answer_has: see datasets/thelook/questions.yaml.
+# answer_sql: a SELECT that computes the answer on the loaded data at grading time; every value it returns must appear
+# in the answer (numbers within 0.5%, or 1% when written in millions/billions; dates in several formats). Added 04/12
+# after run 1 (M13 called the right tool but answered the wrong date and still passed), to EVERY question with a clear
+# answer, not only the failed ones.
 
 main:
   M01:
@@ -92,7 +94,7 @@ main:
     answer_has: ["không có", "không bao gồm", "chưa có"]
 
   M16:
-    # Từ holdout H01 (09/12): đã xem khi phân tích eval lần 2, dùng để sửa scope → chuyển sang main.
+    # From holdout H01 (09/12): inspected while analysing eval 2 and used to fix scope -> moved to main.
     q: Năm 2020 ở Mỹ đã chi bao nhiêu cho quảng cáo chính trị?
     answer_sql: "SELECT sum(spend_usd) FROM weekly_spend WHERE week_start_date BETWEEN '2020-01-01' AND '2020-12-31'"
     expect:
@@ -100,7 +102,7 @@ main:
         - {tool: query, measures: [spend_usd], group_by: [], date_range: {dimension: spend_week, from: "2020-01-01", to: "2020-12-31"}}
         - {tool: query, measures: [spend_usd], group_by: ["spend_week:year"]}
   M17:
-    # Từ holdout H06 (09/12): như H01.
+    # From holdout H06 (09/12): same as H01.
     q: Chi tiêu quảng cáo ở Brazil theo tháng trong năm 2022
     answer_sql: "SELECT sum(spend_brl) FROM weekly_spend WHERE week_start_date BETWEEN '2022-01-01' AND '2022-12-31' GROUP BY date_trunc('month', week_start_date) HAVING sum(spend_brl) > 0 ORDER BY 1 DESC LIMIT 3"
     expect:
@@ -134,7 +136,7 @@ holdout:
     q: Ước tính chi tiêu của các quảng cáo chạy ở Mỹ nằm trong khoảng nào?
     answer_sql: "SELECT sum(spend_range_min_usd), sum(spend_range_max_usd) FROM ads WHERE regions IN ('US', 'GB, US')"
     expect: {tool: query, measures: [ad_spend_min_usd, ad_spend_max_usd], filters: [{dimension: ad_region, value: US}]}
-  # H07, H08 viết 09/12 trước lần chạy thứ 3, thay H01/H06 đã chuyển sang main.
+  # H07 and H08 were written 09/12 before run 3, replacing H01/H06 which moved to main.
   H07:
     q: Năm 2023 các nhà quảng cáo ở Argentina đã chi bao nhiêu cho quảng cáo chính trị?
     answer_sql: "SELECT sum(spend_ars) FROM weekly_spend WHERE week_start_date BETWEEN '2023-01-01' AND '2023-12-31'"

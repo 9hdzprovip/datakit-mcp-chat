@@ -1,10 +1,10 @@
-"""Đếm loại A/A*/B/C/D trong datasets/<tên>/discovery.md (skill dataset-discover, issue #34 lỗi 8).
+"""Count the kinds A/A*/B/C/D in datasets/<name>/discovery.md (skill dataset-discover, issue #34 error 8).
 
-Đếm từ bảng "## Từng câu" (cột "Loại") và so với bảng tổng hợp ở đầu file ("| Loại | Nghĩa | Số câu |").
-Lệch thì in ra và trả mã lỗi 1. Không đọc database, không tốn gì.
+Counts the "## Từng câu" table (column "Loại") and compares it with the summary table at the top ("| Loại | Nghĩa |
+Số câu |"). Prints differences and exits with code 1. Reads no database and costs nothing.
 
-    python -m scripts.ops.discovery_count              # mọi dataset có discovery.md
-    python -m scripts.ops.discovery_count thelook      # một dataset
+    python -m scripts.ops.discovery_count              # every dataset with a discovery.md
+    python -m scripts.ops.discovery_count thelook      # one dataset
 """
 import re
 import sys
@@ -19,14 +19,14 @@ def _cells(line):
 
 
 def _kind(cell):
-    """'**C**' → 'C'; 'A*' → 'A*'; '**C** + D' → 'C' (câu hai loại tính vào loại ghi trước)."""
+    """'**C**' -> 'C'; 'A*' -> 'A*'; '**C** + D' -> 'C' (a question with two kinds counts as the first one)."""
     value = cell.replace("**", "").replace("`", "").strip()
     m = re.match(r"(A\*|[A-D])(?=$|\s*\+)", value)
     return m.group(1) if m else None
 
 
 def parse(text):
-    """→ (số trong bảng tổng hợp, số đếm từ bảng từng câu)."""
+    """-> (numbers in the summary table, numbers counted from the question table)."""
     lines = text.splitlines()
     summary = {}
     for line in lines:
@@ -61,7 +61,7 @@ def parse(text):
 
 
 def check(path):
-    """→ danh sách lời báo lệch (rỗng nếu khớp)."""
+    """-> list of differences (empty when they match)."""
     summary, counted = parse(path.read_text(encoding="utf-8"))
     if not counted:
         return [f"{path}: không thấy bảng '## Từng câu'"]

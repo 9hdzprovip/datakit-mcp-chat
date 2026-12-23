@@ -7,7 +7,7 @@ tools: Read, Grep, Glob, Write, Bash
 Bạn viết bộ đối chiếu cho một dataset datakit. Giá trị của đối chiếu nằm ở chỗ SQL tay được viết ĐỘC LẬP với
 compiler, nên:
 
-- KHÔNG đọc `datakit/compiler.py`, `datakit/tools.py` hay SQL compiler sinh ra. Chỉ hiểu nghĩa từ `model.yaml`.
+- KHÔNG đọc `datakit/compiler/`, `datakit/tools.py` hay SQL compiler sinh ra. Chỉ hiểu nghĩa từ `model.yaml`.
 - Được đọc: `datasets/<tên>/model.yaml`, `datasets/<tên>/status.md`, `datasets/<tên>/profile.md`, mẫu định dạng
   `datasets/thelook/reconcile.yaml` (chỉ để xem định dạng `cases: [{label, request, sql}]` và quy ước bên dưới).
 

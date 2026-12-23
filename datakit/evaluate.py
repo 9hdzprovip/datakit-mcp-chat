@@ -1,12 +1,12 @@
-"""Chạy bộ câu hỏi chat qua LibreChat và chấm: python -m datakit eval <dataset> --set main|holdout.
+"""Ask a question set through LibreChat and grade it: python -m datakit eval <dataset> --set main|holdout.
 
-Gọi đúng API mà giao diện web dùng, với agent chỉ có tool MCP của dataset. Chấm:
-- tool: có lời gọi khớp expect (tool, measures, group_by, filters, khoảng ngày) — xem datasets/<tên>/questions.yaml.
-- answer_sql (tùy chọn): câu SELECT chạy trên dữ liệu đã nạp lúc chấm; mọi giá trị nó trả (số, ngày, chữ) phải có
-  trong câu trả lời — bắt trường hợp gọi tool đúng mà trả lời sai số/ngày.
-- numbers: các con số lớn trong câu trả lời có xuất hiện trong kết quả tool không (cảnh báo, không đánh trượt:
-  mô hình được tự tính nếu ghi rõ).
-Tốn token mô hình. Cần tài khoản test: LIBRECHAT_TEST_EMAIL/PASSWORD (môi trường hoặc librechat/.env.test).
+Uses the same API as the web UI, with an agent that only has the dataset's MCP tools. Grading:
+- tool: some call matches `expect` (tool, measures, group_by, filters, date range), see datasets/<name>/questions.yaml.
+- answer_sql (optional): a SELECT run on the loaded data while grading; every value it returns (number, date, text)
+  must appear in the answer. Catches answers that call the right tool but state a wrong number or date.
+- numbers: whether large numbers in the answer appear in the tool output (a warning, not a failure: the model may
+  compute numbers itself if it says so).
+Costs model tokens. Needs a test account: LIBRECHAT_TEST_EMAIL/PASSWORD (environment or librechat/.env.test).
 """
 
 import json
@@ -25,7 +25,7 @@ from .compiler import Filter, scope_redundant
 TOOLS = ("describe", "query", "export", "records", "values")
 
 
-# --- Chấm lời gọi tool (hàm thuần) -----------------------------------------------------------------------------
+# --- Grade tool calls (pure functions) -------------------------------------------------------------------------
 
 
 def default_grain(m, dim):
@@ -49,7 +49,7 @@ def norm_value(v):
 
 
 def date_range(filters, dimension):
-    """Các bộ lọc ngày của một chiều → (từ, đến) tính cả hai đầu; None nếu không có."""
+    """Date filters of one dimension -> (from, to), both included; None if there are none."""
     start = end = None
     for f in filters:
         if f.get("dimension") != dimension:
@@ -85,7 +85,7 @@ def call_matches(m, call, exp):
     actual = [f for f in args.get("filters") or [] if isinstance(f, dict)]
     grouped = {norm_group(m, g).split(":")[0] for g in args.get("group_by") or []}
     for want in exp.get("filters", []):
-        # Lọc một giá trị (eq) ≡ nhóm theo đúng chiều đó rồi đọc dòng cần tìm (khi expect không ràng buộc group_by).
+        # Filtering one value (eq) equals grouping by that dimension and reading the row (if group_by is open).
         if ("group_by" not in exp and want["dimension"] in grouped and want.get("op", "eq") == "eq"
                 and not isinstance(want.get("value"), list)):
             continue
@@ -102,8 +102,8 @@ def call_matches(m, call, exp):
         if date_range(actual, dr["dimension"]) != (date.fromisoformat(dr["from"]), date.fromisoformat(dr["to"])):
             return False
     if "filters" in exp or "date_range" in exp or exp.get("tool") in ("query", "records"):
-        # Bộ lọc thừa (chiều không có trong expect) làm đổi nghĩa câu hỏi — trừ khi trùng scope của mọi measure
-        # được hỏi (compiler bỏ nó, kết quả như không lọc).
+        # An extra filter (dimension not in expect) changes the question, unless it is implied by the scope of every
+        # requested measure (the compiler drops it, so the result is the same as without it).
         asked = exp.get("measures") or args.get("measures") or []
         for f in actual:
             if f.get("dimension") in allowed:
@@ -116,8 +116,8 @@ def call_matches(m, call, exp):
 
 
 def grade(m, calls, expect):
-    # any_call: câu hỏi về thứ dữ liệu không có. Gọi tool nào (hoặc không gọi) cũng được, chấm bằng answer_has:
-    # mô hình nói "không có" rồi gọi thêm tool để đưa số liên quan là câu trả lời tốt, không phải lỗi.
+    # any_call: a question about data that does not exist. Any tool call, or none, is fine; answer_has does the grading.
+    # Saying "not available" and then calling a tool for related numbers is a good answer, not a mistake.
     if expect.get("any_call"):
         return True
     if not calls:
@@ -126,7 +126,7 @@ def grade(m, calls, expect):
     return any(call_matches(m, c, o) for c in calls for o in options)
 
 
-# --- Kiểm tra con số --------------------------------------------------------------------------------------------
+# --- Check numbers ---------------------------------------------------------------------------------------------
 
 _NUMBER = re.compile(r"(?<![\w.,])(\d{1,3}(?:[., \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)"
                      r"(\s*(?:tỷ|triệu|nghìn|ngàn|k\b|K\b|M\b))?")
@@ -134,7 +134,7 @@ _SCALE = {"tỷ": 1e9, "triệu": 1e6, "nghìn": 1e3, "ngàn": 1e3, "k": 1e3, "K
 
 
 def parse_number(text):
-    """'8.128.346,70' / '8,128,346.70' / '4,22' → float. Dấu cuối cùng là dấu thập phân nếu theo sau ≠ 3 chữ số."""
+    """'8.128.346,70' / '8,128,346.70' / '4,22' -> float. The last separator is decimal unless 3 digits follow it."""
     t = re.sub(r"[ \u00a0\u202f]", "", text)
     seps = [i for i, ch in enumerate(t) if ch in ".,"]
     if not seps:
@@ -149,8 +149,9 @@ def parse_number(text):
 
 
 def _numbers(text):
-    """Mọi số trong văn bản → [(chuỗi gốc, giá trị, có chữ đơn vị tỷ/triệu…)]. Có đơn vị mà chỉ một dấu phân cách thì
-    đó là dấu thập phân ('3,106 tỷ' = 3,106 × 10⁹)."""
+    """Every number in a text -> [(original text, value, has a tỷ/triệu... unit)]. With a unit, a single separator is the
+    decimal one ('3,106 tỷ' = 3.106 x 10^9).
+    """
     out = []
     for match in _NUMBER.finditer(text):
         raw, scale = match.group(1), (match.group(2) or "").strip()
@@ -166,19 +167,19 @@ def _numbers(text):
 
 
 def answer_numbers(text):
-    """Số đáng kiểm trong câu trả lời: ≥ 100, bỏ năm (1900–2100) và số trong ngày tháng."""
+    """Numbers worth checking in an answer: >= 100, without years (1900-2100) and numbers inside dates."""
     out = []
     for match, raw, scale, value in _numbers(text):
         if value < 100 or (not scale and raw.isdigit() and 1900 <= value <= 2100):
             continue
         if value == 100 and text[match.end():match.end() + 2].lstrip().startswith("%"):
-            continue        # "100%" ở dòng tổng của bảng tỷ lệ
+            continue        # "100%" in the total row of a share table
         out.append((match.group(0).strip(), value, bool(scale)))
     return out
 
 
 def _clip(output, limit=4000):
-    """Kết quả tool lưu vào file eval (để phân tích sau không phải chạy lại SQL), cắt bớt nếu quá dài."""
+    """Tool output stored in the eval file (so later analysis needs no SQL rerun), cut when too long."""
     if output is None:
         return None
     text = output if isinstance(output, str) else json.dumps(output, ensure_ascii=False)
@@ -193,7 +194,7 @@ def tool_numbers(calls):
             return
         if isinstance(x, (int, float)):
             found.append(float(x))
-        elif isinstance(x, str):        # số trong nhãn, vd. khoảng "450000-500000"
+        elif isinstance(x, str):        # numbers inside labels, e.g. the range "450000-500000"
             found.extend(v for *_, v in _numbers(x))
         elif isinstance(x, dict):
             for v in x.values():
@@ -212,7 +213,7 @@ def tool_numbers(calls):
 
 
 def unverified_numbers(answer, calls):
-    """Con số trong câu trả lời không khớp số nào trong kết quả tool (sai số làm tròn: 0,5%; có 'triệu'... : 1%)."""
+    """Numbers in the answer that match nothing in the tool output (rounding tolerance 0.5%; with 'triệu'...: 1%)."""
     known = tool_numbers(calls)
     bad = []
     for raw, value, scaled in answer_numbers(answer):
@@ -223,15 +224,16 @@ def unverified_numbers(answer, calls):
 
 
 def _date_found(answer, d):
-    """Ngày có trong câu trả lời: 2026-11-29, 29/11/2026, 29/11, 29-11-2026, 29.11.2026."""
+    """Date present in the answer as 2026-11-29, 29/11/2026, 29/11, 29-11-2026 or 29.11.2026."""
     if d.isoformat() in answer:
         return True
     return re.search(rf"(?<!\d)0?{d.day}[/.-]0?{d.month}(?!\d)", answer) is not None
 
 
 def missing_values(answer, values):
-    """Giá trị đáp án (từ answer_sql) không thấy trong câu trả lời. Số: sai số làm tròn 0,5% (có tỷ/triệu…: 1%);
-    ngày: nhiều cách viết; chữ: không phân biệt hoa thường. NULL và đúng/sai bỏ qua."""
+    """Expected values (from answer_sql) missing from the answer. Numbers: 0.5% rounding tolerance (with tỷ/triệu...: 1%);
+    dates: several formats; text: case-insensitive. NULL and booleans are skipped.
+    """
     nums = [(v, bool(scale)) for _, _, scale, v in _numbers(answer)]
     missing = []
     for value in values:
@@ -255,12 +257,12 @@ def _plain(v):
 
 
 def expected_values(conn, sql, max_rows=20):
-    """Chạy answer_sql (phiên chỉ đọc) → mọi ô của tối đa max_rows dòng đầu."""
+    """Run answer_sql (read-only session) -> every cell of the first max_rows rows."""
     rows = conn.execute(sql).fetchmany(max_rows)
     return [v for row in rows for v in row]
 
 
-# --- Chạy bộ câu ------------------------------------------------------------------------------------------------
+# --- Run a question set ----------------------------------------------------------------------------------------
 
 
 def run(dataset, case_set="main", only=None, url="http://127.0.0.1:3080", provider="DeepSeek",
@@ -321,7 +323,7 @@ def run(dataset, case_set="main", only=None, url="http://127.0.0.1:3080", provid
 
 
 def summarize(results):
-    """Gộp kết quả nhiều lần chạy (mỗi dòng có 'run'): tỷ lệ đạt tổng và câu lúc đạt lúc trượt."""
+    """Combine several runs (each result has 'run'): overall pass rate and questions that pass only sometimes."""
     by_code = {}
     for r in results:
         by_code.setdefault(r["code"], []).append(r["ok"])

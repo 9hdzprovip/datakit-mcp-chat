@@ -2,7 +2,7 @@
 paths:
   - "datasets/**/questions.yaml"
   - "datakit/evaluate.py"
-  - "scripts/test_librechat.py"
+  - "scripts/ads/eval_chatbot.py"
   - "data/**/eval/**"
 ---
 

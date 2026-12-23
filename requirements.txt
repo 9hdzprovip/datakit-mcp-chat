@@ -1,6 +1,6 @@
 google-cloud-bigquery>=3,<4
 psycopg[binary]>=3.2,<4
-mcp>=2,<3
+mcp>=2.3,<2.4
 google-cloud-bigquery-storage>=2,<3
 pyarrow>=15
 duckdb>=1

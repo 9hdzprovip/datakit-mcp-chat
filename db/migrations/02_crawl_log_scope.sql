@@ -1,6 +1,6 @@
--- Tuần 2: bổ sung phạm vi, số dòng và bytes cho crawl_log.
--- Chạy bằng tay trên database đã tồn tại (01_schema.sql chỉ chạy khi khởi tạo mới).
--- An toàn khi chạy lại nhiều lần.
+-- Week 2: add scope, row counts and bytes to crawl_log.
+-- Run by hand on an existing database (01_schema.sql only runs on a fresh init).
+-- Safe to run more than once.
 
 ALTER TABLE crawl_log
     ADD COLUMN IF NOT EXISTS mode          TEXT,

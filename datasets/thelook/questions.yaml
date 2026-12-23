@@ -1,15 +1,16 @@
-# Bộ câu hỏi chat cho thelook: python -m datakit eval thelook --set main|holdout
+# Chat questions for thelook: python -m datakit eval thelook --set main|holdout
 #
-# main: dùng khi phát triển. holdout: viết cùng lúc với main (04/12/2026), TRƯỚC lần chạy đầu tiên, chỉ để đo —
-# không sửa tool/prompt dựa trên một câu holdout; câu nào đã dùng để sửa thì chuyển sang main và viết câu mới.
+# main: used during development. holdout: written together with main (04/12/2026), BEFORE the first run, only for
+# measuring: never change a tool/prompt because of a holdout question; once used for a fix, a question moves to main
+# and a new one is written.
 #
-# expect: lời gọi tool kỳ vọng (một trong các call của câu trả lời phải khớp).
-#   tool; measures (phải có đủ các measure này); group_by (đúng tập chiều; 'x:month' khớp cả 'x' vì grain
-#   mặc định là month); filters (mỗi filter phải có; op/value tùy chọn); date_range {dimension, from, to} (bộ lọc
-#   ngày tương đương, gte/gt/lt/lte đều được); entity (records).
-#   any: [expect, ...] = khớp một trong các phương án. none_ok: true = không gọi tool cũng được.
-#   any_call: true = câu về dữ liệu không có: gọi tool gì (hoặc không gọi) cũng được, chấm bằng answer_has.
-# answer_has: câu trả lời phải chứa một trong các cụm này (không phân biệt hoa thường).
+# expect: the expected tool call (one of the calls in the answer must match).
+#   tool; measures (all of them must be present); group_by (exactly this set; 'x:month' also matches 'x' because the
+#   default grain is month); filters (each one must be present; op/value optional); date_range {dimension, from, to}
+#   (an equivalent date filter, any of gte/gt/lt/lte); entity (records).
+#   any: [expect, ...] = one of the alternatives matches. none_ok: true = not calling a tool is also fine.
+#   any_call: true = a question about data we do not have: any tool call (or none) is fine, graded by answer_has.
+# answer_has: the answer must contain one of these phrases (case-insensitive).
 
 main:
   M01:

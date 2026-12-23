@@ -1,7 +1,7 @@
-"""Biến dòng creative_stats của BigQuery thành bản ghi cho advertisers, creatives, creative_regions.
+"""Turn BigQuery creative_stats rows into records for advertisers, creatives and creative_regions.
 
-Lọc giống sql/source_scope.sql: giữ bản ghi vùng thuộc danh sách vùng và có khoảng
-first_shown–last_shown giao với [start, end], tính cả hai ngày biên.
+Filters like sql/source_scope.sql: keep region records in the region list whose first_shown-last_shown range overlaps
+[start, end], both ends included.
 """
 
 from collections import Counter
@@ -18,7 +18,7 @@ OPTIONAL_DATES = ("times_shown_start_date", "times_shown_end_date", "times_shown
 
 
 class DataConflict(Exception):
-    """Một khóa có nhiều bản ghi khác nhau trong cùng lượt crawl; không chọn tùy ý."""
+    """One key has several different records in the same crawl; never pick one arbitrarily."""
 
 
 @dataclass
@@ -30,7 +30,7 @@ class Extracted:
 
 
 def parse_date(value):
-    """Chuỗi YYYY-MM-DD thành date; giá trị lỗi hoặc thiếu trả về None (giống SAFE.PARSE_DATE)."""
+    """YYYY-MM-DD string to date; bad or missing values become None (like SAFE.PARSE_DATE)."""
     if isinstance(value, datetime):
         return value.date()
     if isinstance(value, date):
@@ -42,7 +42,7 @@ def parse_date(value):
 
 
 def clean(value):
-    """Bỏ khoảng trắng; chuỗi rỗng coi như NULL."""
+    """Trim whitespace; an empty string counts as NULL."""
     if value is None:
         return None
     value = str(value).strip()
@@ -50,7 +50,7 @@ def clean(value):
 
 
 def _put(store, key, value, label):
-    """Thêm bản ghi; trùng y hệt thì bỏ qua, trùng khác giá trị thì dừng."""
+    """Add a record; skip exact duplicates, stop on a duplicate key with different values."""
     old = store.setdefault(key, value)
     if old != value:
         raise DataConflict(f"{label} {key} có nhiều bản ghi khác nhau: {old} / {value}")

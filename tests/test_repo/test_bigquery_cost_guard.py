@@ -1,11 +1,11 @@
-"""Quét code tìm query BigQuery có thể tính tiền mà không đặt trần byte (issue #34, lỗi 7).
+"""Find BigQuery queries that could be billed without a byte cap (issue #34, error 7).
 
-Hook `guard.py` chỉ dò chữ `--execute`/`bq query` trong lệnh shell; script gọi thẳng API thì hook không thấy.
-Test này kiểm trong code (đọc AST, không chạy gì):
+The `guard.py` hook only looks for `--execute`/`bq query` in shell commands; it cannot see scripts calling the API.
+This test reads the code (AST, nothing is executed):
 
-- mọi `QueryJobConfig(...)` phải là dry run (`dry_run=True`) hoặc có `maximum_bytes_billed=...`;
-- nếu config dựng trong hàm bọc nhận `**kwargs` thì mỗi chỗ gọi hàm bọc đó trong cùng file phải thỏa điều trên;
-- mọi `<client>.query(sql, ...)` phải truyền `job_config=` (không truyền = không có trần byte).
+- every `QueryJobConfig(...)` must be a dry run (`dry_run=True`) or set `maximum_bytes_billed=...`;
+- if the config is built in a wrapper taking `**kwargs`, every call of that wrapper in the file must satisfy the above;
+- every `<client>.query(sql, ...)` must pass `job_config=` (without it there is no byte cap).
 """
 import ast
 import unittest
@@ -32,7 +32,7 @@ def _name(func):
 
 
 def _safe_keywords(keywords):
-    """Có dry_run=True (hằng) hoặc có maximum_bytes_billed."""
+    """Has dry_run=True (constant) or maximum_bytes_billed."""
     for kw in keywords:
         if kw.arg == "maximum_bytes_billed":
             return True
@@ -66,7 +66,7 @@ def find_problems(tree, rel):
             if not (passthrough and wrapper):
                 problems.append(f"{rel}:{call.lineno} QueryJobConfig không dry_run=True, không maximum_bytes_billed")
                 continue
-            # Config dựng qua hàm bọc nhận **kwargs: kiểm từng chỗ gọi hàm bọc.
+            # Config built through a wrapper taking **kwargs: check every call of the wrapper.
             uses = [c for c in calls if _name(c.func) == wrapper.name and c is not call]
             if not uses:
                 problems.append(f"{rel}:{call.lineno} hàm bọc {wrapper.name} không có chỗ gọi để kiểm")

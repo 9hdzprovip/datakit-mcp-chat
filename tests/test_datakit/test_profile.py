@@ -1,4 +1,4 @@
-"""Kiểm thử phần phân tích của datakit profile trên dữ liệu giả (không gọi BigQuery)."""
+"""Analysis part of datakit profile on fake data (does not call BigQuery)."""
 
 import unittest
 from datetime import datetime, timezone
@@ -73,7 +73,7 @@ class TablesTest(unittest.TestCase):
         self.assertIn(("order_items.order_id", "orders", "order_id"), found)
 
     def test_foreign_key_by_matching_key_name(self):
-        """Bảng cha không đặt tên theo cột (advertiser_id → advertiser_stats): đoán theo tên khóa của bảng cha."""
+        """The parent table is not named after the column (advertiser_id -> advertiser_stats): use its key name."""
         tables = {"advertiser_stats": self.table(advertiser_id=("STRING", ["a", "b", "c"])),
                   "creatives": self.table(ad_id=("STRING", ["x", "y", "z"]),
                                           advertiser_id=("STRING", ["a", "a", "b"]))}
@@ -87,7 +87,7 @@ class TablesTest(unittest.TestCase):
         self.assertEqual(composite_keys([{"a": None, "b": 1}], ["a", "b"]), [])
 
     def test_cycle_lists_every_relation(self):
-        """Dòng hàng → khách có 2 đường (trực tiếp và qua đơn): báo cả vòng để người chọn bỏ quan hệ nào."""
+        """Order lines reach customers in 2 ways (directly and through orders): report the cycle so a person chooses."""
         rel = analyze_tables(self.tables)
         self.assertEqual(len(rel["cycles"]), 1)
         self.assertEqual({fk["from"] for fk in rel["cycles"][0]},

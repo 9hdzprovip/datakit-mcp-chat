@@ -1,9 +1,10 @@
-"""Khảo sát một dataset nguồn TRƯỚC khi viết model.yaml: python -m datakit profile <tên> --source <project.dataset>.
+"""Study a source dataset BEFORE writing model.yaml: python -m datakit profile <name> --source <project.dataset>.
 
-Chỉ dùng metadata và tabledata.list (miễn phí, không chạy query). Mẫu lấy rải ở nhiều vị trí trong bảng (đầu bảng
-thường lệch, vd. toàn một trạng thái). Ghi datasets/<tên>/profile.json + profile.md, gồm các điểm cần người quyết.
+Only uses metadata and tabledata.list (free, no query). Samples are spread over the table, because its first rows are
+often skewed (e.g. all with one status). Writes datasets/<name>/profile.json and profile.md, including the points a
+person has to decide.
 
-Phần phân tích (analyze_*) là hàm thuần trên list[dict], test không cần BigQuery.
+The analysis (analyze_*) is made of pure functions on list[dict], testable without BigQuery.
 """
 
 import json
@@ -33,7 +34,7 @@ def _singular(name):
 
 
 def analyze_column(name, bq_type, mode, values, now=None):
-    """Thống kê một cột trên mẫu → dict (kèm danh sách cảnh báo 'flags')."""
+    """Statistics of one sampled column -> dict (with a list of warnings in 'flags')."""
     now = now or datetime.now(timezone.utc)
     n = len(values)
     present = [v for v in values if v is not None]
@@ -89,7 +90,7 @@ PERSONAL_MARKERS = ("cá nhân", "tọa độ")
 
 
 def mask_personal(info):
-    """Cột nghi là thông tin cá nhân: bỏ giá trị mẫu (profile.json/md được commit vào repo)."""
+    """Column suspected to be personal data: drop its sample values (profile.json/md are committed to the repo)."""
     if any(m in f for f in info.get("flags", []) for m in PERSONAL_MARKERS):
         info = {k: v for k, v in info.items() if k not in ("top", "min", "max")}
         info["masked"] = True
@@ -97,7 +98,7 @@ def mask_personal(info):
 
 
 def composite_keys(rows, columns, limit=3):
-    """Bảng không có cột nào duy nhất: tìm cặp cột không null và duy nhất trên mẫu (vd. (đối tượng, tuần))."""
+    """No unique single column: find column pairs that are non-null and unique in the sample, e.g. (object, week)."""
     found = []
     for i, a in enumerate(columns):
         for b in columns[i + 1:]:
@@ -110,10 +111,11 @@ def composite_keys(rows, columns, limit=3):
 
 
 def analyze_tables(tables):
-    """tables: {bảng: {"columns": {cột: info}, "rows": n}} → khóa, khóa ngoại ứng viên, cảnh báo nhiều đường.
+    """tables: {table: {"columns": {column: info}, "rows": n}} -> keys, candidate foreign keys, ambiguous paths.
 
-    Khóa ngoại đoán theo hai cách: tên `<bảng cha>_id` (child.parent_id → parents), hoặc cột trùng tên với khóa duy nhất
-    của bảng khác (child.<khóa> → bảng khác có khóa <khóa>, dù tên bảng không giống tên cột)."""
+    Foreign keys are guessed in two ways: a name like `<parent>_id` (child.parent_id -> parents), or a column named like
+    the only unique key of another table (child.<key> -> the table with that key, whatever its name).
+    """
     keys = {}
     for t, info in tables.items():
         cols = info["columns"]
@@ -138,7 +140,7 @@ def analyze_tables(tables):
                     continue
                 if target_key:
                     fks.append({"from": f"{t}.{c}", "to": other, "to_key": target_key})
-    # Nhiều đường giữa hai bảng (vòng trong đồ thị vô hướng) → người chọn bỏ một quan hệ trong mỗi vòng.
+    # Several paths between two tables (a cycle in the undirected graph) -> a person drops one relationship per cycle.
     adjacent = {t: [] for t in tables}
     cycles = []
     for fk in fks:
@@ -152,7 +154,7 @@ def analyze_tables(tables):
 
 
 def _path(adjacent, start, target):
-    """Các quan hệ trên đường đi từ start tới target (đồ thị vô hướng), None nếu chưa nối."""
+    """Relationships on the path from start to target (undirected graph), None if not connected yet."""
     prev, queue = {start: None}, [start]
     while queue:
         node = queue.pop(0)
@@ -211,8 +213,9 @@ def to_markdown(source, result):
 
 
 def profile_bigquery(source_dataset, tables=None, sample=20_000, chunks=40, client=None, progress=print):
-    """chunks: số khúc mẫu rải đều trong bảng. Bảng thường xếp theo nhóm (vd. theo khu vực), ít khúc thì mẫu chỉ thấy
-    vài nhóm (5 khúc trên dữ liệu tội phạm Chicago: thấy 9/22 quận)."""
+    """chunks: number of sample chunks spread over the table. Tables are often stored by group (e.g. by area), so few
+    chunks only see a few groups (5 chunks on the Chicago crime data saw 9 of 22 districts).
+    """
     from google.cloud import bigquery
 
     from .settings import bq_project

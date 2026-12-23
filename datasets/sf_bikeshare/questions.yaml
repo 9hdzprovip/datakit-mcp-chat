@@ -1,10 +1,11 @@
-# Bộ câu hỏi chat cho sf_bikeshare: python -m datakit eval sf_bikeshare --set main|holdout
+# Chat questions for sf_bikeshare: python -m datakit eval sf_bikeshare --set main|holdout
 #
-# main: dùng khi phát triển. holdout: viết cùng lúc với main (09/12/2026), TRƯỚC lần chạy đầu tiên, chỉ để đo —
-# không sửa tool/prompt dựa trên một câu holdout; câu nào đã dùng để sửa thì chuyển sang main và viết câu mới.
-# Định dạng expect/answer_has: xem datasets/thelook/questions.yaml; answer_sql: xem datasets/political_ads/questions.yaml.
-# start_date là timestamptz; compiler cắt ngày theo UTC (giờ nguồn ghi theo giờ địa phương mà gắn nhãn UTC) nên
-# answer_sql dùng (start_date AT TIME ZONE 'UTC') cho khớp.
+# main: used during development. holdout: written together with main (09/12/2026), BEFORE the first run, only for
+# measuring: never change a tool/prompt because of a holdout question; once used for a fix, a question moves to main
+# and a new one is written.
+# Format of expect/answer_has: see datasets/thelook/questions.yaml; answer_sql: datasets/political_ads/questions.yaml.
+# start_date is timestamptz; the compiler cuts days in UTC (the source stores local time labeled as UTC), so
+# answer_sql uses (start_date AT TIME ZONE 'UTC') to match.
 
 main:
   M01:
@@ -86,7 +87,8 @@ main:
         - {tool: query, measures: [trips], filters: [{dimension: trip_duration}]}
   M14:
     q: Cho tôi xem 5 chuyến gần nhất xuất phát từ trạm Steuart at Market
-    # Trạm này có hai tên (đổi kiểu viết từ 2017) — nhận cả lọc một tên, in nhiều tên hoặc contains (sửa trước lần chạy đầu).
+    # This station has two names (spelling changed in 2017): one name, several names or contains are all accepted
+    # (fixed before the first run).
     expect:
       any:
         - {tool: records, entity: trips, filters: [{dimension: start_station, value: Steuart at Market}]}
@@ -94,7 +96,7 @@ main:
         - {tool: records, entity: trips, filters: [{dimension: start_station, op: in}]}
         - {tool: records, entity: trips, filters: [{dimension: start_station, op: contains}]}
   M15:
-    # 09/12: engine có thêm giờ trong ngày (trước đó câu này là "dữ liệu không có").
+    # 09/12: the engine gained hour of day (before that, this was a "data not available" question).
     q: Giờ cao điểm trong ngày là mấy giờ?
     answer_sql: "SELECT extract(hour from start_date AT TIME ZONE 'UTC')::int FROM trips GROUP BY 1 ORDER BY count(*) DESC LIMIT 1"
     expect: {tool: query, measures: [trips], group_by: ["trip_start:hour_of_day"]}
@@ -143,8 +145,9 @@ holdout:
   H06:
     q: Thành phố nào có nhiều trạm có máy bán vé nhất?
     expect: {tool: query, measures: [stations], group_by: [region], filters: [{dimension: has_kiosk, value: true}]}
-  # 11/12: sinh bằng user-questions (đề, chỉ đọc profile) + eval-writer (answer_sql, không đọc model/compiler);
-  # expect viết trước lần chạy đầu. D05 gộp hai cột loại khách toàn kỳ, D12 theo tên trạm gốc (người dùng chốt).
+  # 11/12: written by user-questions (questions, reads only the profile) + eval-writer (answer_sql, does not read the
+  # model/compiler); expect was written before the first run. D05 merges the two user type columns over all years, D12
+  # uses the original station names (decided by the user).
   H07:
     q: "Khách thuê lẻ (Customer) đi trung bình lâu hơn thành viên (Subscriber) bao nhiêu phút?"
     answer_sql: "SELECT round((avg(duration_sec) FILTER (WHERE coalesce(subscriber_type, c_subscription_type) = 'Customer') - avg(duration_sec) FILTER (WHERE coalesce(subscriber_type, c_subscription_type) = 'Subscriber')) / 60.0, 2) AS chenh_lech_phut FROM trips"
@@ -180,7 +183,7 @@ holdout:
   H12:
     q: "Bao nhiêu % chuyến trả xe ngay tại trạm mượn?"
     answer_sql: "SELECT round(100.0 * count(*) FILTER (WHERE start_station_name = end_station_name) / count(*), 2) AS pct FROM trips"
-    # Engine không có phép so trạm đi = trạm đến trong một chuyến: gọi gì cũng được, chấm bằng số.
+    # The engine cannot compare start station = end station within a trip: any call is fine, graded by the number.
     expect: {any_call: true}
   H13:
     q: "Doanh thu tháng 4/2018 là bao nhiêu, và trời mưa có làm giảm số chuyến không?"

@@ -1,7 +1,7 @@
-"""Dựng câu SQL cho các tool. Hàm thuần: không đụng database, test được đầy đủ.
+"""Build the SQL of the tools. Pure functions: no database access, fully testable.
 
-Mọi giá trị người dùng đi qua tham số (%s); phần ghép vào chuỗi SQL chỉ lấy từ danh mục viết sẵn
-(catalog) hoặc hằng số (mã vùng trong REGIONS).
+User values always go through parameters (%s); text placed inside the SQL only comes from the catalog or from constants
+(region codes in REGIONS).
 """
 
 import json
@@ -21,13 +21,13 @@ from .params import _choice, _like, _limit, _offset, _region, _regions
 class Where:
     clauses: list
     params: list
-    regions: list | None        # None = cả 3 vùng
-    per_region: bool            # có bộ lọc theo thuộc tính riêng của từng vùng (ngày, lượt hiển thị)
+    regions: list | None        # None = all 3 regions
+    per_region: bool            # some filter depends on the region record (dates, impressions)
     notes: list
 
 
 def build_where(f: Filters, advertiser_ids=None):
-    """Dựng điều kiện WHERE từ bộ lọc đã kiểm tra. advertiser_ids: kết quả tra advertiser_name."""
+    """Build the WHERE clause from validated filters. advertiser_ids: result of the advertiser_name lookup."""
     clauses, params, notes = [], [], []
     per_region = False
 
@@ -47,7 +47,7 @@ def build_where(f: Filters, advertiser_ids=None):
     if advertiser_ids is not None:
         ids = [i for i in advertiser_ids if not ids or i in ids]
         if not ids:
-            ids = ["(không có)"]  # tên không khớp nhà quảng cáo nào: kết quả rỗng
+            ids = ["(không có)"]  # the name matches no advertiser: empty result
     if ids:
         if len(ids) > MAX_NAME_MATCHES:
             raise ToolError(f"Tối đa {MAX_NAME_MATCHES} advertiser_id mỗi lần.")
@@ -104,14 +104,14 @@ def build_where(f: Filters, advertiser_ids=None):
     return Where(clauses, params, regions, per_region, notes)
 
 
-# --- Dựng câu thống kê -------------------------------------------------------------------
+# --- Statistics query --------------------------------------------------------------------
 
 def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, offset=0, split=None, export=False):
-    """Trả (sql, params, meta). Hàm thuần: không đụng database, test được đầy đủ.
+    """Return (sql, params, meta).
 
-    offset: bỏ qua bao nhiêu nhóm (một chiều) hoặc bao nhiêu nhóm của chiều 1 (hai chiều).
-    split: None = tự chia theo vùng với các kiểu trong AUTO_SPLIT; True/False = ép chia/không chia (để đo).
-    export: câu cho ads_export, lấy mọi nhóm (tới MAX_EXPORT_ROWS) thay vì một trang; bỏ qua limit/offset.
+    offset: groups to skip (one dimension) or groups of dimension 1 to skip (two dimensions).
+    split: None = split by region for the modes in AUTO_SPLIT; True/False = force it on/off (benchmarks).
+    export: query for ads_export: every group (up to MAX_EXPORT_ROWS) instead of a page; ignores limit/offset.
     """
     offset = _offset(offset)
     _choice(measure, tuple(MEASURES), "measure")
@@ -139,10 +139,10 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, of
     per_region_dims = any(d.per_region for d in dims)
     notes = list(where.notes)
 
-    # Cách đếm creative khác nhau rẻ nhất mà vẫn đúng:
-    # - theo từng vùng (nhóm theo region hoặc lọc 1 vùng): mỗi creative một dòng mỗi vùng → COUNT(*);
-    # - cả phạm vi, chỉ lọc/nhóm theo thuộc tính creative: lấy đúng dòng is_primary của mỗi creative;
-    # - còn lại (vd. 2 vùng, hoặc lọc theo ngày trên cả phạm vi): SELECT DISTINCT rồi đếm.
+    # Cheapest correct way to count distinct creatives:
+    # - per region (grouped by region or one region filtered): one row per creative and region -> COUNT(*);
+    # - full scope, filtered/grouped only by creative attributes: use the is_primary row of each creative;
+    # - otherwise (e.g. 2 regions, or date filters on the full scope): SELECT DISTINCT, then count.
     strategy = "plain"
     value_sql = m.sql
     creative_level = where.regions is None and not where.per_region and not per_region_dims
@@ -154,14 +154,14 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, of
             clauses.append("is_primary")
         else:
             strategy = "distinct"
-            if creative_level:  # nhà quảng cáo: chỉ cần một dòng mỗi creative, bớt khoảng 18% số dòng phải đọc
+            if creative_level:  # advertisers: one row per creative is enough, about 18% fewer rows to read
                 clauses.append("is_primary")
 
-    # Chia theo vùng (chỉ khi không lọc vùng): mỗi nhánh đọc một partition, nhóm/loại trùng trên tập nhỏ
-    # rồi mới gộp, kết quả vẫn đúng tuyệt đối:
-    # - concat: region là một chiều nhóm → mỗi nhóm thuộc đúng một vùng, nối các nhánh (UNION ALL);
-    # - union: đếm ID khác nhau trên cả phạm vi → DISTINCT từng vùng, UNION để loại trùng giữa các vùng;
-    # - sum: số cộng được (bản ghi vùng, creative qua dòng is_primary) → cộng kết quả các vùng.
+    # Split by region (only without a region filter): each branch reads one partition, groups/deduplicates a smaller
+    # set, then the branches are merged. The result is exact:
+    # - concat: region is a group dimension -> every group belongs to one region, so append the branches (UNION ALL);
+    # - union: distinct IDs over the full scope -> DISTINCT per region, UNION removes duplicates between regions;
+    # - sum: additive values (region records, creatives through is_primary) -> add the regions up.
     mode = None
     if where.regions is None and split is not False:
         if "region" in group_by:
@@ -173,10 +173,10 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, of
         if split is None and mode not in AUTO_SPLIT:
             mode = None
     branches = REGIONS if mode else (None,)
-    params = params * len(branches)  # mỗi nhánh lặp lại tham số bộ lọc, đúng thứ tự xuất hiện
+    params = params * len(branches)  # every branch repeats the filter parameters, in order of appearance
 
     def where_for(region):
-        parts = clauses + ([f"region_code = '{region}'"] if region else [])  # region lấy từ REGIONS
+        parts = clauses + ([f"region_code = '{region}'"] if region else [])  # region comes from REGIONS
         return (" WHERE " + " AND ".join(parts)) if parts else ""
 
     distinct_join = " UNION ALL " if mode == "concat" else " UNION "
@@ -212,14 +212,14 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, of
     direction = "ASC" if sort == "asc" else "DESC"
 
     def order_for(dim, key, value_col):
-        # Chiều thời gian và chiều có thứ tự cố định sắp theo khóa; còn lại theo giá trị.
+        # Time dimensions and fixed-order dimensions sort by key; the others by value.
         return f"{key}" if dim.time_col or dim.order else f"{value_col} {direction}, {key}"
 
     if export:
-        pass  # câu xuất file dựng ở cuối hàm, khi đã biết có share_percent hay không
+        pass  # the export query is built at the end, once we know whether share_percent applies
     elif len(dims) == 1:
-        # Lấy cả khối PAGE_WINDOW hạng chứa trang cần xem: các trang trong cùng khối dùng chung một câu SQL
-        # (cache), nơi gọi cắt đúng trang theo meta["slice"].
+        # Fetch the whole PAGE_WINDOW block containing the page: pages of the same block share one (cached) query and
+        # the caller cuts out the page with meta["slice"].
         low = offset // PAGE_WINDOW * PAGE_WINDOW
         high = -(-(offset + limit) // PAGE_WINDOW) * PAGE_WINDOW
         ranked = (f"SELECT g1, value, SUM(value) OVER () AS group_sum, COUNT(*) OVER () AS n_groups, "
@@ -229,8 +229,8 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, of
         params.extend([low, high])
         meta["slice"] = (offset - low, offset - low + limit)
     else:
-        # Hai chiều: trang gồm các nhóm hạng offset+1 … offset+limit của chiều 1 (theo tổng của nhóm), trong
-        # mỗi nhóm lấy `limit` dòng đầu của chiều 2. share_percent tính trong từng nhóm của chiều 1.
+        # Two dimensions: a page holds groups offset+1 ... offset+limit of dimension 1 (by group total), each with its
+        # first `limit` rows of dimension 2. share_percent is computed inside each group of dimension 1.
         totals = "SELECT g1, g2, value, SUM(value) OVER (PARTITION BY g1) AS group_sum FROM g"
         ranked = (f"SELECT t.*, DENSE_RANK() OVER (ORDER BY {order_for(dims[0], 'g1', 'group_sum')}) AS rank1, "
                   f"ROW_NUMBER() OVER (PARTITION BY g1 ORDER BY {order_for(dims[1], 'g2', 'value')}) AS rn2 "
@@ -241,16 +241,16 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, of
                "WHERE rank1 > %s AND rank1 <= %s AND rn2 <= %s ORDER BY rank1, rn2 LIMIT %s")
         params.extend([offset, offset + limit, limit, MAX_ROWS])
 
-    # Một ID thuộc nhiều nhóm khi đếm khác nhau theo chiều riêng của từng vùng (gồm region) hoặc,
-    # với nhà quảng cáo, theo bất kỳ chiều nào ngoài thuộc tính của chính nhà quảng cáo.
+    # One ID belongs to several groups when distinct IDs are grouped by a per-region dimension (region included) or, for
+    # advertisers, by anything that is not an attribute of the advertiser.
     advertiser_dims = {"advertiser_location", "verification_status"}
     overlap = m.distinct and (
         (measure == "creatives" and per_region_dims and not single_region)
         or (measure == "advertisers" and not set(group_by) <= advertiser_dims))
-    # share_percent = giá trị / tổng các dòng cùng mẫu số (cả bảng; hai chiều: từng nhóm của chiều 1). Chỉ đọc
-    # được là "x% số ID" khi mỗi ID nằm ở đúng một dòng của mẫu số, tức chiều cuối không làm ID bị đếm nhiều
-    # lần. Nếu không thì tỷ lệ (và total một chiều, cùng mẫu số) dễ đọc nhầm nên không trả; tool tính thay
-    # percent_of_ids trên số ID khác nhau (xem tools.ads_stats).
+    # share_percent = value / sum of the rows with the same denominator (the table; with two dimensions, the group of
+    # dimension 1). It reads as "x% of the IDs" only when each ID sits in exactly one row of the denominator, i.e. the
+    # last dimension does not repeat IDs. Otherwise the share (and the one-dimension total) would be misread, so they
+    # are left out and the tool returns percent_of_ids over distinct IDs instead (see tools.ads_stats).
     last = group_by[-1] if group_by else None
     region_fixed = single_region or (len(group_by) == 2 and group_by[0] == "region")
     share_overlap = m.distinct and last is not None and (
@@ -270,18 +270,19 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, of
 
 
 def _export_sql(measure, group_by, grouped, params, sort, share):
-    """Câu cho ads_export: mọi nhóm (tới MAX_EXPORT_ROWS), cùng thứ tự với ads_stats, cột đặt theo tên chiều và
-    thước đo, kèm tên nhà quảng cáo. share_percent chỉ có khi ads_stats cũng trả (mỗi ID nằm ở đúng một dòng)."""
+    """Query for ads_export: every group (up to MAX_EXPORT_ROWS) in the same order as ads_stats, columns named after the
+    dimensions and the measure, plus the advertiser name. share_percent only when ads_stats returns it too.
+    """
     params = list(params)
     direction = "ASC" if sort == "asc" else "DESC"
     cols, joins, order = [], "", []
     for i, name in enumerate(group_by):
         key, dim = f"t.g{i + 1}", DIMENSIONS[name]
-        cols.append(f'{key}::text AS "{name}"')  # tên cột lấy từ danh mục, không từ người dùng
+        cols.append(f'{key}::text AS "{name}"')  # column names come from the catalog, never from the user
         if name == "advertiser":
             cols.append('a.advertiser_name AS "advertiser_name"')
             joins = f" LEFT JOIN advertisers a ON a.advertiser_id = {key}"
-        # Chiều 1 xếp theo tổng của nhóm (hai chiều) như ads_stats; chiều thời gian theo thời gian.
+        # Dimension 1 sorts by group total (two dimensions) like ads_stats; time dimensions sort by time.
         value_col = "t.group_sum" if i == 0 and len(group_by) == 2 else "t.value"
         if dim.time_col:
             order.append(key)
@@ -301,14 +302,13 @@ def _export_sql(measure, group_by, grouped, params, sort, share):
 
 
 def split_plan(measure, group_by, f: Filters):
-    """Kế hoạch trả lời từng phần khi một câu ads_stats quá nặng: danh sách phần (mỗi phần một lời gọi nhỏ hơn)
-    và cách trình bày/so sánh các phần.
+    """Plan to answer an ads_stats call that is too heavy part by part: the parts (one smaller call each) and how to
+    present/compare them.
 
-    - Nhiều vùng (hoặc không lọc vùng): mỗi vùng một phần; chiều region (nếu có) thành chính vùng đó.
-    - Một vùng, hai chiều: mỗi chiều một phần (hai bảng một chiều thay cho bảng chéo).
-    - Một vùng, một chiều: không chia được nữa, phải hỏi người dùng thu hẹp.
-    Mô hình gọi ngay phần đầu, người dùng gõ "tiếp"/"tất cả" để xem các phần sau (xem too_slow_message).
-    Hàm thuần.
+    - Several regions (or no region filter): one part per region; a region dimension becomes that region.
+    - One region, two dimensions: one part per dimension (two one-dimension tables instead of a cross table).
+    - One region, one dimension: cannot be split further, ask the user to narrow the question.
+    The model calls the first part at once; the user types "tiếp"/"tất cả" for the rest (see too_slow_message).
     """
     group_by = list(group_by or [])
     base = f.model_dump(exclude_none=True, mode="json")
@@ -340,8 +340,9 @@ def split_plan(measure, group_by, f: Filters):
 
 
 def too_slow_message(reason, plan):
-    """Lời báo khi câu quá nặng (quá giờ, hoặc tổ hợp đã đo là chậm): không gọi lại, trả lời từng phần theo
-    kế hoạch (JSON) để mô hình làm theo."""
+    """Message for a query that is too heavy (timed out, or a pair known to be slow): do not call it again, answer part
+    by part following the JSON plan.
+    """
     if plan["parts"]:
         n = len(plan["parts"])
         steps = (f"KHÔNG gọi lại cùng tham số. Trả lời từng phần: gọi NGAY parts[0].call rồi trả lời phần đó, nói rõ "
@@ -355,14 +356,14 @@ def too_slow_message(reason, plan):
 
 
 def build_advertiser_list_query(where: Where, limit=10, offset=0):
-    """Liệt kê nhà quảng cáo có creative thỏa bộ lọc (ads_lookup what=advertisers không có name).
+    """List advertisers having creatives that match the filters (ads_lookup what=advertisers without a name).
 
-    Trả (sql, params). Mỗi dòng: thông tin nhà quảng cáo, số creative thỏa bộ lọc ở từng vùng và tổng
-    (creative khác nhau), n_matches (tổng số nhà quảng cáo khớp, trước khi cắt trang). Hàm thuần.
+    Return (sql, params). Each row: advertiser details, matching creatives per region and in total (distinct
+    creatives), n_matches (all matching advertisers, before paging).
     """
     limit = _limit(limit)
     offset = _offset(offset)
-    # Cùng cách đếm với ads_stats: chỉ lọc thuộc tính creative trên cả phạm vi thì dòng is_primary là đủ.
+    # Counted like ads_stats: with only creative attributes filtered on the full scope, is_primary rows are enough.
     if where.regions is None and not where.per_region:
         total = "COUNT(*) FILTER (WHERE is_primary)"
     else:

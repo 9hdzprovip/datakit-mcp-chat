@@ -1,7 +1,8 @@
-# Đối chiếu compiler với SQL viết tay: python -m datakit reconcile political_ads
-# {schema} = schema PostgreSQL của dataset. SQL tay viết độc lập, không chép từ compiler.
-# Quy ước: compiler dùng LEFT JOIN (dòng không có liên kết vào nhóm null) và bỏ nhóm mà mọi measure đều rỗng.
-# Model không có measure derived, bucket hay count_distinct → các kiểu đó đã phủ ở reconcile của thelook.
+# Compare the compiler with hand-written SQL: python -m datakit reconcile political_ads
+# {schema} = the dataset's PostgreSQL schema. The SQL is written independently, never copied from the compiler.
+# Convention: the compiler uses LEFT JOIN (rows without a link go to the null group) and drops groups where every
+# measure is empty.
+# The model has no derived measure, bucket or count_distinct -> those are covered by thelook's reconcile.
 
 cases:
   - label: chi tiêu USD theo nước của nhà quảng cáo (đi lên từ bảng theo tuần)

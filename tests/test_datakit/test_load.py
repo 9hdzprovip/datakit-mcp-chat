@@ -1,6 +1,6 @@
-"""Kiểm thử phần tải và nạp của datakit: dịch điều kiện, câu SELECT nguồn, so schema, snapshot, SQL nạp.
+"""datakit download and load: conditions, source SELECT, schema comparison, snapshots, load SQL.
 
-Không cần database hay BigQuery: connector được thay bằng lớp giả, SQL chỉ kiểm tra chuỗi sinh ra.
+Needs neither a database nor BigQuery: the connector is a fake class and only the generated SQL text is checked.
 """
 
 import shutil
@@ -38,7 +38,7 @@ class ConditionTest(unittest.TestCase):
         self.assertEqual(pg_condition('"s"', "text", cond("is_null")), ('"s" IS NULL', []))
 
     def test_pg_negations_keep_nulls(self):
-        """'bỏ trạng thái X' không được bỏ luôn dòng chưa có trạng thái."""
+        """'Exclude status X' must not also drop rows without a status."""
         self.assertEqual(pg_condition('"s"', "text", cond("ne", "x")), ('"s" IS DISTINCT FROM %s::text', ["x"]))
         sql, _ = pg_condition('"s"', "text", cond("not_in", ["x"]))
         self.assertTrue(sql.startswith('("s" IS NULL OR'))
@@ -56,7 +56,7 @@ class ConditionTest(unittest.TestCase):
 
 
 class SpecValueTest(unittest.TestCase):
-    """Kiểu giá trị trong điều kiện phải hợp với kiểu cột (bắt lỗi ở spec, không đợi tới lúc chạy SQL)."""
+    """Condition values must fit the column type (caught in the spec, not when the SQL runs)."""
 
     def assert_bad(self, column, value):
         data = minimal()

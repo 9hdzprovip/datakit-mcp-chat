@@ -1,5 +1,5 @@
--- GoogleSQL: lấy bản ghi vùng có khoảng first_shown–last_shown giao với kỳ chọn.
--- @start_date và @end_date đều bao gồm ngày biên.
+-- GoogleSQL: read region records whose first_shown-last_shown range overlaps the chosen period.
+-- @start_date and @end_date are both inclusive.
 SELECT
     cs.advertiser_id,
     cs.advertiser_disclosed_name,

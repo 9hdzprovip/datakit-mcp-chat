@@ -1,7 +1,4 @@
-"""Kiểm thử phần dựng SQL và CSV của luồng nạp đủ; không cần BigQuery hay PostgreSQL.
-
-Chạy: python -m unittest discover -s tests
-"""
+"""SQL and CSV building of the full load; needs neither BigQuery nor PostgreSQL."""
 
 import unittest
 from datetime import date
@@ -27,7 +24,7 @@ class SnapshotLayoutTest(unittest.TestCase):
         names = {part.strip().split()[-1] for part in select_list.split("SELECT", 2)[-1].split(", ")}
         for column in CREATIVE_COLS + REGION_COLS:
             self.assertIn(column, names)
-        self.assertIn("END AS creative_page_url", OK_VIEW)   # URL được tạo lại, không lấy cột override
+        self.assertIn("END AS creative_page_url", OK_VIEW)   # the URL is rebuilt, the override column is not loaded
 
 
 class PsqlArgsTest(unittest.TestCase):
@@ -37,7 +34,7 @@ class PsqlArgsTest(unittest.TestCase):
         args = psql_args(["psql"], self.INFO, via_docker=False)
         self.assertEqual(args[:5], ["psql", "-h", "127.0.0.1", "-p", "5432"])
         self.assertEqual(args[-1], r"\copy stg_scope FROM STDIN WITH (FORMAT csv)")
-        self.assertNotIn("x", args)   # mật khẩu đi qua biến môi trường, không lộ trên dòng lệnh
+        self.assertNotIn("x", args)   # the password goes through the environment, never on the command line
 
     def test_docker_psql_uses_container_socket(self):
         args = psql_args(["docker", "exec", "-i", "dac-postgres", "psql"], self.INFO, via_docker=True)
@@ -77,8 +74,8 @@ class BatchToCsvTest(unittest.TestCase):
         })
         self.assertEqual(batch_to_csv(batch).decode("utf-8").splitlines(), [
             '"CR1","2026-10-01","true","10"',
-            ",,,",                              # NULL: trống, không ngoặc → COPY hiểu là NULL
-            '"","2026-10-31","false","0"',      # chuỗi rỗng: có ngoặc → COPY giữ là ''
+            ",,,",                              # NULL: empty without quotes -> COPY reads NULL
+            '"","2026-10-31","false","0"',      # empty string: quoted -> COPY keeps ''
         ])
 
 

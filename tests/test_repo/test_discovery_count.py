@@ -1,4 +1,4 @@
-"""Bảng tổng hợp trong datasets/*/discovery.md phải khớp số đếm từ bảng từng câu (issue #34, lỗi 8)."""
+"""The summary tables in datasets/*/discovery.md must match the counts of the question tables (issue #34, error 8)."""
 import unittest
 
 from common.settings import ROOT

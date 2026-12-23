@@ -1,13 +1,14 @@
-"""Đo thử partition phụ theo first_shown (gợi ý của mentor) trên riêng vùng DE.
+"""Benchmark a sub-partition by first_shown (suggested by the mentor) on region DE only. Result: rejected, see
+docs/week03/tool-design.md.
 
-Dựng bảng thử bench_de_fs: chép ad_facts_de (21,6 triệu dòng), chia partition RANGE theo first_shown
-(mỗi năm 2023–2025 một partition, năm 2026 mỗi tháng một partition), cùng index phụ như ad_facts.
-Rồi chạy cùng một bộ câu (sinh bằng build_stats_query của tool, lọc region=DE) trên ad_facts hiện tại
-và trên bảng thử, xen kẽ thứ tự, lấy trung vị. Không sửa ad_facts.
+Builds the test table bench_de_fs: a copy of ad_facts_de (21.6 million rows) partitioned by RANGE on first_shown (one
+partition per year 2023-2025, one per month in 2026) with the same secondary indexes as ad_facts. Then runs the same
+queries (built by the tool's build_stats_query, region=DE) on ad_facts and on the test table, alternating, and takes the
+median. ad_facts is not modified.
 
-  python -m scripts.bench.subpartition --build          # dựng bảng thử (~10 phút, thêm ~5 GB)
+  python -m scripts.bench.subpartition --build          # build the test table (~10 minutes, ~5 GB more)
   python -m scripts.bench.subpartition --rounds 3 [--output data/week03/bench_subpartition.json]
-  python -m scripts.bench.subpartition --drop           # xóa bảng thử
+  python -m scripts.bench.subpartition --drop           # drop the test table
 """
 
 import argparse
@@ -26,11 +27,11 @@ from ads.mcp_server import catalog, queries
 from common.settings import pg_conninfo
 
 TABLE = "bench_de_fs"
-BASELINE = "ad_facts"   # tool đọc bảng này; lọc region=DE thì PostgreSQL chỉ đọc ad_facts_de
+BASELINE = "ad_facts"   # table read by the tool; with region=DE PostgreSQL only reads ad_facts_de
 
 
 def partitions():
-    """(tên, từ ngày, đến ngày không gồm). Trước 2026 theo năm, 2026 theo tháng."""
+    """(name, from date, to date excluded). By year before 2026, by month in 2026."""
     out = [(f"{TABLE}_{y}", date(y, 1, 1), date(y + 1, 1, 1)) for y in (2023, 2024, 2025)]
     out += [(f"{TABLE}_2026_{m:02d}", date(2026, m, 1), date(2026, m + 1, 1)) for m in range(1, 11)]
     return out
@@ -43,8 +44,8 @@ def build(conn, log=print):
         log(f"  {message} ({time.monotonic() - started:.0f}s)")
 
     conn.execute(f"DROP TABLE IF EXISTS {TABLE}")
-    # Không có khóa chính (region_code, creative_id): khóa chính của bảng partition phải chứa cột
-    # partition (first_shown). Đây cũng là một nhược điểm của phương án.
+    # No primary key (region_code, creative_id): the primary key of a partitioned table must contain the partition
+    # column (first_shown). This is also a drawback of the approach.
     conn.execute(f"CREATE TABLE {TABLE} (LIKE ad_facts INCLUDING DEFAULTS) PARTITION BY RANGE (first_shown)")
     for name, start, end in partitions():
         conn.execute(f"CREATE TABLE {name} PARTITION OF {TABLE} FOR VALUES FROM ('{start}') TO ('{end}')")
@@ -68,7 +69,7 @@ def build(conn, log=print):
         log(f"    {name:<22} {tuples:>12,} dòng  {size / 2**20:>7,.0f} MB")
 
 
-# (tên, measure, group_by, filters). Mọi câu lọc DE; ngày lấy theo dữ liệu tháng 10/2026.
+# (name, measure, group_by, filters). All filter DE; dates follow the October 2026 data.
 OCT = {"first_shown_from": "2026-10-01", "first_shown_to": "2026-10-31"}
 QUERIES = [
     ("Creative theo định dạng", "creatives", ["ad_format"], {}),
@@ -100,7 +101,7 @@ def on_table(sql, table):
 
 
 def scanned(conn, sql, params):
-    """Số partition theo ngày kế hoạch thực thi đọc (bỏ qua partition default, luôn rỗng)."""
+    """Partitions with a date range that the execution plan reads (the default partition, always empty, is ignored)."""
     plan = conn.execute("EXPLAIN (FORMAT JSON) " + sql, params).fetchone()[0]
     found = set()
 
@@ -114,7 +115,7 @@ def scanned(conn, sql, params):
 
 
 def bench(conn, rounds, log=print):
-    conn.execute("SET work_mem = '128MB'")          # giống ads/mcp_server/db.run
+    conn.execute("SET work_mem = '128MB'")          # same as ads/mcp_server/db.py
     conn.execute("SET max_parallel_workers_per_gather = 8")
     conn.execute("SET statement_timeout = 120000")
     results = []
@@ -124,7 +125,7 @@ def bench(conn, rounds, log=print):
         times = {t: [] for t in tables}
         answers = {}
         for r in range(rounds):
-            for table in (tables if r % 2 == 0 else tables[::-1]):  # xen kẽ để bộ nhớ đệm không thiên vị
+            for table in (tables if r % 2 == 0 else tables[::-1]):  # alternate so the cache favours neither side
                 started = time.monotonic()
                 rows = conn.execute(on_table(sql, table), params).fetchall()
                 times[table].append(time.monotonic() - started)

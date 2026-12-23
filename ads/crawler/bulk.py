@@ -1,6 +1,6 @@
-"""Nạp đủ phạm vi từ snapshot Parquet: COPY vào bảng tạm, kiểm tra bằng SQL, rồi UPSERT hàng loạt.
+"""Load the full scope from the Parquet snapshot: COPY into a staging table, check with SQL, then bulk UPSERT.
 
-Kiểm tra xung đột chạy trong PostgreSQL vì 43,5 triệu dòng không giữ hết trong bộ nhớ Python.
+Conflicts are checked in PostgreSQL because 43.5 million rows do not fit in Python's memory.
 """
 
 import glob
@@ -17,7 +17,7 @@ from ads.crawler.transform import DataConflict
 
 URL_PREFIX = "https://adstransparency.google.com/advertiser/"
 
-# Thứ tự cột phải trùng crawler.snapshot.SNAPSHOT_COLUMNS; tên cột theo bảng đích.
+# Column order must match ads.crawler.snapshot.SNAPSHOT_COLUMNS; names follow the target tables.
 STAGING_DDL = """
 CREATE UNLOGGED TABLE stg_scope (
     advertiser_id TEXT, advertiser_name TEXT, advertiser_legal_name TEXT,
@@ -37,14 +37,14 @@ _OTHER_COLS = ("is_funded_by_google_ad_grants", "first_shown", "last_shown", "ti
                "times_shown_end_date", "times_shown_availability_date",
                "times_shown_lower_bound", "times_shown_upper_bound")
 
-# Tạo lại URL đầy đủ (xem sql/snapshot_scope.sql): NULL = đúng mẫu, '' = nguồn không có URL.
+# Rebuild the full URL (see sql/snapshot_scope.sql): NULL = standard pattern, '' = no URL in the source.
 _URL_EXPR = (
     "CASE WHEN creative_page_url_override IS NULL "
     f"THEN NULLIF(TRIM('{URL_PREFIX}' || advertiser_id || '/creative/' || creative_id), '') "
     "ELSE NULLIF(TRIM(creative_page_url_override), '') END AS creative_page_url"
 )
 
-# Dòng hợp lệ: ngày chính parse được, đủ 3 khóa; chuỗi rỗng coi như NULL (giống transform.clean).
+# Valid rows: main dates parse and all 3 keys are present; empty strings count as NULL (like transform.clean).
 OK_VIEW = (
     "CREATE TEMP VIEW stg_ok AS SELECT * FROM (SELECT "
     + ", ".join(f"NULLIF(TRIM({c}), '') AS {c}" for c in _TEXT_COLS) + ", "
@@ -66,7 +66,7 @@ SELECT COUNT(*),
 FROM stg_scope
 """
 
-# Cảnh báo chất lượng: đếm và ghi lại, không loại dòng (tuần 1 đo được 0 trường hợp).
+# Quality warnings: counted and logged, rows are kept (week 1 measured 0 cases).
 WARNINGS_SQL = """
 SELECT COUNT(*) FILTER (WHERE first_shown > last_shown),
        COUNT(*) FILTER (WHERE times_shown_lower_bound > times_shown_upper_bound),
@@ -77,7 +77,7 @@ FROM stg_ok
 
 
 def conflict_sql(cols, key):
-    """Số khóa có hơn một bộ giá trị khác nhau."""
+    """Number of keys with more than one distinct set of values."""
     values = [c for c in cols if c not in key]
     return (f"SELECT COUNT(*) FROM (SELECT 1 FROM stg_ok GROUP BY {', '.join(key)} "
             f"HAVING COUNT(DISTINCT ROW({', '.join(values)})::text) > 1) x")
@@ -93,7 +93,7 @@ WHERE t.relname = ANY(%s) AND t.relnamespace = 'public'::regnamespace
 
 
 def batch_to_csv(batch):
-    """pyarrow.RecordBatch → CSV cho COPY: giá trị được bọc ngoặc kép, NULL để trống không ngoặc."""
+    """pyarrow.RecordBatch -> CSV for COPY: values are quoted, NULL is empty without quotes."""
     import pyarrow.csv as pacsv
 
     buffer = io.BytesIO()
@@ -103,14 +103,14 @@ def batch_to_csv(batch):
 
 
 COPY_COMMAND = r"\copy stg_scope FROM STDIN WITH (FORMAT csv)"
-DOCKER_CONTAINER = "dac-postgres"  # tên container trong compose.yaml
+DOCKER_CONTAINER = "dac-postgres"  # container name in compose.yaml
 
 
 def find_psql():
-    """Tìm psql để COPY: trả về (lệnh gốc, qua_docker) hoặc None.
+    """Find psql for COPY -> (base command, uses_docker) or None.
 
-    Thứ tự: biến PSQL_CMD, psql trong PATH, bản cài PostgreSQL trên Windows,
-    rồi psql bên trong container Docker của dự án.
+    Order: PSQL_CMD variable, psql on PATH, the PostgreSQL install on Windows, then psql inside the project's
+    Docker container.
     """
     custom = os.environ.get("PSQL_CMD")
     if custom:
@@ -135,7 +135,7 @@ def find_psql():
 
 
 def psql_args(base, conninfo, via_docker):
-    """Tham số cho psql \\copy. Trong container dùng socket nội bộ nên không cần host/port."""
+    """Arguments for psql \\copy. Inside the container it uses the local socket, so no host/port."""
     args = list(base)
     if not via_docker:
         args += ["-h", conninfo["host"], "-p", str(conninfo["port"])]
@@ -144,11 +144,10 @@ def psql_args(base, conninfo, via_docker):
 
 
 def copy_to_staging(conn, batches, progress=None):
-    """COPY vào bảng stg_scope (UNLOGGED: không ghi WAL, vẫn còn nếu tiến trình bị ngắt).
+    """COPY into stg_scope (UNLOGGED: no WAL, but it survives if the process is interrupted).
 
-    Dùng psql (viết bằng C) khi có: giữ ổn định khoảng 150.000 dòng/giây. COPY qua psycopg trên
-    Windows chậm dần (từ khoảng 110.000 xuống dưới 10.000 dòng/giây sau vài triệu dòng), chỉ dùng
-    làm phương án dự phòng.
+    Prefer psql (written in C): it holds about 150,000 rows/s. COPY through psycopg on Windows slows down (from about
+    110,000 to under 10,000 rows/s after a few million rows), so it is only the fallback.
     """
     conn.execute("DROP TABLE IF EXISTS stg_scope")
     conn.execute(STAGING_DDL)
@@ -177,7 +176,7 @@ def copy_to_staging(conn, batches, progress=None):
                 progress(total)
         proc.stdin.close()
     except BrokenPipeError:
-        pass  # psql đã thoát vì lỗi; thông báo lỗi đọc ở dưới
+        pass  # psql already exited with an error; its message is read below
     error = proc.stderr.read().decode("utf-8", errors="replace")
     if proc.wait() != 0:
         raise RuntimeError(f"psql \\copy thất bại: {error.strip()[:500]}")
@@ -185,7 +184,7 @@ def copy_to_staging(conn, batches, progress=None):
 
 
 def load_from_staging(conn):
-    """Kiểm tra rồi UPSERT từ stg_scope. Trả về thống kê. Ném DataConflict nếu có xung đột."""
+    """Check stg_scope, then UPSERT from it. Returns statistics; raises DataConflict on conflicting rows."""
     conn.execute("SET work_mem = '256MB'")
     conn.execute("SET maintenance_work_mem = '1GB'")
     conn.execute(OK_VIEW)

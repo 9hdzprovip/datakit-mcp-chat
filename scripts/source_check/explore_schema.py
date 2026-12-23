@@ -3,20 +3,19 @@ from google.cloud import bigquery
 
 from common.settings import BQ_PROJECT
 
-# Project Google Cloud dùng để chạy truy vấn
+# Google Cloud project used to run queries
 PROJECT_ID = BQ_PROJECT
 
-# Dataset chứa dữ liệu quảng cáo
+# Dataset holding the ads data
 DATASET_ID = (
     "bigquery-public-data."
     "google_ads_transparency_center"
 )
 
-# Tạo BigQuery client
-# Tự động sử dụng ADC đã xác thực trước đó
+# Create the BigQuery client, using the existing ADC login
 client = bigquery.Client(project=PROJECT_ID)
 
-# Lấy danh sách bảng trong dataset
+# List the tables of the dataset
 tables = client.list_tables(DATASET_ID)
 
 print("DANH SACH BANG TRONG BIGQUERY:")

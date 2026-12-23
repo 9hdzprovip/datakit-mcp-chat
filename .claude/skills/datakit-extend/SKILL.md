@@ -18,7 +18,7 @@ dataset, không chỉ cái đang làm. Đọc `.claude/rules/datakit-core.md` tr
 
 ## 2. Viết test trước, rồi code
 
-- Unit test trong `tests/test_datakit_*.py` bằng model giả viết trong test (không dùng tên bảng/cột của dataset
+- Unit test trong `tests/test_datakit/` bằng model giả viết trong test (không dùng tên bảng/cột của dataset
   thật). Phủ: cú pháp mới hợp lệ, cú pháp sai báo lỗi gì, SQL sinh ra đúng hình dạng.
 - Test phải chạy không cần DB/BigQuery/khóa API (CI chạy chúng).
 - Code: comment và thông báo tiếng Việt; ví dụ trong docstring viết chung (`<entity>.<cột>`). Hook tự chạy test rò

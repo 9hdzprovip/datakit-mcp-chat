@@ -1,5 +1,5 @@
-# Mặc định chỉ chạy PostgreSQL:        docker compose up -d
-# Cả hệ thống chat (MCP + LibreChat):   docker compose --profile chat up -d --build
+# PostgreSQL only (default):               docker compose up -d
+# Whole chat stack (MCP + LibreChat):      docker compose --profile chat up -d --build
 services:
   postgres:
     image: postgres:17
@@ -24,16 +24,16 @@ services:
       timeout: 3s
       retries: 10
 
-  # MCP DAC Ads qua Streamable HTTP (http://ads-mcp:8000/mcp trong mạng Docker).
-  # Mặc định đọc PostgreSQL trong compose; dùng PostgreSQL cài trên máy thì đặt
-  # MCP_PGHOST=host.docker.internal và MCP_PGPORT=5432 trong .env.
-  # Nên chạy bằng tài khoản chỉ đọc: tạo bằng db/migrations/06_mcp_reader.sql rồi đặt
-  # MCP_PGUSER=ads_reader và MCP_PGPASSWORD trong .env (bỏ trống thì dùng ads_user như cũ).
+  # DAC Ads MCP over Streamable HTTP (http://ads-mcp:8000/mcp inside the Docker network).
+  # Reads the PostgreSQL in compose by default; for a native PostgreSQL set
+  # MCP_PGHOST=host.docker.internal and MCP_PGPORT=5432 in .env.
+  # Prefer the read-only account: create it with db/migrations/06_mcp_reader.sql, then set
+  # MCP_PGUSER=ads_reader and MCP_PGPASSWORD in .env (left empty, ads_user is used).
   ads-mcp:
     profiles: ["chat"]
     build:
       context: .
-      dockerfile: mcp_server/Dockerfile
+      dockerfile: ads/mcp_server/Dockerfile
     container_name: dac-ads-mcp
     restart: unless-stopped
     environment:
@@ -43,9 +43,9 @@ services:
       PGUSER: ${MCP_PGUSER:-ads_user}
       PGPASSWORD: ${MCP_PGPASSWORD:-${POSTGRES_PASSWORD}}
     ports:
-      - "127.0.0.1:8000:8000"   # để thử bằng MCP Inspector trên máy
+      - "127.0.0.1:8000:8000"   # for trying it with MCP Inspector on the host
 
-  # datakit: MCP server tổng quát cho một dataset mô tả trong datasets/<tên>/ (tuần 6, xem docs/week06/plan.md).
+  # datakit: generic MCP server for a dataset described in datasets/<name>/ (week 6, see docs/week06/plan.md).
   thelook-mcp:
     profiles: ["chat"]
     build:
@@ -55,7 +55,7 @@ services:
     restart: unless-stopped
     environment:
       DATASET: thelook
-      DATAKIT_EXPORT_BASE_URL: http://localhost:8001   # link tải CSV của tool export (cổng máy bên dưới)
+      DATAKIT_EXPORT_BASE_URL: http://localhost:8001   # CSV download links of the export tool (host port below)
       MCP_ALLOWED_HOSTS: thelook-mcp
       PGHOST: ${MCP_PGHOST:-postgres}
       PGPORT: ${MCP_PGPORT:-5432}
@@ -63,7 +63,7 @@ services:
       PGUSER: ${MCP_PGUSER:-ads_user}
       PGPASSWORD: ${MCP_PGPASSWORD:-${POSTGRES_PASSWORD}}
     ports:
-      - "127.0.0.1:8001:8000"   # thử bằng MCP Inspector trên máy
+      - "127.0.0.1:8001:8000"   # for trying it with MCP Inspector on the host
 
   political-ads-mcp:
     profiles: ["chat"]
@@ -74,7 +74,7 @@ services:
     restart: unless-stopped
     environment:
       DATASET: political_ads
-      DATAKIT_EXPORT_BASE_URL: http://localhost:8002   # link tải CSV của tool export (cổng máy bên dưới)
+      DATAKIT_EXPORT_BASE_URL: http://localhost:8002   # CSV download links of the export tool (host port below)
       MCP_ALLOWED_HOSTS: political-ads-mcp
       PGHOST: ${MCP_PGHOST:-postgres}
       PGPORT: ${MCP_PGPORT:-5432}
@@ -93,7 +93,7 @@ services:
     restart: unless-stopped
     environment:
       DATASET: sf_bikeshare
-      DATAKIT_EXPORT_BASE_URL: http://localhost:8003   # link tải CSV của tool export (cổng máy bên dưới)
+      DATAKIT_EXPORT_BASE_URL: http://localhost:8003   # CSV download links of the export tool (host port below)
       MCP_ALLOWED_HOSTS: sf-bikeshare-mcp
       PGHOST: ${MCP_PGHOST:-postgres}
       PGPORT: ${MCP_PGPORT:-5432}
@@ -108,7 +108,7 @@ services:
     image: mongo:8
     container_name: dac-mongodb
     restart: unless-stopped
-    command: mongod --noauth   # chỉ trong mạng Docker, không mở cổng ra ngoài
+    command: mongod --noauth   # Docker network only, no port is published
     volumes:
       - mongo_data:/data/db
 
@@ -127,14 +127,14 @@ services:
 
   librechat:
     profiles: ["chat"]
-    # Ghim theo digest (bản build 24/06/2026 đang chạy ổn) để `up` không tự kéo :latest mới trước buổi bảo vệ.
-    # Muốn nâng cấp: docker pull ghcr.io/danny-avila/librechat:latest, thử, rồi thay digest.
+    # Pinned by digest (the 24/06/2026 build, known to work) so `up` never pulls a newer :latest by itself.
+    # To upgrade: docker pull ghcr.io/danny-avila/librechat:latest, test it, then replace the digest.
     image: ghcr.io/danny-avila/librechat@sha256:c5db3331b845e1f289f8d04c0c77936c4bbe372f76730a804abc1c37e44d23a9
     container_name: dac-librechat
     restart: unless-stopped
     depends_on: [mongodb, meilisearch, ads-mcp, thelook-mcp, political-ads-mcp, sf-bikeshare-mcp]
     env_file:
-      - path: librechat/.env    # khóa bí mật và API key mô hình, xem librechat/.env.example
+      - path: librechat/.env    # secrets and model API keys, see librechat/.env.example
         required: false
     environment:
       HOST: 0.0.0.0
@@ -144,7 +144,7 @@ services:
       - "127.0.0.1:3080:3080"
     volumes:
       - ./librechat/librechat.yaml:/app/librechat.yaml:ro
-      # Ảnh đại diện (agent, tài khoản) và file tải lên: để trong volume, tạo lại container không bị mất
+      # Avatars (agents, accounts) and uploads: kept in volumes so recreating the container does not lose them
       - librechat_images:/app/client/public/images
       - librechat_uploads:/app/uploads
 

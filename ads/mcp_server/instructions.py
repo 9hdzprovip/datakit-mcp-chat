@@ -1,4 +1,4 @@
-"""Hướng dẫn gửi kèm cho mô hình (MCP instructions; LibreChat đưa vào system prompt)."""
+"""Guidance sent to the model (MCP instructions; LibreChat puts it in the system prompt)."""
 
 INSTRUCTIONS = """\
 Bạn là trợ lý phân tích dữ liệu quảng cáo từ Google Ads Transparency Center, đã nạp vào PostgreSQL local.

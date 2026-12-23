@@ -1,7 +1,7 @@
-"""Ghi dữ liệu vào PostgreSQL: crawl_log và UPSERT 3 bảng.
+"""Write to PostgreSQL: crawl_log and UPSERT of the 3 tables.
 
-Quy tắc UPSERT (docs/week01/database-design.md): cập nhật theo khóa, trường được lấy thay giá trị
-cũ kể cả NULL, `updated_at` cập nhật rõ; không đụng creatives.first_shown/last_shown (cột cũ).
+UPSERT rules (docs/week01/database-design.md): update by key; fetched fields replace old values, NULL included;
+`updated_at` is set explicitly; creatives.first_shown/last_shown (legacy columns) are left alone.
 """
 
 TABLES = ("advertisers", "creatives", "creative_regions")
@@ -14,7 +14,7 @@ REGION_COLS = ("creative_id", "region_code", "first_shown", "last_shown",
                "times_shown_start_date", "times_shown_end_date", "times_shown_availability_date",
                "times_shown_lower_bound", "times_shown_upper_bound")
 
-# (bảng, cột, khóa, có cột updated_at) theo thứ tự cha → con
+# (table, columns, key, has updated_at), parents first
 TARGETS = (
     ("advertisers", ADVERTISER_COLS, ("advertiser_id",), True),
     ("creatives", CREATIVE_COLS, ("creative_id",), True),
@@ -23,7 +23,7 @@ TARGETS = (
 
 
 def upsert_sql(table, cols, key, touch_updated_at, source=None):
-    """INSERT ... ON CONFLICT DO UPDATE. `source` mặc định là VALUES (%s, ...)."""
+    """INSERT ... ON CONFLICT DO UPDATE. `source` defaults to VALUES (%s, ...)."""
     source = source or "VALUES (" + ", ".join(["%s"] * len(cols)) + ")"
     updates = [f"{c} = EXCLUDED.{c}" for c in cols if c not in key]
     if touch_updated_at:
@@ -57,7 +57,7 @@ def table_counts(conn):
 
 
 def upsert(conn, extracted):
-    """Nạp kết quả pilot (crawler.transform.Extracted). Gọi bên trong transaction."""
+    """Load a pilot result (ads.crawler.transform.Extracted). Call it inside a transaction."""
     data = {
         "advertisers": [(k, *v) for k, v in extracted.advertisers.items()],
         "creatives": [(k, *v) for k, v in extracted.creatives.items()],

@@ -103,7 +103,7 @@ CREATE TABLE crawl_log (
     rows_fetched INTEGER DEFAULT 0,
     error_message TEXT,
 
-    -- Phạm vi và số liệu mỗi lượt crawl (cũng có ở db/migrations/02_crawl_log_scope.sql)
+    -- Scope and counts of each crawl run (also in db/migrations/02_crawl_log_scope.sql)
     mode TEXT,
     scope_regions TEXT[],
     period_start DATE,
@@ -111,7 +111,7 @@ CREATE TABLE crawl_log (
     rows_source INTEGER,
     rows_invalid INTEGER,
     bytes_billed BIGINT,
-    source_ref TEXT,   -- bảng snapshot/nguồn đã đọc (db/migrations/03_indexes_source_ref.sql)
+    source_ref TEXT,   -- snapshot/source table that was read (db/migrations/03_indexes_source_ref.sql)
 
     CONSTRAINT chk_crawl_status
         CHECK (

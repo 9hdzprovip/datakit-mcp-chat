@@ -1,4 +1,4 @@
-"""Kiểm thử hook .claude/hooks/guard.py (luật ép bằng máy). Không cần database/BigQuery."""
+"""The hook .claude/hooks/guard.py (machine-enforced rules). Needs neither a database nor BigQuery."""
 
 import importlib.util
 import unittest
@@ -38,7 +38,7 @@ class BashTest(unittest.TestCase):
         self.assertEqual(decision("docker volume ls"), "allow")
 
     def test_text_is_not_a_command(self):
-        """Chặn nhầm đã gặp thật: nội dung heredoc/chuỗi nhắc tới `git add .env` hay --execute không phải lệnh."""
+        """Real false alarms: a heredoc or string mentioning `git add .env` or --execute is not a command."""
         self.assertEqual(decision("cat > x.md <<'EOF'\nhook chặn `git add` file `.env`, dùng --execute\nEOF\nls"),
                          "allow")
         self.assertEqual(decision("git commit -m 'không commit .env, không --execute'"), "allow")

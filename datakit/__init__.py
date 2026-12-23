@@ -1,1 +1,1 @@
-"""Bộ công cụ chatbot dữ liệu tổng quát: mỗi dataset mô tả bằng YAML trong datasets/<tên>/ (xem docs/week06/plan.md)."""
+"""Generic data chatbot engine: every dataset is described by YAML files in datasets/<name>/."""

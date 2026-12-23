@@ -1,6 +1,6 @@
 ---
 name: mcp-tool
-description: Thêm hoặc sửa một tool MCP (server ads trong mcp_server/, hoặc tool chung của datakit) từ thiết kế tới chạy thật trên LibreChat — tham số, SQL, test, đo thời gian, hướng dẫn cho mô hình, deploy, kiểm. Dùng khi người dùng muốn "thêm tool", "tool trả sai/chậm", "mô hình gọi tool sai", hoặc gõ /mcp-tool <mô tả>.
+description: Thêm hoặc sửa một tool MCP (server ads trong ads/mcp_server/, hoặc tool chung của datakit) từ thiết kế tới chạy thật trên LibreChat — tham số, SQL, test, đo thời gian, hướng dẫn cho mô hình, deploy, kiểm. Dùng khi người dùng muốn "thêm tool", "tool trả sai/chậm", "mô hình gọi tool sai", hoặc gõ /mcp-tool <mô tả>.
 ---
 
 # Thêm/sửa tool MCP
@@ -9,9 +9,9 @@ Hai server, cùng nguyên tắc:
 
 | | Server ads (`dac-ads`) | datakit (mọi dataset) |
 |---|---|---|
-| Code | `mcp_server/ads/` (catalog, params, queries, db, tools, instructions); `ads_server.py` chỉ đăng ký | `datakit/` (compiler, tools, instructions) |
-| Test | `tests/test_ads_server.py`, patch `mcp_server.ads.db.run` | `tests/test_datakit_*.py` |
-| Luật thêm | hook hỏi duyệt khi sửa `mcp_server/` | rule `datakit-core`; đổi lõi thì theo skill `datakit-extend` |
+| Code | `ads/mcp_server/` (catalog, params, queries, db, tools, instructions); `server.py` chỉ đăng ký | `datakit/` (compiler, tools, instructions) |
+| Test | `tests/test_ads/`, patch `ads.mcp_server.db.run` | `tests/test_datakit/` |
+| Luật thêm | hook hỏi duyệt khi sửa `ads/` | rule `datakit-core`; đổi lõi thì theo skill `datakit-extend` |
 
 ## 1. Viết ra trước khi code (→ DỪNG HỎI nếu thêm tool mới)
 
@@ -30,7 +30,7 @@ Hai server, cùng nguyên tắc:
 
 ## 3. Đo trên dữ liệu thật
 
-- Ads: `scripts/check_facts.py` (so với bảng tổng hợp), `scripts/bench_split.py` (câu nặng, chọn `AUTO_SPLIT`);
+- Ads: `scripts/ads/check_facts.py` (so với bảng tổng hợp), `scripts/bench/split.py` (câu nặng, chọn `AUTO_SPLIT`);
   câu > 50 s → thêm vào `KNOWN_HEAVY` để trả kế hoạch chia phần thay vì chạy.
 - datakit: `python -m datakit reconcile <tên>` cho MỌI dataset (SQL tay độc lập, có giới hạn thời gian).
 - Ghi thời gian trước/sau.
@@ -48,7 +48,7 @@ một câu test (rule `eval-integrity`).
 
 ## 6. Đo chất lượng trả lời
 
-Ads: `scripts/test_librechat.py --set main` rồi `--set holdout`; datakit: skill `dataset-eval`. Báo điểm trước/sau;
+Ads: `python -m scripts.ads.eval_chatbot --set main` rồi `--set holdout`; datakit: skill `dataset-eval`. Báo điểm trước/sau;
 câu holdout đã dùng để sửa thì chuyển sang main.
 
 ## 7. Ghi lại

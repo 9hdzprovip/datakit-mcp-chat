@@ -1,4 +1,4 @@
-"""Kiểm thử đọc và kiểm tra mô tả dataset của datakit (không cần database hay BigQuery)."""
+"""Reading and validating datakit dataset descriptions (needs neither a database nor BigQuery)."""
 
 import re
 import tempfile
@@ -12,7 +12,7 @@ from common.settings import ROOT
 
 
 def minimal():
-    """Mô tả nhỏ nhất hợp lệ: đơn hàng → khách hàng."""
+    """Smallest valid description: orders -> customers."""
     return {
         "name": "shop",
         "title": "Shop",
@@ -56,7 +56,7 @@ class MinimalModelTest(unittest.TestCase):
 
 
 class InvalidModelTest(unittest.TestCase):
-    """Mỗi kiểu viết sai phải bị bắt, kèm lời báo chỉ đúng chỗ sai."""
+    """Every kind of mistake must be caught with a message pointing at the right place."""
 
     def assert_error(self, mutate, expected):
         data = minimal()
@@ -211,7 +211,7 @@ class InvalidModelTest(unittest.TestCase):
 
 
 class ParentColumnAndDerivedTest(unittest.TestCase):
-    """Measure đọc cột của entity cha (nhiều → một) và measure tính từ measure khác."""
+    """Measures reading a parent entity's column (many -> one) and measures computed from other measures."""
 
     def parse(self, **measures):
         data = minimal()
@@ -228,7 +228,7 @@ class ParentColumnAndDerivedTest(unittest.TestCase):
         self.assertEqual(spec.measure_column(m, m.measures["buyer_age"]), ("customers", "age"))
 
     def test_child_column_is_rejected(self):
-        """Đi xuống phía "nhiều" (một khách nhiều đơn) thì mỗi dòng không còn đúng một giá trị."""
+        """Going down to the "many" side (a customer has many orders), a row no longer has exactly one value."""
         err = self.errors(spend={"entity": "customers", "agg": "sum", "column": "orders.amount", "description": "x"})
         self.assertIn("không đi được từ 'customers' lên 'orders'", err)
 
@@ -356,8 +356,10 @@ class TheLookTest(unittest.TestCase):
             self.assertNotIn(col, users)
 
     def test_core_does_not_mention_thelook(self):
-        """Lõi datakit không được biết tên bảng/cột/measure/dimension của dataset cụ thể (mọi thứ riêng nằm trong
-        datasets/). Tên một từ thường gặp (vd. 'category') chỉ bị bắt khi là tên dataset/entity; tên có '_' luôn bị bắt."""
+        """The datakit core must not know any table/column/measure/dimension name of a real dataset (those live in
+        datasets/). Common one-word names (e.g. 'category') are only caught when they are dataset/entity names; names
+        with '_' always.
+        """
         names = set()
         for folder in sorted((ROOT / "datasets").iterdir()):
             if not (folder / "model.yaml").exists():

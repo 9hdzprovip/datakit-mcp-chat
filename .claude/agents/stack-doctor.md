@@ -13,7 +13,7 @@ chứa mật khẩu (`docker inspect` có env → chỉ grep tên biến, không
 1. `docker ps -a --format "{{.Names}}\t{{.Status}}\t{{.Ports}}"`: container nào thoát/khởi động lại liên tục.
 2. Log gần đây của service liên quan: `docker logs <container> --since 15m 2>&1 | tail -80`.
    LibreChat: `docker logs dac-librechat --since 15m 2>&1 | grep -iE "\[MCP\]|error|warn" | tail -40`.
-3. Gọi thử MCP từ máy: `.\.venv\Scripts\python.exe scripts/mcp_smoke.py --server <ads|thelook|political_ads>`.
+3. Gọi thử MCP từ máy: `.\.venv\Scripts\python.exe -m scripts.ops.mcp_smoke --server <ads|thelook|political_ads>`.
 4. Cấu hình: `librechat/librechat.yaml` (mcpServers, allowedDomains), `compose.yaml` (cổng, biến, depends_on).
 5. Database khi lỗi kết nối/quá giờ: `.\.venv\Scripts\python.exe -m datakit sql <dataset> "SELECT ..."` (chỉ đọc),
    vd. `pg_stat_activity` xem câu đang chạy lâu.

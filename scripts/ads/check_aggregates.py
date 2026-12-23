@@ -1,8 +1,8 @@
-"""Đối chiếu bảng tổng hợp (agg_*) với SQL đếm trực tiếp trên 3 bảng chính.
+"""Compare the aggregate tables (agg_*) with direct counts on the 3 base tables.
 
-Chạy sau --refresh-aggregates: python -m scripts.ads.check_aggregates [--region ES]
-Mỗi phép đếm trực tiếp quét hàng chục triệu dòng (vài chục giây đến vài phút), chỉ chạy khi cần
-kiểm chứng. Thoát mã 1 nếu có chênh lệch.
+Run after --refresh-aggregates: python -m scripts.ads.check_aggregates [--region ES]
+Each direct count scans tens of millions of rows (seconds to minutes), so run it only to verify.
+Exits with code 1 on any difference.
 """
 
 import argparse
@@ -19,10 +19,10 @@ IN_SCOPE = f"EXISTS (SELECT 1 FROM creative_regions r WHERE r.creative_id = c.cr
 
 
 def checks(region):
-    """(tên, SQL tổng hợp, SQL trực tiếp); cả hai trả các dòng (khóa, số) đã sắp xếp."""
+    """(name, aggregate SQL, direct SQL); both return sorted (key, value) rows."""
     return [
-        # COUNT(DISTINCT) kèm ROLLUP trên 45 triệu dòng chạy hơn 10 phút (sắp xếp một luồng); đếm ID khác
-        # nhau bằng SELECT DISTINCT (hash, song song) cho vùng chọn và ALL, kết quả tương đương.
+        # COUNT(DISTINCT) with ROLLUP over 45 million rows takes more than 10 minutes (single-threaded sort); SELECT
+        # DISTINCT (parallel hash) for the chosen region and ALL gives the same result.
         (f"overview {region} + ALL",
          "SELECT region_code, advertisers, creatives, grant_creatives, region_records, records_with_bounds "
          "FROM agg_overview WHERE region_code IN (%(region)s, 'ALL') ORDER BY 1",

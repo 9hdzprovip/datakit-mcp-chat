@@ -15,7 +15,7 @@ FILTER_OPS = {
     "time": {"eq", "gte", "lte", "gt", "lt", "is_null", "not_null"},
 }
 
-# Thứ trong tuần theo ISO (1 = thứ Hai … 7 = Chủ nhật): nhãn khi nhóm, và tên nhận được khi lọc.
+# ISO weekdays (1 = Monday ... 7 = Sunday): labels when grouping, names accepted when filtering.
 WEEKDAYS = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật")
 PART_OPS = {"eq", "ne", "in", "not_in", "gt", "gte", "lt", "lte"}
 PART_RANGE = {"hour_of_day": (0, 23), "day_of_week": (1, 7)}
@@ -26,7 +26,7 @@ def _num(x):
 
 
 def bucket_labels(dim, col_type):
-    """Nhãn các khoảng của chiều bucket theo thứ tự, vd. bins [18, 25] → ['< 18', '18–24', '25+'] (cột nguyên)."""
+    """Bucket labels in order, e.g. bins [18, 25] -> ['< 18', '18–24', '25+'] (integer column)."""
     bins = dim.bins
     labels = [f"< {_num(bins[0])}"]
     for a, b in zip(bins, bins[1:]):
@@ -39,7 +39,7 @@ def bucket_labels(dim, col_type):
 
 
 def _bucket_case(col, dim, col_type, values):
-    """CASE theo bins; values = nhãn (để hiển thị) hoặc số thứ tự (để sắp xếp)."""
+    """CASE over the bins; values = labels (to display) or positions (to sort)."""
     parts = [f"WHEN {col} IS NULL THEN NULL"]
     for b, v in zip(dim.bins, values):
         parts.append(f"WHEN {col} < {_num(b)} THEN {v}")
@@ -51,7 +51,7 @@ def _quote_literal(text):
 
 
 def dimension_sql(m, name, grain=None):
-    """→ (biểu thức nhãn, biểu thức sắp xếp hoặc None, entity)."""
+    """-> (label expression, sort expression or None, entity)."""
     d = m.dimensions[name]
     col_type = m.entities[d.entity].columns[d.column]
     col = f"{alias(d.entity)}.{q(d.column)}"
@@ -66,7 +66,7 @@ def dimension_sql(m, name, grain=None):
             dow = f"extract(isodow from {local})::int"
             names = " ".join(f"WHEN {i} THEN {_quote_literal(n)}" for i, n in enumerate(WEEKDAYS, 1))
             return f"CASE {dow} {names} END", dow, d.entity
-        if grain == "week" and d.week_start == "sunday":    # date_trunc('week') luôn ra thứ Hai
+        if grain == "week" and d.week_start == "sunday":    # date_trunc('week') always starts on Monday
             return f"(date_trunc('week', {local} + interval '1 day') - interval '1 day')::date", None, d.entity
         return f"date_trunc('{grain}', {local})::date", None, d.entity
     if grain is not None:
@@ -92,7 +92,7 @@ def _as_date(value, name):
 
 
 def _part_value(v, part, name):
-    """Giá trị lọc giờ/thứ → số nguyên; thứ nhận cả tên ('thứ bảy', 'Chủ nhật')."""
+    """Hour/weekday filter value -> integer; weekdays also accept names ('thứ bảy', 'Chủ nhật')."""
     lo, hi = PART_RANGE[part]
     if part == "day_of_week" and isinstance(v, str):
         names = {n.lower(): i for i, n in enumerate(WEEKDAYS, 1)}
@@ -123,7 +123,7 @@ def _part_filter_sql(m, f, d):
     else:
         value = _part_value(f.value, f.part, name)
     expr = dimension_sql(m, name, f.part)
-    column = expr[1] or expr[0]        # thứ: lọc trên số 1–7, không trên nhãn
+    column = expr[1] or expr[0]        # weekday: filter on the number 1-7, not on the label
     sql, params = pg_condition(column, "int", Condition(column="x", op=f.op, value=value))
     return sql, params, d.entity
 
@@ -165,7 +165,7 @@ def filter_sql(m, f):
         if col_type == "date":
             sql, params = pg_condition(col, "date", Condition(column="x", op=f.op, value=day))
             return sql, params, d.entity
-        # Cột timestamp: so theo ngày UTC, 'lte 2024-01-31' gồm cả ngày 31.
+        # timestamp column: compare by UTC day, so 'lte 2024-01-31' includes the whole 31st.
         start = "(%s::date)::timestamp AT TIME ZONE 'UTC'"
         end = "(%s::date + 1)::timestamp AT TIME ZONE 'UTC'"
         sql = {"gte": f"{col} >= {start}", "gt": f"{col} >= {end}", "lt": f"{col} < {start}",

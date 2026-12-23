@@ -7,7 +7,7 @@ from .request import CompileError
 
 
 def tree_path(m, start, target):
-    """Đường đi trong cây quan hệ: [(entity_kế, hướng 'up'/'down', relationship)]. None nếu không nối được."""
+    """Path in the relationship tree: [(next entity, 'up'/'down', relationship)]. None if not connected."""
     adjacent = {name: [] for name in m.entities}
     for r in m.relationships:
         adjacent[r.from_entity].append((r.to, "up", r))
@@ -37,7 +37,7 @@ def alias(entity):
 
 
 class JoinTree:
-    """Các entity cần join, xuất phát từ entity gốc; nhớ có đi xuống (fan-out) hay không."""
+    """Entities to join, starting from the base entity; remembers whether any step goes down (fan-out)."""
 
     def __init__(self, m, dataset, base):
         self.m, self.dataset, self.base = m, dataset, base
@@ -54,11 +54,11 @@ class JoinTree:
             if direction == "down":
                 self.fanout = True
             if nxt not in self.joined:
-                # Đích của quan hệ luôn có khóa một cột (spec kiểm).
-                if direction == "up":   # current có khóa ngoại trỏ lên nxt
+                # The target of a relationship always has a one-column key (checked by the spec).
+                if direction == "up":   # current has a foreign key to nxt
                     key = self.m.entities[nxt].key_columns[0]
                     on = f"{alias(nxt)}.{q(key)} = {alias(current)}.{q(r.from_column)}"
-                else:                   # nxt có khóa ngoại trỏ lên current
+                else:                   # nxt has a foreign key to current
                     key = self.m.entities[current].key_columns[0]
                     on = f"{alias(nxt)}.{q(r.from_column)} = {alias(current)}.{q(key)}"
                 self.joins.append(f"LEFT JOIN {table_sql(self.dataset, nxt)} {alias(nxt)} ON {on}")

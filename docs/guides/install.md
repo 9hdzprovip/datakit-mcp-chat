@@ -26,7 +26,7 @@ git clone https://github.com/dtvn-training/2026-HN-LeDucChinh.git
 cd 2026-HN-LeDucChinh
 copy .env.example .env
 copy librechat\.env.example librechat\.env
-python scripts\gen_librechat_secrets.py
+python -m scripts.ops.gen_librechat_secrets
 ```
 
 - `.env`: đặt `PGPORT=5433` (PostgreSQL trong Docker), `PGPASSWORD` và `POSTGRES_PASSWORD` giống nhau.
@@ -59,13 +59,13 @@ chạy lại `load` để cấp quyền.
 Mẫu có sẵn trong repo (2,7 MB, vài giây):
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\crawl.py --load-snapshot samples\oct2026_de_fr_es --truncate-first
+.\.venv\Scripts\python.exe -m scripts.ads.crawl --load-snapshot samples\oct2026_de_fr_es --truncate-first
 ```
 
 Mẫu gồm 37.526 creative (1/1000, chọn cố định theo `crc32(creative_id)`) với mọi bản ghi vùng của chúng: 45.497 dòng.
 Số đếm nhỏ hơn dữ liệu thật khoảng 1000 lần nhưng thứ hạng gần giống (top nhà quảng cáo DE vẫn là Booking.com,
 Idealo, Amazon). `crawl_log` ghi mode `sample` để không nhầm với nạp đủ. Tạo lại mẫu từ snapshot đầy đủ:
-`scripts\make_sample.py`.
+`scripts\ads\make_sample.py`.
 
 **Dữ liệu đầy đủ** (45,5 triệu dòng, DE/FR/ES, tháng 10/2026). File Parquet 2,3 GB không nằm trong git, lấy bằng một
 trong hai cách:
@@ -80,22 +80,22 @@ trong hai cách:
   ```
 
 - **Tự quét BigQuery**: cần project GCP và `gcloud auth application-default login`; quét khoảng 73 GB (trong hạn mức
-  miễn phí 1 TB/tháng). Sửa `BQ_PROJECT` trong `crawler\settings.py`.
+  miễn phí 1 TB/tháng). Sửa `BQ_PROJECT` trong `common\settings.py`.
 
   ```powershell
-  .\.venv\Scripts\python.exe scripts\crawl.py --snapshot             # dry run: xem số byte, không tốn tiền
-  .\.venv\Scripts\python.exe scripts\crawl.py --snapshot --execute   # quét thật, đúng 1 lần
+  .\.venv\Scripts\python.exe -m scripts.ads.crawl --snapshot             # dry run: xem số byte, không tốn tiền
+  .\.venv\Scripts\python.exe -m scripts.ads.crawl --snapshot --execute   # quét thật, đúng 1 lần
   ```
 
 Nạp vào PostgreSQL (chỉ đọc file, không đụng BigQuery):
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\crawl.py --load-snapshot --limit 2000000   # thử 2 triệu dòng đầu
-.\.venv\Scripts\python.exe scripts\crawl.py --load-snapshot --truncate-first  # đủ 45,5 triệu dòng
+.\.venv\Scripts\python.exe -m scripts.ads.crawl --load-snapshot --limit 2000000   # thử 2 triệu dòng đầu
+.\.venv\Scripts\python.exe -m scripts.ads.crawl --load-snapshot --truncate-first  # đủ 45,5 triệu dòng
 ```
 
 Nạp đủ mất khoảng 1,5 giờ trên máy 16 GB RAM, database khoảng 17 GB. Sau khi nạp, crawler tự dựng bảng phẳng
-`ad_facts` cho MCP tool (khoảng 22 phút); dựng lại riêng: `scripts\crawl.py --refresh-facts`. Không mở bảng lớn bằng
+`ad_facts` cho MCP tool (khoảng 22 phút); dựng lại riêng: `python -m scripts.ads.crawl --refresh-facts`. Không mở bảng lớn bằng
 "View All Rows" trong pgAdmin (tải hết vào RAM); dùng "First 100 Rows".
 
 ### Dataset datakit (`thelook`, `political_ads`, `sf_bikeshare`)
@@ -138,7 +138,7 @@ Kiểm đủ bốn điều:
 
 ```powershell
 docker ps --format "{{.Names}}\t{{.Status}}"                             # mọi container Up, postgres (healthy)
-.\.venv\Scripts\python.exe scripts\mcp_smoke.py --server sf_bikeshare    # "1/1 đạt"; thử cả ads, thelook, political_ads
+.\.venv\Scripts\python.exe -m scripts.ops.mcp_smoke --server sf_bikeshare    # "1/1 đạt"; thử cả ads, thelook, political_ads
 docker logs dac-librechat --since 5m 2>&1 | findstr "[MCP]"              # có dòng "Tools: ..." cho cả 4 server
 curl -s -o NUL -w "%{http_code}" http://127.0.0.1:3080                   # 200
 ```
@@ -152,7 +152,8 @@ lệnh `up` ở trên để người khác không tự đăng ký. Cách tạo a
 |---|---|
 | `datakit/` | `docker compose --profile chat up -d --build thelook-mcp political-ads-mcp sf-bikeshare-mcp` rồi `docker restart dac-librechat` |
 | `datasets/<tên>/model.yaml` | build lại đúng service đó (vd. `sf-bikeshare-mcp`) rồi `docker restart dac-librechat` |
-| `mcp_server/` | build lại `ads-mcp` rồi restart LibreChat |
+| `ads/mcp_server/` | build lại `ads-mcp` rồi restart LibreChat |
+| `common/` | build lại cả 4 service MCP rồi restart LibreChat |
 | `librechat/librechat.yaml` | chỉ `docker restart dac-librechat` |
 | Thêm cột trong `model.yaml` | `python -m datakit snapshot <tên>` rồi `load <tên> --replace` |
 
@@ -176,7 +177,7 @@ MCP). PostgreSQL phải nhận kết nối từ Docker (`listen_addresses`, `pg_
 | `DefaultCredentialsError` khi snapshot | `gcloud auth application-default login` |
 | Container MCP `Restarting` | `docker logs dac-<tên>-mcp`; thường do sai mật khẩu `MCP_PGPASSWORD` |
 | Tool báo không có bảng / `relation ... does not exist` | Dataset chưa nạp (mục 4) |
-| Tool ads báo "Chưa có bảng ad_facts" | `scripts\crawl.py --refresh-facts` (mẫu: vài giây; đủ: ~22 phút) |
+| Tool ads báo "Chưa có bảng ad_facts" | `python -m scripts.ads.crawl --refresh-facts` (mẫu: vài giây; đủ: ~22 phút) |
 | Tool ads báo "Bảng đang bị khóa" | Crawler đang nạp; chờ nạp xong |
 | Tool báo `permission denied for schema ds_<tên>` | Nạp trước khi tạo `ads_reader`: chạy lại `python -m datakit load <tên>` |
 | LibreChat không thấy một server | `docker restart dac-librechat`; xem log `[MCP]`; với Claude Code: agent `stack-doctor` |

@@ -1,8 +1,8 @@
-"""Đo câu ads_stats chạy gộp cả 3 vùng so với chia theo vùng (build_stats_query split=False/True).
+"""Compare ads_stats queries over all 3 regions at once with the split by region (build_stats_query split=...).
 
-Chỉ đọc ad_facts. Mỗi câu chạy cả hai cách, so kết quả phải giống hệt, ghi thời gian. Giới hạn thời gian
-riêng (--timeout, mặc định 120 giây) để biết câu gộp thật sự mất bao lâu thay vì chỉ thấy bị ngắt ở 50 giây.
-Kết quả dùng để chọn AUTO_SPLIT trong ads/mcp_server/server.py.
+Only reads ad_facts. Every query runs both ways, the results must be identical, and times are recorded. A separate limit
+(--timeout, default 120 seconds) shows how long the unsplit query really takes instead of stopping at 50 seconds.
+The result is used to choose AUTO_SPLIT in ads/mcp_server/catalog.py.
 
   python -m scripts.bench.split [--only advertisers] [--rounds 1] [--output data/week04/bench_split.json]
 """
@@ -20,7 +20,7 @@ from ads.mcp_server import catalog, params, queries
 from common.readonly_db import to_json
 from common.settings import pg_conninfo
 
-# (tên, measure, group_by, filters). Kiểu chia ghi trong tên: concat / union / sum.
+# (name, measure, group_by, filters). The split mode is in the name: concat / union / sum.
 CASES = [
     ("SLOW1 advertisers × topic × region [concat]", "advertisers", ["topic", "region"], {}),
     ("SLOW2 advertisers × duration × impression [union]", "advertisers",
@@ -40,7 +40,7 @@ CASES = [
 
 
 def timed(sql, params, timeout_ms):
-    """Chạy một câu với giới hạn riêng; trả (rows | None nếu quá giờ, giây)."""
+    """Run one query with its own limit; return (rows, or None on timeout, seconds)."""
     conninfo = pg_conninfo()
     conninfo["options"] = f"-c default_transaction_read_only=on -c statement_timeout={timeout_ms}"
     started = time.monotonic()

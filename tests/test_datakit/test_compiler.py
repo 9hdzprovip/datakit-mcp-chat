@@ -1,4 +1,4 @@
-"""Kiểm thử compiler của datakit: join theo cây quan hệ, chống đếm trùng, bộ lọc, derived. Không cần database."""
+"""datakit compiler: joins along the relationship tree, no double counting, filters, derived measures. No database."""
 
 import unittest
 from datetime import date
@@ -59,7 +59,7 @@ def model():
 
 
 def scoped_model():
-    """Như MODEL nhưng 'customers' khai báo mọi dòng đều thuộc category = Jeans (giả định để thử scope)."""
+    """MODEL where 'customers' declares that every row has category = Jeans (made up, to test scopes)."""
     import copy
     raw = copy.deepcopy(MODEL)
     raw["measures"]["customers"]["scope"] = {"category": "Jeans"}
@@ -93,7 +93,7 @@ class FanoutTest(unittest.TestCase):
         self.assertFalse(any("nhiều nhóm" in n for n in c.notes))
 
     def test_downward_dedupes_and_drops_share(self):
-        """Số đơn theo danh mục: một đơn có nhiều danh mục → DISTINCT (nhóm, khóa đơn), không share_percent."""
+        """Orders by category: an order can have several -> DISTINCT (group, order key), no share_percent."""
         c = stats(["orders"], ["category"])
         self.assertIn("SELECT DISTINCT", c.sql)
         self.assertIn('"t_orders"."id" AS "_k0"', c.sql)
@@ -103,27 +103,29 @@ class FanoutTest(unittest.TestCase):
         self.assertTrue(any(n.startswith("orders: một đơn") for n in c.notes))
 
     def test_filter_on_child_counts_each_parent_once(self):
-        """Số khách từng mua danh mục X: lọc ở phía "nhiều" nhưng vẫn đếm mỗi khách một lần."""
+        """Customers who ever bought category X: filters on the "many" side but still counts each customer once."""
         c = stats(["customers"], filters=[("category", "eq", "Jeans")])
         self.assertIn("SELECT DISTINCT", c.sql)
         self.assertIn('"t_products"."category" = %s::text', c.sql)
         self.assertEqual(c.params, ["Jeans"])
 
     def test_filter_on_child_says_what_is_counted(self):
-        """Lọc theo chiều của entity con trên measure của entity cha đổi nghĩa thành "cha có ít nhất một con thỏa"
-        → ghi chú rõ; không nhóm thì không có ghi chú "nhiều nhóm"."""
+        """Filtering a parent measure by a child dimension means "parents with at least one matching child" -> a clear
+        note; without grouping there is no "several groups" note.
+        """
         c = stats(["customers", "avg_age"], filters=[("category", "eq", "Jeans")])
         notes = " ".join(c.notes)
         self.assertIn("category", notes)
         self.assertIn("có ít nhất một dòng hàng", notes)
         self.assertIn("customers, avg_age", notes)
         self.assertNotIn("nhiều nhóm", notes)
-        # Lọc đi lên (thuộc tính của cha) không đổi nghĩa → không ghi chú.
+        # Filtering upwards (an attribute of the parent) does not change the meaning -> no note.
         self.assertEqual(stats(["revenue"], filters=[("country", "eq", "VN")]).notes, [])
 
     def test_scope_filter_is_dropped_for_scoped_measure_only(self):
-        """Measure khai báo scope {chiều: giá trị}: bộ lọc eq/in trùng phạm vi là thừa → không áp cho measure đó
-        (không join xuống phía "nhiều"), vẫn áp cho measure khác trong cùng câu; có ghi chú."""
+        """A measure with scope {dimension: value}: an implied eq/in filter is not applied to it (no join to the "many"
+        side) but still applies to other measures in the query; there is a note.
+        """
         m = scoped_model()
         c = compile_stats(m, "shop", Request(["customers"], [], [Filter("category", "eq", "Jeans")]))
         self.assertNotIn("t_products", c.sql)
@@ -139,7 +141,7 @@ class FanoutTest(unittest.TestCase):
         self.assertIn('"t_products"."category"', off.sql)
 
     def test_scope_filter_kept_when_grouping_by_same_dimension(self):
-        """Lọc trùng scope + nhóm theo đúng chiều đó: giữ bộ lọc, không thì hiện các nhóm trái bộ lọc (giá trị 0)."""
+        """Implied filter + grouping by that same dimension: keep the filter, or groups outside it show up as 0."""
         c = compile_stats(scoped_model(), "shop", Request(["customers"], [GroupBy("category")],
                                                           [Filter("category", "eq", "Jeans")]))
         self.assertIn('"t_products"."category" = %s', c.sql)
@@ -157,7 +159,7 @@ class FanoutTest(unittest.TestCase):
         self.assertIn("avg_age (chỉ gồm 'category' = Shoes)", note)
 
     def test_reconcile_checks_scope_with_filter_really_applied(self):
-        """reconcile.check_scopes: câu 'có lọc' phải chạy bộ lọc thật (không bị bỏ vì scope); lệch → LỆCH."""
+        """reconcile.check_scopes: the filtered query must really run the filter (not dropped by scope); differences -> LỆCH."""
         from unittest import mock
 
         from datakit import reconcile
@@ -191,7 +193,7 @@ class FanoutTest(unittest.TestCase):
         self.assertIn('SELECT DISTINCT "t_customers"."country" AS "g0", "t_orders"."status" AS "v0"', c.sql)
         self.assertIn('COUNT("v0") AS "statuses"', c.sql)
         self.assertNotIn('"_k0"', c.sql)
-        c = stats(["statuses", "orders"], ["country"])     # có measure khác: giữ COUNT(DISTINCT)
+        c = stats(["statuses", "orders"], ["country"])     # another measure is present: keep COUNT(DISTINCT)
         self.assertIn('COUNT(DISTINCT "v0")', c.sql)
 
     def test_count_distinct_of_non_key_overlaps(self):
@@ -227,8 +229,9 @@ class MeasureTest(unittest.TestCase):
         self.assertEqual(c.overlap, {"revenue": False, "orders": False})
 
     def test_three_entities_typed_nulls(self):
-        """Ba entity gốc: hai NULL đầu của một cột không được để PostgreSQL tự suy thành text (lỗi 'UNION types
-        text and bigint cannot be matched'), nên NULL mang kiểu của measure."""
+        """Three base entities: PostgreSQL must not infer text for the first two NULLs of a column ('UNION types text
+        and bigint cannot be matched'), so each NULL carries the type of its measure.
+        """
         c = stats(["revenue", "orders", "customers", "avg_age"])
         self.assertIn('NULL::double precision AS "revenue"', c.sql)
         self.assertIn('NULL::bigint AS "orders"', c.sql)
@@ -237,7 +240,7 @@ class MeasureTest(unittest.TestCase):
         self.assertNotIn("NULL AS", c.sql)
 
     def test_empty_groups_are_dropped(self):
-        """Nhóm không có dòng nào thỏa điều kiện measure (vd. mọi dòng đều bị hủy) không hiện ra."""
+        """Groups where no row satisfies the measure's condition (e.g. every row is cancelled) are not shown."""
         c = stats(["revenue", "orders"], ["country"])
         self.assertIn('FROM r WHERE "revenue" IS NOT NULL OR "orders" > 0', c.sql)
         self.assertIn('WHERE "cogs" IS NOT NULL', stats(["profit"], ["country"]).sql.replace(
@@ -265,7 +268,7 @@ class DimensionTest(unittest.TestCase):
             stats(["orders"], [("country", "month")])
 
     def test_week_start(self):
-        """Tuần mặc định bắt đầu thứ Hai (date_trunc); week_start: sunday → nhãn là Chủ nhật đầu tuần."""
+        """Weeks start on Monday by default (date_trunc); week_start: sunday -> labelled by that Sunday."""
         import copy
         raw = copy.deepcopy(MODEL)
         raw["dimensions"]["order_date"]["grains"] = ["day", "week", "month"]
@@ -304,7 +307,7 @@ class DimensionTest(unittest.TestCase):
 
 
 def part_model():
-    """Như MODEL nhưng order_date (timestamp) có thêm giờ trong ngày và thứ trong tuần; launch_date (date) có thứ."""
+    """MODEL where order_date (timestamp) also has hour of day and day of week; launch_date (date) has day of week."""
     import copy
     raw = copy.deepcopy(MODEL)
     raw["dimensions"]["order_date"]["grains"] = ["day", "month", "hour_of_day", "day_of_week"]
@@ -313,7 +316,7 @@ def part_model():
 
 
 class TimePartTest(unittest.TestCase):
-    """Giờ trong ngày, thứ trong tuần: nhóm và lọc theo '<chiều>:hour_of_day' / '<chiều>:day_of_week'."""
+    """Hour of day and day of week: group and filter by '<dimension>:hour_of_day' / '<dimension>:day_of_week'."""
 
     def compile(self, groups, filters=()):
         return compile_stats(part_model(), "shop", Request(["orders"], [GroupBy(*g) for g in groups], list(filters)))
@@ -336,7 +339,7 @@ class TimePartTest(unittest.TestCase):
 
     def test_part_not_declared(self):
         with self.assertRaises(CompileError):
-            stats(["orders"], [("order_date", "hour_of_day")])      # MODEL gốc không khai grain này
+            stats(["orders"], [("order_date", "hour_of_day")])      # the base MODEL does not declare this grain
 
     def test_filter_weekend_and_hours(self):
         m = part_model()
@@ -375,7 +378,7 @@ class TimePartTest(unittest.TestCase):
 
 
 class RankTest(unittest.TestCase):
-    """Nhóm 2 chiều: mặc định sắp theo chiều đầu; rank='overall' = top cặp toàn bộ; per_group = top N mỗi nhóm."""
+    """Two dimensions: sorted by the first by default; rank='overall' = top pairs; per_group = top N per group."""
 
     def test_default_orders_by_first_dimension(self):
         c = stats(["orders"], ["country", "status"])
@@ -421,7 +424,7 @@ class FilterTest(unittest.TestCase):
         return filter_sql(model(), Filter(dim, op, value))
 
     def test_boolean_filter_needs_true_false(self):
-        """Giá trị không phải true/false trước đây để PostgreSQL báo lỗi → MCP chỉ trả lỗi trống."""
+        """Values other than true/false used to reach PostgreSQL, and MCP only returned an empty error."""
         import copy
         raw = copy.deepcopy(MODEL)
         raw["entities"]["customers"]["columns"]["vip"] = "bool"
@@ -489,13 +492,13 @@ class PercentileTest(unittest.TestCase):
         self.assertEqual(c.params[0], "cancelled")
 
     def test_not_additive(self):
-        """Phân vị không cộng được giữa các nhóm: không share_percent."""
+        """Percentiles do not add up across groups: no share_percent."""
         c = stats(["median_price", "revenue"], ["category"])
         self.assertNotIn("median_price", c.share_columns)
         self.assertIn("revenue", c.share_columns)
 
     def test_fanout_counts_each_row_once(self):
-        """Lọc ở phía "nhiều": mỗi khách vẫn một giá trị tuổi (DISTINCT theo khóa trước khi tính phân vị)."""
+        """Filter on the "many" side: each customer still has one age (DISTINCT by key before the percentile)."""
         c = stats(["p90_age"], filters=[("category", "eq", "Jeans")])
         self.assertIn("SELECT DISTINCT", c.sql)
         self.assertIn('"t_customers"."id" AS "_k0"', c.sql)
@@ -510,7 +513,7 @@ if __name__ == "__main__":
 
 
 class CompositeKeyTest(unittest.TestCase):
-    """Entity khóa nhiều cột (vd. chi tiêu theo (khách, tuần)): fan-out phải DISTINCT theo mọi cột khóa."""
+    """Entity with a composite key (e.g. spend by (customer, week)): fan-out must use DISTINCT over all key columns."""
 
     def setUp(self):
         import copy
@@ -532,7 +535,7 @@ class CompositeKeyTest(unittest.TestCase):
         self.assertEqual(c.share_columns, {"spend": "spend_share_percent"})
 
     def test_fanout_dedupes_on_every_key_column(self):
-        """Chi tiêu theo trạng thái đơn: (khách, tuần) → khách → nhiều đơn → DISTINCT theo cả hai cột khóa."""
+        """Spend by order status: (customer, week) -> customer -> many orders -> DISTINCT over both key columns."""
         c = self.run_stats(["spend"], ["status"])
         self.assertIn("SELECT DISTINCT", c.sql)
         self.assertIn('"t_weekly"."customer_id" AS "_k0"', c.sql)

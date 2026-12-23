@@ -15,7 +15,7 @@ from tests.test_ads.helpers import placeholders_match, query, where
 
 
 class ToolTest(unittest.TestCase):
-    """Tool chạy với run() giả: kiểm tra lỗi tham số xảy ra trước database và cách ghép kết quả."""
+    """Tools with a fake run(): argument errors come before the database, and results are assembled correctly."""
 
     def fake(self, responses):
         calls = []
@@ -48,8 +48,8 @@ class ToolTest(unittest.TestCase):
         self.assertEqual(result["rows"][0], {"ad_format": "TEXT", "creatives": 75, "share_percent": 75.0})
 
     def test_no_share_percent_or_total_when_ids_overlap(self):
-        # Ví dụ "học sinh và CLB": A ở cả hai nhóm, tổng các dòng (4) lớn hơn số nhà quảng cáo (3).
-        # Thay share_percent (2/4) bằng percent_of_ids trên 3 nhà quảng cáo khác nhau (2/3).
+        # Like students and clubs: A is in both groups, so the rows add up to 4 while there are 3 advertisers.
+        # share_percent (2/4) is replaced by percent_of_ids over the 3 distinct advertisers (2/3).
         rows = [{"g1": "0-999", "value": 2, "group_sum": 4, "n_groups": 2},
                 {"g1": "1000-9999", "value": 2, "group_sum": 4, "n_groups": 2}]
         calls, fake = self.fake([rows, [{"value": 3}]])
@@ -60,7 +60,7 @@ class ToolTest(unittest.TestCase):
         self.assertEqual(result["rows"][0], {"impression_group": "0-999", "advertisers": 2, "percent_of_ids": 66.67})
         self.assertIn("Không có share_percent", result["note"])
         self.assertIn("percent_of_ids", result["note"])
-        # Câu thứ hai là câu đếm không nhóm, cùng bộ lọc.
+        # The second query is the ungrouped count with the same filters.
         self.assertTrue(calls[1][0].startswith("SELECT COUNT(*) AS value FROM (SELECT DISTINCT advertiser_id"))
         self.assertEqual(calls[1][1], calls[0][1][:len(calls[1][1])])
 
@@ -226,7 +226,7 @@ DANGEROUS = ("DROP", "DELETE", "TRUNCATE", "pg_shadow", "'1'='1", "--")
 
 
 class InjectionTest(ToolTest):
-    """Chuỗi tấn công trong mọi trường mô hình gửi lên: hoặc bị từ chối, hoặc chỉ nằm trong tham số %s."""
+    """Attack strings in every field the model sends: either rejected, or only present in the %s parameters."""
 
     def assert_safe(self, sql, params, payload):
         for token in (payload, *DANGEROUS):
@@ -260,7 +260,7 @@ class InjectionTest(ToolTest):
 
     def test_tools_send_names_as_params(self):
         for payload in PAYLOADS:
-            # Lần lượt: tra tên (lookup), tìm tên + liệt kê creative, tìm tên + đếm (ads_stats).
+            # In turn: name lookup, name search + creative list, name search + count (ads_stats).
             calls, fake = self.fake([[], [], [], [], [{"value": 0}]])
             with fake:
                 tools.ads_lookup("advertisers", name=payload)

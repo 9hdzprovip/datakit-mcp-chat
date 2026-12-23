@@ -1,4 +1,4 @@
-"""Đọc dữ liệu nguồn từ BigQuery."""
+"""Read source data from BigQuery."""
 
 from ads.settings import BQ_TABLE
 from common.settings import BQ_PROJECT
@@ -6,9 +6,9 @@ from ads.crawler.transform import SOURCE_FIELDS
 
 
 def preview_rows(limit):
-    """Đọc `limit` dòng đầu bằng API xem trước (tabledata.list): không tạo query job, không tính bytes.
+    """Read the first `limit` rows with the preview API (tabledata.list): no query job, no billed bytes.
 
-    Mẫu không lọc và không ngẫu nhiên; chỉ dùng cho pilot.
+    The sample is neither filtered nor random; it is only used by the pilot.
     """
     from google.api_core.retry import Retry
     from google.cloud import bigquery

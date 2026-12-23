@@ -5,7 +5,7 @@ from .measures import expand_measures
 
 
 def _downward_child(m, base, entity):
-    """Entity cuối cùng đi xuống (một → nhiều) trên đường từ base tới entity; None nếu chỉ đi lên."""
+    """Last entity reached by a downward step (one -> many) from base to entity; None if the path only goes up."""
     child = None
     for nxt, direction, _ in tree_path(m, base, entity) or []:
         if direction == "down":
@@ -36,9 +36,10 @@ def scope_notes(m, req, dropped):
 
 
 def downward_notes(m, req, skip=frozenset()):
-    """Lọc/nhóm theo chiều của entity "con" đổi nghĩa measure của entity "cha": tính mọi cha có ít nhất một con thỏa
-    điều kiện (vd. tổng của cả <cha>, không chỉ phần gắn với <con> đó). Ghi rõ để mô hình không đọc nhầm.
-    skip: {(measure, chiều)} — bộ lọc đã bỏ vì trùng scope, không ghi chú."""
+    """Filtering/grouping by a "child" dimension changes what a "parent" measure means: it covers every parent with at
+    least one matching child (the whole parent, not only the part tied to that child). Say so to avoid misreading.
+    skip: {(measure, dimension)} filters dropped because of the measure's scope, which need no note.
+    """
     by_base = {}
     for name in req.measures:
         by_base.setdefault(m.measures[name].entity, []).append(name)
@@ -61,6 +62,6 @@ def downward_notes(m, req, skip=frozenset()):
 
 
 def _skipped(m, name, dim, skip):
-    """Measure (cả derived: mọi thành phần) không áp bộ lọc theo dim vì trùng scope."""
+    """The measure (for derived: every part) ignores the filter on dim because its scope already implies it."""
     parts = expand_measures(m, [name])
     return all((p, dim) in skip for p in parts)

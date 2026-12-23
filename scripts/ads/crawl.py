@@ -1,18 +1,18 @@
-"""Crawler v1: BigQuery → PostgreSQL local.
+"""Crawler v1: BigQuery -> local PostgreSQL.
 
-Ba chế độ:
-  --pilot N         Đọc N dòng đầu bằng API xem trước (miễn phí), lọc ở Python, UPSERT.
-  --snapshot        Quét nguồn 1 lần (~73 GB) và lưu kết quả thành Parquet trong data/snapshots/.
-                    Mặc định chỉ dry run; thêm --execute mới chạy thật.
-  --load-snapshot   Đọc Parquet (không đụng BigQuery), COPY vào bảng tạm, kiểm tra, UPSERT,
-                    rồi dựng lại bảng phẳng ad_facts cho MCP tool.
-  --refresh-facts   Chỉ dựng lại ad_facts (vd. sau khi đổi crawler/facts.py).
+Modes:
+  --pilot N         Read the first N rows with the preview API (free), filter in Python, UPSERT.
+  --snapshot        Scan the source once (~73 GB) and save the result as Parquet in data/snapshots/.
+                    Dry run by default; only --execute really runs it.
+  --load-snapshot   Read the Parquet (no BigQuery), COPY into a staging table, check, UPSERT, then rebuild the
+                    flat table ad_facts for the MCP tools.
+  --refresh-facts   Only rebuild ad_facts (e.g. after changing ads/crawler/facts.py).
 
-Ví dụ:
+Examples:
   python -m scripts.ads.crawl --pilot 1000 --dry-run
-  python -m scripts.ads.crawl --snapshot                      # dry run, in số bytes
-  python -m scripts.ads.crawl --snapshot --execute            # quét thật 1 lần, tải Parquet
-  python -m scripts.ads.crawl --snapshot --resume-job JOB_ID  # tải lại trong 24 giờ, không quét lại
+  python -m scripts.ads.crawl --snapshot                      # dry run, prints the bytes
+  python -m scripts.ads.crawl --snapshot --execute            # real scan, once, downloads the Parquet
+  python -m scripts.ads.crawl --snapshot --resume-job JOB_ID  # download again within 24 hours, no new scan
   python -m scripts.ads.crawl --load-snapshot --limit 5000
   python -m scripts.ads.crawl --load-snapshot --truncate-first
 """
@@ -82,14 +82,14 @@ def connect():
 
 
 def run_logged(conn, mode, args, source_ref, work):
-    """Ghi crawl_log 'running', chạy work() → stats, rồi cập nhật success/failed.
+    """Write a 'running' crawl_log row, run work() -> stats, then set success/failed.
 
-    Bắt mọi lỗi (kể cả lỗi Google API) để crawl_log không kẹt ở 'running'.
+    Catches every error (Google API errors included) so crawl_log never stays 'running'.
     """
     crawl_id = start_crawl(conn, mode, args.regions, args.start, args.end, source_ref)
     try:
         stats = work()
-    except Exception as exc:  # noqa: BLE001 - ghi log rồi thoát với mã lỗi
+    except Exception as exc:  # noqa: BLE001 - log it, then exit with an error code
         stats = getattr(exc, "stats", {})
         finish_crawl(conn, crawl_id, "failed", stats, str(exc))
         print(f"Crawl {crawl_id} thất bại: {exc}", file=sys.stderr)
@@ -175,7 +175,7 @@ def run_load_snapshot(args):
     manifest = snapshot.read_manifest(directory)
     if not manifest:
         sys.exit(f"Chưa có snapshot hoàn chỉnh ở {directory}; chạy --snapshot --execute trước")
-    # Mẫu nhỏ trong repo (scripts/ads/make_sample.py) ghi riêng để không bị hiểu là đã nạp đủ phạm vi.
+    # The small sample in the repo (scripts/ads/make_sample.py) is logged separately so it is not taken for a full load.
     mode = "sample" if manifest.get("sample") else "full" if args.limit is None else "full-test"
     started = time.monotonic()
     progress = progress_printer("đã COPY")
@@ -208,9 +208,9 @@ def run_load_snapshot(args):
 
 
 def run_refresh(conn, args, kind, crawl_id=None):
-    """Dựng lại ad_facts (kind="facts") hoặc agg_* (kind="aggregates").
+    """Rebuild ad_facts (kind="facts") or agg_* (kind="aggregates").
 
-    Lỗi ở đây không làm hỏng dữ liệu đã nạp: chỉ cảnh báo và trả None.
+    A failure here does not damage the loaded data: it only warns and returns None.
     """
     if kind == "facts":
         from ads.crawler.facts import refresh_facts as refresh

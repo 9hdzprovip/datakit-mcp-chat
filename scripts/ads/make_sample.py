@@ -1,11 +1,11 @@
-"""Tạo bộ dữ liệu mẫu nhỏ từ snapshot Parquet đầy đủ, để người khác clone repo là chạy thử được ngay.
+"""Build the small sample dataset from the full Parquet snapshot, so anyone can clone the repo and try it at once.
 
-Chọn creative theo crc32(creative_id) % N == 0: cố định giữa các lần chạy và giữ trọn mọi bản ghi
-vùng của creative được chọn, nên số liệu theo creative và theo vùng vẫn nhất quán. Một nhà quảng cáo
-chỉ còn một phần creative, nên số đếm nhỏ hơn dữ liệu thật khoảng N lần.
+Picks creatives with crc32(creative_id) % N == 0: stable between runs, and all region records of a chosen creative are
+kept, so counts by creative and by region stay consistent. An advertiser keeps only some of its creatives, so counts are
+about N times smaller than the real data.
 
-Chạy: python -m scripts.ads.make_sample [--rate 1000] [--out samples/oct2026_de_fr_es]
-Nạp:  python -m scripts.ads.crawl --load-snapshot samples/oct2026_de_fr_es --truncate-first
+Build: python -m scripts.ads.make_sample [--rate 1000] [--out samples/oct2026_de_fr_es]
+Load:  python -m scripts.ads.crawl --load-snapshot samples/oct2026_de_fr_es --truncate-first
 """
 
 import argparse
@@ -23,7 +23,7 @@ DEFAULT_OUT = ROOT / "samples" / "oct2026_de_fr_es"
 
 
 def keep(creative_id, rate):
-    """Chọn creative cố định theo mã: crc32 không đổi giữa các máy và phiên bản Python."""
+    """Stable choice by id: crc32 is the same on every machine and Python version."""
     return creative_id is not None and zlib.crc32(creative_id.encode("utf-8")) % rate == 0
 
 

@@ -44,7 +44,7 @@ READ_TABLES = ("ad_facts", "ad_facts_refresh", "advertisers", "creatives", "craw
 
 
 def access():
-    """Tài khoản MCP đang dùng và nó có quyền ghi vào bảng nào không (nên là ads_reader, không ghi được)."""
+    """Database user of the MCP server and the tables it can write (it should be ads_reader, which can write none)."""
     row = run("SELECT current_user AS db_user, COALESCE(array_agg(t) FILTER (WHERE has_table_privilege("
               "current_user, t, 'INSERT, UPDATE, DELETE, TRUNCATE')), '{}') AS writable "
               "FROM unnest(%s::text[]) AS t", [list(READ_TABLES)])[0]
@@ -57,7 +57,7 @@ def _ensure_facts():
 
 
 def _resolve_advertisers(name):
-    """Tên → danh sách (id, tên) nhà quảng cáo khớp; quá nhiều thì yêu cầu hỏi cụ thể hơn."""
+    """Name -> matching advertisers [{advertiser_id, advertiser_name}]; too many matches: ask for a longer name."""
     pattern = _like(name)
     rows = run("SELECT advertiser_id, advertiser_name FROM advertisers "
                "WHERE advertiser_name ILIKE %s OR advertiser_legal_name ILIKE %s "

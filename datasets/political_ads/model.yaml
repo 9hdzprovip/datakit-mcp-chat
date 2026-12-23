@@ -1,12 +1,12 @@
-# Semantic model của google_political_ads: báo cáo minh bạch quảng cáo chính trị/bầu cử của Google (dữ liệu thật,
-# cập nhật hằng ngày). Xem datasets/political_ads/status.md cho các quyết định.
+# Semantic model of google_political_ads: Google's political/election ads transparency report (real data,
+# updated daily). See datasets/political_ads/status.md for the decisions.
 #
-# Không nạp: advertiser_declared_stats (cột bị lệch nhãn), advertiser_geo_spend (thiếu bang ở 1,8% dòng),
-# ad_url (đường dẫn, trùng ad_id), advertiser_name ở bảng theo tuần (đã có ở advertisers), các cột tiền EUR và tiền tệ
-# EU (BGN, CZK, DKK, HUF, PLN, RON, SEK) toàn 0 trên mẫu, cột luôn trống (elections, ad_campaigns_list,
-# creative_stats.spend_usd, election_cycle).
+# Not loaded: advertiser_declared_stats (mislabeled columns), advertiser_geo_spend (state missing on 1.8% of rows),
+# ad_url (a link, duplicates ad_id), advertiser_name in the weekly table (already in advertisers), the EUR and EU
+# currency columns (BGN, CZK, DKK, HUF, PLN, RON, SEK) that are all 0 in the sample, and columns that are always
+# empty (elections, ad_campaigns_list, creative_stats.spend_usd, election_cycle).
 #
-# Tiền: mỗi nước báo bằng tiền tệ của nước đó (spend_usd chỉ cho Mỹ) → mỗi tiền tệ một measure, không cộng với nhau.
+# Money: each country reports in its own currency (spend_usd is US only) -> one measure per currency, never summed.
 
 name: political_ads
 title: Quảng cáo chính trị trên Google (báo cáo minh bạch)
@@ -143,7 +143,7 @@ measures:
     entity: weekly_spend
     agg: sum
     column: spend_usd
-    scope: {ad_region: US}     # advertiser_region: US lệch 30.800 USD (nhà quảng cáo 'GB, US') — reconcile 09/12
+    scope: {ad_region: US}     # advertiser_region: US is off by 30,800 USD (advertiser 'GB, US'), reconcile 09/12
     description: chi tiêu quảng cáo chính trị ở Mỹ, tính bằng USD (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_inr:
@@ -185,7 +185,7 @@ measures:
     entity: weekly_spend
     agg: sum
     column: spend_gbp
-    # không khai báo scope: nhà quảng cáo 'GB, US' chi 50 GBP nên cả ad_region và advertiser_region = GB đều lệch (reconcile 09/12)
+    # no scope: advertiser 'GB, US' spent 50 GBP, so both ad_region and advertiser_region = GB are off (reconcile 09/12)
     description: chi tiêu quảng cáo chính trị ở Anh, tính bằng bảng Anh (GBP) (theo tuần; nguồn làm tròn theo bậc, vd. USD bậc 100)
     format: money
   spend_ils:

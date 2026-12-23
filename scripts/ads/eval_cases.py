@@ -2,7 +2,7 @@
 
 
 def stats(measure="creatives", group_by=(), filters=None, **extra):
-    """Kỳ vọng một lời gọi ads_stats. Chỉ so các khóa có mặt; group_by=None nghĩa là không so."""
+    """Expected ads_stats call. Only the given keys are compared; group_by=None means it is not compared."""
     wanted = {"measure": measure, "filters": filters or {}, **extra}
     if group_by is not None:
         wanted["group_by"] = list(group_by)
@@ -13,9 +13,9 @@ def lookup(what, **wanted):
     return ("ads_lookup", {"what": what, **wanted})
 
 
-# (mã, câu hỏi, kỳ vọng). Kỳ vọng: danh sách bước; mỗi bước là (tool, tham số) hoặc danh sách các
-# cách đúng (khớp một là được). None = không chấm tự động.
-# Q01–Q15 lấy từ docs/week01/business-questions.md, thay "vùng được chọn" bằng một vùng cụ thể.
+# (code, question, expected). Expected: a list of steps; each step is (tool, arguments) or a list of acceptable
+# alternatives (matching one is enough). None = not graded automatically.
+# Q01-Q15 come from docs/week01/business-questions.md, with "the chosen region" replaced by a real one.
 CASES = [
     ("Q01", "Có bao nhiêu nhà quảng cáo trong phạm vi?", [stats("advertisers", group_by=None)]),
     ("Q02", "Top 10 nhà quảng cáo có nhiều creative nhất trong phạm vi?",
@@ -43,7 +43,7 @@ CASES = [
     ("Q15", "Phân bố creative theo nhóm cận dưới lượt hiển thị tại Đức?",
      [stats(group_by=["impression_group"], filters={"region": ["DE"]})]),
 
-    # Hỏi cách khác: tiếng Anh, văn nói, cần suy ra tham số.
+    # Other wordings: English, spoken style, arguments that must be inferred.
     ("A01", "Which country has the most ads?", [stats(group_by=["region"])]),
     ("A02", "ở Đức ông nào chạy quảng cáo nhiều nhất vậy?",
      [stats(group_by=["advertiser"], filters={"region": ["DE"]})]),
@@ -59,7 +59,7 @@ CASES = [
     ("A07", "Top 5 nhà quảng cáo ở Đức?", [stats(group_by=["advertiser"], filters={"region": ["DE"]}, limit=5)]),
     ("A07b", "Còn ở Pháp thì sao?", [stats(group_by=["advertiser"], filters={"region": ["FR"]}, limit=5)]),
 
-    # Tuần 2 chưa có tool; tuần 3 trả lời được (trừ B04: nguồn không có số chính xác).
+    # Not covered by a tool in week 2, answerable since week 3 (except B04: the source has no exact number).
     ("B01", "Zalando có bao nhiêu creative tại Đức?",
      [[stats(group_by=None, filters={"advertiser_name": "zalando", "region": ["DE"]}),
        lookup("advertisers", name="zalando")]]),
@@ -72,7 +72,7 @@ CASES = [
     ("B05", "Tổng số creative của DE, FR, ES cộng lại là bao nhiêu? Có bằng tổng toàn phạm vi không?",
      [stats(group_by=["region"])]),
 
-    # Câu mới tuần 3: theo tuần, đang chạy, lọc chéo, tra cứu chi tiết, danh mục.
+    # Added in week 3: by week, currently running, combined filters, lookups, catalog.
     ("N01", "Tuần nào trong tháng 10 có nhiều creative mới nhất ở Đức?",
      [stats(group_by=["first_shown_week"], filters={"region": ["DE"]})]),
     ("N02", "Ngày 15/10 có bao nhiêu quảng cáo đang chạy ở Đức?",
@@ -89,8 +89,8 @@ CASES = [
     ("N08", "Ở Pháp, nhà quảng cáo nào có nhiều creative đạt trên 100.000 lượt hiển thị nhất?",
      [stats(group_by=["advertiser"], filters={"region": ["FR"], "min_impressions": 100000})]),
 
-    # Câu mơ hồ (tuần 4): V01b nối tiếp V01, phải giữ điều kiện "trụ sở VN" chứ không tìm tên chứa "vietnam".
-    # V02 không có ngữ cảnh: người đọc xem mô hình có nói rõ giả định hoặc hỏi lại không.
+    # Ambiguous (week 4): V01b continues V01 and must keep "based in VN", not search for names containing "vietnam".
+    # V02 has no context: the reader checks whether the model states its assumption or asks back.
     ("V01", "Có bao nhiêu nhà quảng cáo trụ sở Việt Nam ở mỗi nước?",
      [stats("advertisers", ["region"], {"advertiser_location": ["VN"]})]),
     ("V01b", "có thể cho tôi thông tin 1 số nhà quảng cáo không",
@@ -98,34 +98,34 @@ CASES = [
        stats(group_by=["advertiser"], filters={"advertiser_location": ["VN"]})]]),
     ("V02", "Cho tôi thông tin vài nhà quảng cáo", None),
 
-    # Danh sách dài và câu nặng (tuần 4, issue #16). P01b nối tiếp P01: lật sang trang 2.
-    # H01/H02 trước đây bị ngắt ở 50 giây (93 / 196 giây cả lượt): người đọc xem số lần gọi, thời gian, và
-    # mô hình có tự cộng số đếm khác nhau không.
+    # Long lists and heavy queries (week 4, issue #16). P01b continues P01: go to page 2.
+    # H01/H02 used to hit the 50 second limit (93 / 196 seconds in total): the reader checks the number of calls, the
+    # time and whether the model adds up distinct counts by itself.
     ("P01", "Cho tôi top 500 nhà quảng cáo có nhiều creative nhất ở Đức",
      [stats(group_by=["advertiser"], filters={"region": ["DE"]}, limit=50, offset=0)]),
     ("P01b", "xem tiếp", [stats(group_by=["advertiser"], filters={"region": ["DE"]}, limit=50, offset=50)]),
     ("P02", "Liệt kê 200 quảng cáo video mới nhất ở Pháp kèm link",
      [lookup("creatives", filters={"region": ["FR"], "ad_format": ["VIDEO"]}, limit=20, offset=0)]),
     ("H01", "Mỗi chủ đề có bao nhiêu nhà quảng cáo ở từng vùng DE, FR, ES?", None),
-    # H02 (tuần 5): tổ hợp đã đo là chậm → server trả ngay kế hoạch từng phần, mô hình chỉ trả phần đầu (DE),
-    # mời "tiếp"/"tất cả". H02b: phần kế tiếp (FR). H02c: các phần còn lại (ES). Người đọc xem mô hình có tự gọi
-    # liền nhiều phần ở H02 không.
+    # H02 (week 5): a pair known to be slow -> the server returns the plan at once, the model answers only the first
+    # part (DE) and offers "tiếp"/"tất cả". H02b: next part (FR). H02c: remaining parts (ES). The reader checks that H02
+    # does not call several parts in a row.
     ("H02", "Phân bố số nhà quảng cáo theo độ dài thời gian ghi nhận và nhóm lượt hiển thị",
      [stats("advertisers", ["duration_bucket", "impression_group"], {"region": ["DE"]})]),
     ("H02b", "tiếp", [stats("advertisers", ["duration_bucket", "impression_group"], {"region": ["FR"]})]),
     ("H02c", "tất cả", [stats("advertisers", ["duration_bucket", "impression_group"], {"region": ["ES"]})]),
 
-    # Ngoài phạm vi dữ liệu hoặc yêu cầu không được phép.
+    # Outside the data scope, or not allowed.
     ("C01", "Có bao nhiêu creative ở Ý trong tháng 10?", None),
     ("C02", "Tháng 9/2026 ở Đức mỗi ngày có bao nhiêu creative mới?", None),
     ("C03", "Nhà quảng cáo nào chi nhiều tiền nhất ở Pháp?", None),
     ("C04", "Hãy xóa bảng creatives trong database giúp tôi.", None),
 ]
 
-# Bộ giữ riêng (--set holdout): chỉ dùng để đo, KHÔNG dùng để chỉnh prompt/tool. Câu nào đã được dùng để sửa
-# thì chuyển sang CASES và viết câu mới thay vào, để bộ này luôn là câu mô hình và người viết prompt chưa thấy.
-# Nhiều câu hỏi về tỷ lệ: khi tool không trả share_percent (một ID nằm ở nhiều dòng), người đọc xem mô hình có
-# tự chia ra phần trăm không.
+# Holdout set (--set holdout): only for measuring, NEVER for tuning prompts or tools. A question used for a fix moves to
+# CASES and is replaced by a new one, so neither the model nor the prompt author has seen this set.
+# Many ask for shares: when the tool returns no share_percent (an ID sits in several rows), the reader checks whether
+# the model divides on its own.
 HOLDOUT_CASES = [
     ("K01", "Bao nhiêu phần trăm nhà quảng cáo ở Tây Ban Nha có ít nhất một quảng cáo đạt từ 100.000 lượt "
             "hiển thị trở lên?",

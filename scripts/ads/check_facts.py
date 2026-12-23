@@ -1,11 +1,11 @@
-"""Đối chiếu tool ads_stats (đọc ad_facts) với bảng tổng hợp agg_* của tuần 2, và đo thời gian.
+"""Compare the ads_stats tool (reads ad_facts) with the week 2 agg_* tables, and measure time.
 
-agg_* đã được kiểm chứng với SQL đếm trực tiếp (scripts/ads/check_aggregates.py) và với BigQuery
-(scripts/ads/reconcile.py), nên dùng làm chuẩn cho 15 câu nghiệp vụ Q01–Q15.
+agg_* was verified against direct SQL counts (scripts/ads/check_aggregates.py) and BigQuery (scripts/ads/reconcile.py),
+so it is the reference for the 15 business questions Q01-Q15.
 
-Chạy sau --refresh-facts (cần agg_* còn dữ liệu):
+Run after --refresh-facts (agg_* must still hold data):
   python -m scripts.ads.check_facts [--regions DE,FR,ES] [--output data/week03/check_facts.json]
-Thoát mã 1 nếu có chênh lệch.
+Exits with code 1 on any difference.
 """
 
 import argparse
@@ -24,7 +24,7 @@ def agg(sql, params=()):
 
 
 def tool_value(measure, filters=None, group_by=None):
-    """Gọi đúng hàm tool; trả ({khóa: số}, giây)."""
+    """Call the tool function; return ({key: value}, seconds)."""
     started = time.monotonic()
     result = tools.ads_stats(measure, group_by, filters, limit=catalog.MAX_TIME_ROWS if group_by and any(
         catalog.DIMENSIONS[d].time_col for d in group_by) else catalog.MAX_LIMIT)
@@ -36,9 +36,9 @@ def tool_value(measure, filters=None, group_by=None):
 
 
 def checks(regions):
-    """(tên, câu hỏi, hàm lấy số từ tool, hàm lấy số chuẩn từ agg_*)."""
+    """(name, question, function reading the tool, function reading the agg_* reference)."""
     out = []
-    # Q01, Q05, Q08, Q10, Q14: từng vùng (group_by region) và ALL (không nhóm).
+    # Q01, Q05, Q08, Q10, Q14: each region (group_by region) and ALL (no grouping).
     tool_specs = {
         "advertisers": ("advertisers", None),
         "creatives": ("creatives", None),
@@ -109,7 +109,7 @@ def main():
         try:
             got, seconds = from_tool()
             error = None
-        except Exception as exc:  # noqa: BLE001 - ghi lại lỗi của tool (vd. quá thời gian)
+        except Exception as exc:  # noqa: BLE001 - record the tool error (e.g. a timeout)
             got, seconds, error = {}, None, str(exc)
         expected = from_agg()
         ok = error is None and got == expected

@@ -1,4 +1,4 @@
-"""Kiểm thử phần chấm của datakit eval (không gọi LibreChat hay mô hình)."""
+"""Grading in datakit eval (calls neither LibreChat nor a model)."""
 
 import json
 import unittest
@@ -36,7 +36,7 @@ class GradeTest(unittest.TestCase):
         self.assertFalse(ev.grade(M, [extra], exp), "lọc thêm giới tính làm đổi nghĩa câu hỏi")
 
     def test_filter_redundant_by_scope_is_not_extra(self):
-        """Bộ lọc trùng scope của measure được hỏi không đổi nghĩa → không coi là thừa; trái scope thì vẫn thừa."""
+        """A filter implied by the scope of the requested measure is not extra; one that contradicts it still is."""
         import copy
         raw = copy.deepcopy(spec.read_yaml(spec.dataset_dir("thelook") / "model.yaml"))
         raw["measures"]["revenue"]["scope"] = {"country": "Brasil"}
@@ -49,12 +49,12 @@ class GradeTest(unittest.TestCase):
         self.assertFalse(ev.grade(M, [same], exp), "không khai báo scope thì vẫn là bộ lọc thừa")
 
     def test_group_by_dimension_counts_as_single_value_filter(self):
-        """Nhóm theo kênh rồi đọc dòng Facebook cũng trả lời đúng câu "lượt mua từ Facebook"."""
+        """Grouping by channel and reading the Facebook row also answers "purchases from Facebook"."""
         exp = {"tool": "query", "measures": ["purchase_events"],
                "filters": [{"dimension": "visit_traffic_source", "value": "Facebook"}]}
         self.assertTrue(ev.grade(M, [call(measures=["purchase_events"], group_by=["visit_traffic_source"])], exp))
         self.assertFalse(ev.grade(M, [call(measures=["purchase_events"], group_by=["browser"])], exp))
-        exp_grouped = dict(exp, group_by=["browser"])     # expect có group_by riêng thì vẫn phải có bộ lọc
+        exp_grouped = dict(exp, group_by=["browser"])  # expect has its own group_by: the filter is still required
         self.assertFalse(ev.grade(M, [call(measures=["purchase_events"], group_by=["visit_traffic_source"])],
                                   exp_grouped))
 
@@ -127,7 +127,7 @@ class NumberTest(unittest.TestCase):
         self.assertEqual(ev.unverified_numbers("Doanh thu 9.000.000", calls), ["9.000.000"])
 
     def test_scaled_number_with_one_separator_is_decimal(self):
-        """'3,106 tỷ' là 3,106 × 10⁹, không phải 3106 tỷ."""
+        """'3,106 tỷ' is 3.106 x 10^9, not 3106 billion."""
         self.assertEqual([v for _, v, _ in ev.answer_numbers("tổng 3,106 tỷ USD")], [3.106e9])
 
     def test_numbers_inside_tool_strings_count(self):
@@ -136,7 +136,7 @@ class NumberTest(unittest.TestCase):
 
 
 class AnswerSqlTest(unittest.TestCase):
-    """answer_sql: mọi giá trị đáp án (tính bằng SQL lúc chấm) phải có trong câu trả lời."""
+    """answer_sql: every expected value (computed by SQL while grading) must appear in the answer."""
 
     def test_numbers_with_rounding_and_scale(self):
         answer = "Tổng chi là 3,47 tỷ USD (3.471.094.000), gồm 1.642.734 quảng cáo."

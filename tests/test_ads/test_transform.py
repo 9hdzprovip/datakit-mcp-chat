@@ -1,7 +1,4 @@
-"""Kiểm thử phần lọc và biến đổi của crawler; không cần BigQuery hay PostgreSQL.
-
-Chạy: python -m unittest discover -s tests
-"""
+"""Filtering and transformation in the crawler; needs neither BigQuery nor PostgreSQL."""
 
 import unittest
 from datetime import date
@@ -36,10 +33,10 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual(list(data.regions), [("CR1", "DE")])
 
     def test_period_overlap_includes_boundaries(self):
-        rows = [row("C1", regions=[region("DE", "2026-09-01", "2026-10-01")]),   # chạm ngày đầu
-                row("C2", regions=[region("DE", "2026-10-31", "2026-11-30")]),   # chạm ngày cuối
-                row("C3", regions=[region("DE", "2026-09-01", "2026-09-30")]),   # trước kỳ
-                row("C4", regions=[region("DE", "2026-11-01", "2026-11-05")])]   # sau kỳ
+        rows = [row("C1", regions=[region("DE", "2026-09-01", "2026-10-01")]),   # touches the first day
+                row("C2", regions=[region("DE", "2026-10-31", "2026-11-30")]),   # touches the last day
+                row("C3", regions=[region("DE", "2026-09-01", "2026-09-30")]),   # before the period
+                row("C4", regions=[region("DE", "2026-11-01", "2026-11-05")])]   # after the period
         data = extract(rows, ["DE"], START, END)
         self.assertEqual(sorted(c for c, _ in data.regions), ["C1", "C2"])
         self.assertEqual(data.stats["outside_period"], 2)

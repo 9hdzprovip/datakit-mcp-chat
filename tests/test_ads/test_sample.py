@@ -1,4 +1,4 @@
-"""Kiểm thử cách chọn creative cho dữ liệu mẫu (scripts/ads/make_sample.py); không cần database."""
+"""How creatives are chosen for the sample data (scripts/ads/make_sample.py); no database needed."""
 
 import unittest
 
@@ -7,7 +7,7 @@ from scripts.ads.make_sample import keep
 
 class KeepTest(unittest.TestCase):
     def test_choice_is_stable(self):
-        # crc32 cố định giữa các máy: mẫu tạo lại phải giống hệt.
+        # crc32 is the same on every machine: rebuilding gives the same sample.
         ids = [f"CR{i:020d}" for i in range(5000)]
         self.assertEqual([i for i in ids if keep(i, 10)], [i for i in ids if keep(i, 10)])
 

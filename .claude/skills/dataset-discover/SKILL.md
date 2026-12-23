@@ -31,7 +31,7 @@ ghi lý do và xếp loại ngay ở bước 3. Ghi các lời gọi vào `data/
 
 Rồi gọi thật (không tốn token mô hình):
 ```
-.\.venv\Scripts\python.exe scripts/mcp_smoke.py --server <tên> --cases data/datakit/discover/<tên>_cases.json --output data/datakit/discover/<tên>_calls.json
+.\.venv\Scripts\python.exe -m scripts.ops.mcp_smoke --server <tên> --cases data/datakit/discover/<tên>_cases.json --output data/datakit/discover/<tên>_calls.json
 ```
 Đọc output từng lời gọi: có lỗi? số có trả lời đúng câu hỏi không (vd. hỏi "tăng bao nhiêu %" mà tool chỉ trả hai
 con số để mô hình tự tính)?
@@ -58,8 +58,8 @@ Ghi `datasets/<tên>/discovery.md` (tiếng Việt, commit):
 - Sửa model đề xuất (loại B), mục `not_available` thêm (loại D).
 
 Số câu theo loại KHÔNG đếm tay: viết bảng từng câu (mục `## Từng câu`, cột `Loại`; câu hai loại ghi `C + D`, tính
-vào loại đầu) rồi chạy `.\.venv\Scripts\python.exe scripts/discovery_count.py <tên>` và chép số vào bảng tổng hợp.
-Test `tests/test_discovery_count.py` báo lỗi nếu hai bảng lệch. Số "trước → sau" ở mục sau khi lấp cũng đếm lại
+vào loại đầu) rồi chạy `.\.venv\Scripts\python.exe -m scripts.ops.discovery_count <tên>` và chép số vào bảng tổng hợp.
+Test `tests/test_repo/test_discovery_count.py` báo lỗi nếu hai bảng lệch. Số "trước → sau" ở mục sau khi lấp cũng đếm lại
 bằng cách này.
 
 Hỏi người dùng (AskUserQuestion): làm khả năng engine nào (multiSelect; ưu tiên cái nhiều câu cần và nhiều dataset

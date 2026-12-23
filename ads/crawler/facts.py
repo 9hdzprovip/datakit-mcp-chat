@@ -1,11 +1,11 @@
-"""Bảng phẳng ad_facts cho MCP tool (db/migrations/05_facts.sql).
+"""Flat table ad_facts read by the MCP tools (db/migrations/05_facts.sql).
 
-Mỗi dòng là một bản ghi vùng trong phạm vi, kèm thuộc tính creative và nhà quảng cáo. Tool lọc/nhóm
-trực tiếp trên bảng này nên không phải JOIN bảng creatives (9,8 GB): đó là phần làm câu hỏi chậm
-20–30 giây khi đọc bảng gốc (đo ngày 13/11/2026).
+One row per region record in scope, with creative and advertiser attributes copied in. Tools filter and group on this
+table directly instead of joining `creatives` (9.8 GB), which made questions take 20-30 seconds on the base tables
+(measured 13/11/2026).
 
-Dữ liệu chỉ đổi khi crawler nạp lại, nên dựng lại toàn bộ sau mỗi lần nạp, trong một transaction:
-tool đọc giữa chừng phải chờ khóa và tự ngắt sau 5 giây với thông báo rõ ràng.
+The data only changes when the crawler loads it, so the table is fully rebuilt after each load, in one transaction:
+a tool reading meanwhile waits for the lock and gives up after 5 seconds with a clear message.
 """
 
 import time
@@ -14,11 +14,11 @@ from common.settings import ROOT
 
 DDL_PATH = ROOT / "db" / "migrations" / "05_facts.sql"
 
-# Giống crawler/aggregates.py và sql/source_scope.sql: bản ghi vùng giao với kỳ [start, end].
+# Same rule as aggregates.py and sql/source_scope.sql: region records overlapping the period [start, end].
 SCOPE = ("r.region_code = ANY(%(regions)s) AND r.first_shown <= %(end)s "
          "AND r.last_shown >= %(start)s")
 
-# Tập vùng của mỗi creative trong phạm vi (vd. 'DE+FR'), tính trước để INSERT chỉ cần JOIN theo khóa.
+# Region set of each creative in scope (e.g. 'DE+FR'), computed first so the INSERT only joins by key.
 REGION_SETS_SQL = [
     "DROP TABLE IF EXISTS facts_region_sets",
     "CREATE UNLOGGED TABLE facts_region_sets AS "
@@ -46,7 +46,7 @@ INSERT_SQL = (
     f"JOIN facts_region_sets s ON s.creative_id = r.creative_id WHERE {SCOPE}"
 )
 
-# Index phụ, tạo sau khi nạp (nhanh hơn cập nhật index từng dòng). Khóa chính có sẵn trong DDL.
+# Secondary indexes, created after loading (faster than updating them per row). The primary key is in the DDL.
 INDEXES = {
     "idx_ad_facts_first_shown": "(first_shown)",
     "idx_ad_facts_last_shown": "(last_shown)",
@@ -55,7 +55,7 @@ INDEXES = {
 
 
 def refresh_facts(conn, regions, start, end, crawl_id=None, log=print):
-    """Dựng lại ad_facts từ creative_regions/creatives/advertisers. Trả số dòng và thời gian."""
+    """Rebuild ad_facts from creative_regions/creatives/advertisers. Returns the row count and duration."""
     started = time.monotonic()
     params = {"regions": list(regions), "start": start, "end": end}
 

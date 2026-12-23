@@ -1,27 +1,27 @@
-"""Connector BigQuery: so schema, ước lượng chi phí (dry run), tải bảng về pyarrow.
+"""BigQuery connector: compare schemas, estimate cost (dry run), download tables as pyarrow.
 
-Hai cách tải:
-- Bảng không có điều kiện `where` trong source.yaml: đọc thẳng bảng bằng tabledata.list (list_rows, KHÔNG dùng
-  Storage Read API). Không tạo query job nên không tính byte quét.
-- Bảng có `where`: phải chạy query (tính tiền theo byte quét). Chỉ chạy khi execute=True, luôn đặt
+Two ways to download:
+- Tables without `where` in source.yaml: read directly with tabledata.list (list_rows, NOT the Storage Read API). No
+  query job, so no scanned bytes are billed.
+- Tables with `where`: need a query (billed by scanned bytes). Runs only with execute=True and always sets
   maximum_bytes_billed = source.max_bytes_billed.
 """
 
 from ..conditions import bq_condition
 from ..settings import bq_project
 
-# Kiểu BigQuery → kiểu cột trong model.yaml. DATETIME (không múi giờ) chưa hỗ trợ để tránh hiểu sai giờ.
+# BigQuery type -> column type in model.yaml. DATETIME (no time zone) is unsupported to avoid misreading times.
 BQ_TO_MODEL = {"INTEGER": "int", "INT64": "int", "FLOAT": "float", "FLOAT64": "float", "NUMERIC": "numeric",
                "BIGNUMERIC": "numeric", "STRING": "text", "BOOLEAN": "bool", "BOOL": "bool", "DATE": "date",
                "TIMESTAMP": "timestamp"}
 
 
 class CostGuard(RuntimeError):
-    """Cần chạy query tính tiền nhưng chưa có --execute."""
+    """A billed query is needed but --execute was not given."""
 
 
 class SourceChanged(RuntimeError):
-    """Bảng nguồn bị sửa trong lúc đang tải: bản tải có thể lẫn dữ liệu cũ và mới."""
+    """The source table changed during the download: the copy may mix old and new data."""
 
 
 def source_column(table, column):
@@ -29,7 +29,7 @@ def source_column(table, column):
 
 
 def select_sql(source, model, entity):
-    """Câu SELECT lấy các cột của entity (đổi tên về tên local) → (sql, params kiểu bq_condition)."""
+    """SELECT with the columns of an entity (renamed to local names) -> (sql, params as in bq_condition)."""
     table, ent = source.tables[entity], model.entities[entity]
     cols = []
     for col in ent.columns:
@@ -51,7 +51,7 @@ def needs_query(source, entity):
 
 
 def compare_schema(source, model, actual):
-    """So cột model.yaml với schema nguồn. actual: {entity: {cột_nguồn: (kiểu_BQ, mode)}} → danh sách lỗi."""
+    """Compare model.yaml columns with the source; actual: {entity: {column: (BigQuery type, mode)}} -> errors."""
     errors = []
     for entity, ent in model.entities.items():
         table = source.tables[entity]
@@ -86,16 +86,16 @@ class BigQuerySource:
         return f"{self.source.dataset}.{self.source.tables[entity].table}"
 
     def schema(self):
-        """Đọc metadata (miễn phí) → {entity: {cột: (kiểu, mode)}}."""
+        """Read metadata (free) -> {entity: {column: (type, mode)}}."""
         return {entity: {f.name: (f.field_type, f.mode) for f in self.client.get_table(self._table_id(entity)).schema}
                 for entity in self.model.entities}
 
     def check_columns(self):
-        """So cột model.yaml với schema nguồn → danh sách lỗi."""
+        """Compare model.yaml columns with the source schema -> list of errors."""
         return compare_schema(self.source, self.model, self.schema())
 
     def table_info(self):
-        """Số dòng, dung lượng, lần sửa cuối của từng bảng nguồn (metadata, miễn phí)."""
+        """Rows, size and last change of every source table (metadata, free)."""
         info = {}
         for entity in self.model.entities:
             t = self.client.get_table(self._table_id(entity))
@@ -109,13 +109,13 @@ class BigQuerySource:
         return bigquery.QueryJobConfig(query_parameters=qp, **kwargs)
 
     def estimate(self, entity):
-        """Dry run (miễn phí): số byte câu SELECT sẽ quét nếu phải chạy query."""
+        """Dry run (free): bytes the SELECT would scan if it had to run as a query."""
         sql, params = select_sql(self.source, self.model, entity)
         job = self.client.query(sql, job_config=self._job_config(params, dry_run=True, use_query_cache=False))
         return job.total_bytes_processed
 
     def download(self, entity, execute=False):
-        """Tải một bảng → (pyarrow.Table với tên cột local, thông tin để ghi manifest)."""
+        """Download one table -> (pyarrow.Table with local column names, details for the manifest)."""
         table_id = self._table_id(entity)
         before = self.client.get_table(table_id)
         columns = list(self.model.entities[entity].columns)

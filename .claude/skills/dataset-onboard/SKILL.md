@@ -106,8 +106,8 @@ test, chạy lại reconcile của MỌI dataset); lỗi SQL tay → sửa SQL t
 - `compose.yaml`: chép khối service `thelook-mcp`, đổi tên service/container, `DATASET`, `MCP_ALLOWED_HOSTS` và cổng
   máy (8002, 8003...); thêm vào `depends_on` của librechat.
 - `librechat/librechat.yaml`: thêm tên service vào `mcpSettings.allowedDomains`, thêm mục `mcpServers.<tên>`.
-- `scripts/mcp_smoke.py` (`SERVERS`) và bảng service của skill `local-deploy`: thêm server mới với cổng máy.
-- Kiểm đủ các file trên: `.\.venv\Scripts\python.exe -m unittest tests.test_deploy_config` (báo file nào còn thiếu).
+- `scripts/ops/mcp_smoke.py` (`SERVERS`) và bảng service của skill `local-deploy`: thêm server mới với cổng máy.
+- Kiểm đủ các file trên: `.\.venv\Scripts\python.exe -m unittest tests.test_repo.test_deploy_config` (báo file nào còn thiếu).
 - `docker compose --profile chat up -d --build <service>` rồi `docker restart dac-librechat`; kiểm log LibreChat có
   `[MCP][<tên>] Tools: describe, query, export, records, values`.
 

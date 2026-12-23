@@ -1,9 +1,9 @@
-"""Kiểm cấu hình deploy của các MCP server datakit khớp nhau giữa các file (không cần Docker/DB).
+"""The deployment settings of the datakit MCP servers agree between files (needs neither Docker nor a database).
 
-Thêm một dataset lên LibreChat phải sửa tay nhiều file (bước 7 của skill dataset-onboard); quên một file thì
-LibreChat không thấy tool hoặc mcp_smoke không gọi được. Test này bắt chỗ quên: mỗi service datakit trong
-compose.yaml (có biến DATASET) phải có mặt đủ ở librechat.yaml, depends_on của librechat, mcp_smoke.py và bảng
-service của skill local-deploy.
+Adding a dataset to LibreChat means editing several files by hand (step 7 of the dataset-onboard skill); if one is
+forgotten, LibreChat does not see the tools or mcp_smoke cannot call them. Every datakit service in compose.yaml (with a
+DATASET variable) must appear in librechat.yaml, in depends_on of librechat, in mcp_smoke.py and in the service table of
+the local-deploy skill.
 """
 
 import ast
@@ -20,7 +20,7 @@ def load_yaml(rel):
 
 
 def smoke_servers():
-    """Đọc SERVERS trong scripts/ops/mcp_smoke.py bằng ast (không import, để khỏi cần thư viện MCP)."""
+    """Read SERVERS from scripts/ops/mcp_smoke.py with ast (no import, so the MCP library is not needed)."""
     tree = ast.parse((ROOT / "scripts" / "ops" / "mcp_smoke.py").read_text(encoding="utf-8"))
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "SERVERS" for t in node.targets):
@@ -29,7 +29,7 @@ def smoke_servers():
 
 
 def datakit_services(compose):
-    """{tên service: (dataset, cổng máy)} cho các service datakit (có biến DATASET)."""
+    """{service name: (dataset, host port, service)} for the datakit services (with a DATASET variable)."""
     out = {}
     for name, svc in compose["services"].items():
         dataset = (svc.get("environment") or {}).get("DATASET")

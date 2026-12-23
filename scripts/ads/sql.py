@@ -1,7 +1,7 @@
-"""Chạy SQL chỉ đọc trên database quảng cáo (schema public), in kết quả ra màn hình.
+"""Run read-only SQL on the ads database (schema public) and print the result.
 
-Phiên read-only (ghi/xóa bị PostgreSQL từ chối) và có giới hạn thời gian. Dùng để viết đáp án độc lập cho bộ câu
-đánh giá chatbot ads (agent eval-writer): câu trên 3 bảng gốc có thể mất vài phút, nên timeout mặc định 600 giây.
+The session is read-only (PostgreSQL rejects writes) and has a time limit. Used to write independent answers for the ads
+question set (eval-writer agent): queries on the 3 base tables can take minutes, so the default timeout is 600 seconds.
 
   python -m scripts.ads.sql "SELECT COUNT(*) FROM advertisers"
   python -m scripts.ads.sql "SELECT ...; SELECT ..." --limit 20 --timeout 300

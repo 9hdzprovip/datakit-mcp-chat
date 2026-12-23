@@ -1,8 +1,8 @@
-"""Snapshot phạm vi crawl: quét nguồn BigQuery đúng 1 lần, lưu kết quả thành Parquet trên máy.
+"""Snapshot of the crawl scope: scan the BigQuery source exactly once and keep the result as local Parquet.
 
-Vì sao không lưu bảng trên BigQuery: project ở BigQuery Sandbox chỉ cho lưu 10 GB. Kết quả query
-được BigQuery giữ tạm miễn phí 24 giờ (không tính vào 10 GB); ta tải nó về bằng Storage Read API
-và ghi Parquet (nén theo cột, khoảng 3–5 GB). Mọi lần nạp lại PostgreSQL chỉ đọc file Parquet.
+Why not store a table on BigQuery: the project is a BigQuery Sandbox limited to 10 GB of storage. BigQuery keeps query
+results for free for 24 hours (outside those 10 GB); we download them with the Storage Read API and write Parquet
+(compressed by column, about 3-5 GB). Every later PostgreSQL load only reads the Parquet file.
 """
 
 import hashlib
@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 from common.settings import BQ_PROJECT, ROOT
 
-LOCATION = "US"  # phải trùng location của dataset public
+LOCATION = "US"  # must match the location of the public dataset
 MAX_BYTES = 80_000_000_000
 SNAPSHOT_SQL = ROOT / "sql" / "snapshot_scope.sql"
 SNAPSHOT_DIR = ROOT / "data" / "snapshots"
@@ -26,7 +26,7 @@ SNAPSHOT_COLUMNS = (
 
 
 class SnapshotExists(RuntimeError):
-    """Đã có snapshot cho phạm vi này; dùng lại, không quét nguồn lần nữa."""
+    """A snapshot of this scope already exists; reuse it instead of scanning the source again."""
 
 
 def scope_name(regions, start, end):
@@ -58,9 +58,9 @@ def _job_config(regions, start, end, dry_run):
 
 
 def export_snapshot(regions, start, end, execute, resume_job=None, progress=None):
-    """Dry run; khi execute=True thì chạy query (hoặc dùng lại job trong 24 giờ) và ghi Parquet.
+    """Dry run; with execute=True, run the query (or reuse a job from the last 24 hours) and write Parquet.
 
-    Trả về manifest. Từ chối nếu thư mục snapshot của phạm vi đã có manifest.
+    Returns the manifest. Refuses if the snapshot folder of this scope already has one.
     """
     from google.api_core.retry import Retry
     from google.cloud import bigquery
@@ -107,7 +107,7 @@ def export_snapshot(regions, start, end, execute, resume_job=None, progress=None
 
 
 def _write_parquet(rows, path, progress=None):
-    """Ghi vào file tạm rồi đổi tên khi xong, để file dở dang không bị coi là snapshot."""
+    """Write to a temporary file and rename it when done, so a partial file is never taken for a snapshot."""
     import pyarrow.parquet as pq
     from google.cloud import bigquery_storage
 
@@ -130,7 +130,7 @@ def _write_parquet(rows, path, progress=None):
 
 
 def iter_snapshot_batches(directory, limit=None, batch_size=50_000):
-    """Đọc file Parquet của snapshot thành các pyarrow.RecordBatch; `limit` để chạy thử."""
+    """Read the snapshot Parquet as pyarrow.RecordBatch objects; `limit` is for trial runs."""
     import pyarrow.parquet as pq
 
     remaining = limit

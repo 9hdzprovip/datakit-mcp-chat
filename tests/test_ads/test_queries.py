@@ -140,15 +140,15 @@ class StatsQueryTest(unittest.TestCase):
         self.assertFalse(meta["overlap"])
 
     def test_share_only_when_each_id_is_in_one_row(self):
-        # Mỗi ID đúng một dòng của mẫu số → có share_percent.
-        for kwargs in ({"group_by": ["topic"]},                                   # thuộc tính creative
-                       {"group_by": ["impression_group"], "region": ["DE"]},      # lọc 1 vùng
-                       {"group_by": ["region", "impression_group"]},              # vùng cố định trong nhóm
+        # Each ID in exactly one row of the denominator -> share_percent.
+        for kwargs in ({"group_by": ["topic"]},                                   # creative attribute
+                       {"group_by": ["impression_group"], "region": ["DE"]},      # one region filtered
+                       {"group_by": ["region", "impression_group"]},              # region is fixed inside the group
                        {"measure": "advertisers", "group_by": ["advertiser_location"]},
                        {"measure": "advertisers", "group_by": ["region", "advertiser_location"]},
                        {"measure": "region_records", "group_by": ["impression_group"]}):
             self.assertTrue(query(**kwargs)[2]["share"], kwargs)
-        # Một ID nằm được ở nhiều dòng → không có share_percent (vd. câu H02).
+        # An ID can sit in several rows -> no share_percent (e.g. question H02).
         for kwargs in ({"group_by": ["impression_group"]},
                        {"group_by": ["region"]},
                        {"group_by": ["ad_format", "region"]},
@@ -216,7 +216,7 @@ class PagingTest(unittest.TestCase):
     def test_one_dim_reads_whole_window_and_slices(self):
         sql, params, meta = query(group_by=["topic"], region=["DE"], limit=50, offset=480)
         self.assertIn("rn > %s AND rn <= %s", sql)
-        self.assertEqual(params[-2:], [0, 1000])  # trang 481–530 nằm trong hai khối 500 đầu
+        self.assertEqual(params[-2:], [0, 1000])  # page 481-530 spans the first two 500-row blocks
         self.assertEqual(meta["slice"], (480, 530))
         _, params, meta = query(group_by=["topic"], region=["DE"], limit=50, offset=550)
         self.assertEqual(params[-2:], [500, 1000])
@@ -248,7 +248,7 @@ class SplitTest(unittest.TestCase):
         placeholders_match(self, sql, params)
 
     def test_scope_wide_distinct_unions_regions_only_when_forced(self):
-        self.assertNotIn("union", c.AUTO_SPLIT)  # đo bằng bench_split.py: không nhanh hơn câu gộp
+        self.assertNotIn("union", c.AUTO_SPLIT)  # measured with scripts/bench/split.py: not faster than one query
         self.assertIsNone(query("advertisers", ["duration_bucket", "impression_group"])[2]["split"])
         sql, params, meta = q.build_stats_query("advertisers", ["duration_bucket", "impression_group"], where(),
                                                 split=True)
@@ -268,14 +268,14 @@ class SplitTest(unittest.TestCase):
         self.assertNotIn("UNION", sql)
 
     def test_sum_mode_only_when_enabled(self):
-        self.assertNotIn("sum", c.AUTO_SPLIT)  # chưa bật tự động: đo không nhanh hơn
+        self.assertNotIn("sum", c.AUTO_SPLIT)  # not enabled by default: measured no faster
         sql, params, meta = q.build_stats_query("region_records", ["has_bounds"], where(is_grant=True),
                                                 split=True)
         self.assertEqual(meta["split"], "sum")
         self.assertIn("SUM(value)::bigint", sql)
         placeholders_match(self, sql, params)
         _, _, meta = q.build_stats_query("avg_duration_days", ["topic"], where(), split=True)
-        self.assertIsNone(meta["split"])  # trung bình không cộng được
+        self.assertIsNone(meta["split"])  # averages do not add up
 
     def test_placeholders_match_for_every_split_mode(self):
         for measure, group_by in (("creatives", ["region"]), ("creatives", ["impression_group"]),

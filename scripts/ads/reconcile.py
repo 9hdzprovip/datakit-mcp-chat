@@ -1,13 +1,13 @@
-"""Đối chiếu Q01, Q05, Q08, Q10, Q14 giữa kết quả snapshot của BigQuery và PostgreSQL local.
+"""Compare Q01, Q05, Q08, Q10 and Q14 between the BigQuery snapshot result and the local PostgreSQL.
 
-Bảng BigQuery mặc định là bảng kết quả tạm của job snapshot: miễn phí lưu nhưng chỉ sống
-24 giờ, nên chạy đối chiếu ngay sau khi nạp. Gộp 5 câu vào một query GROUP BY ROLLUP(region_code)
-nên bảng chỉ bị quét một lần. Dòng region = NULL là tổng (đếm ID khác nhau, không cộng các vùng).
-Mặc định chỉ dry run phía BigQuery; thêm --execute để chạy thật (vài GB).
+The default BigQuery table is the temporary result of the snapshot job: free to keep but gone after 24 hours, so
+reconcile right after loading. The 5 questions share one GROUP BY ROLLUP(region_code) query, so the table is scanned
+once. The region = NULL row is the total (distinct IDs, not the sum of the regions).
+Dry run on BigQuery by default; --execute really runs it (a few GB).
 
-Khi bảng tạm đã hết hạn, dùng --parquet: đếm cùng 5 chỉ số trên file Parquet của snapshot bằng
-DuckDB. File này là bản tải nguyên vẹn kết quả job BigQuery (manifest: job_rows = parquet_rows),
-nên không tốn bytes và không phụ thuộc việc nguồn đã đổi sau ngày quét.
+Once the temporary table expired, use --parquet: DuckDB computes the same 5 numbers from the snapshot Parquet file. That
+file is a complete copy of the BigQuery job result (manifest: job_rows = parquet_rows), so it costs no bytes and does
+not depend on later changes in the source.
 
   python -m scripts.ads.reconcile
   python -m scripts.ads.reconcile --execute
@@ -24,7 +24,7 @@ from common.settings import BQ_PROJECT, pg_conninfo
 
 METRICS = ("advertisers", "creatives", "grant_creatives", "region_records", "records_with_bounds")
 
-# Lọc giống crawler.bulk.OK_VIEW: ngày chính hợp lệ, đủ 3 khóa sau khi bỏ khoảng trắng.
+# Same filter as ads.crawler.bulk.OK_VIEW: valid main dates, all 3 keys present after trimming.
 BQ_SQL = """
 WITH ok AS (
   SELECT * FROM (
@@ -45,7 +45,7 @@ FROM ok
 GROUP BY ROLLUP(region_code)
 """
 
-# Cùng điều kiện và cùng chỉ số với BQ_SQL, viết theo cú pháp DuckDB.
+# Same conditions and numbers as BQ_SQL, in DuckDB syntax.
 PARQUET_SQL = """
 WITH ok AS (
   SELECT * FROM (
@@ -109,7 +109,7 @@ def run_parquet(directory):
 
     path = directory / "snapshot.parquet"
     with duckdb.connect() as conn:
-        # Đếm ID khác nhau trên 45 triệu dòng: giới hạn RAM, phần vượt ghi tạm ra đĩa cạnh file Parquet.
+        # Distinct IDs over 45 million rows: limit RAM and spill to disk next to the Parquet file.
         conn.execute("SET memory_limit = '4GB'")
         conn.execute("SET temp_directory = ?", [str(directory / "duckdb_tmp")])
         cur = conn.execute(PARQUET_SQL, [str(path)])

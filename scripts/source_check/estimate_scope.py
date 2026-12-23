@@ -1,4 +1,4 @@
-"""So sánh mẫu tháng 9/10-2026 và dry run SQL crawl; không chạy query thật."""
+"""Compare September/October 2026 samples and dry run the crawl SQL; never runs a real query."""
 
 import argparse
 import json

@@ -1,4 +1,4 @@
-"""Kiểm tra mẫu BigQuery bằng API xem trước, không tạo query job."""
+"""Check a BigQuery sample with the preview API, without creating a query job."""
 
 import argparse
 import json
@@ -19,7 +19,7 @@ DATE_FIELDS = (
 
 
 def profile_rows(rows):
-    """Chỉ thống kê trong mẫu; không suy ra tính duy nhất trên toàn nguồn."""
+    """Statistics of the sample only; says nothing about uniqueness in the full source."""
     counts = Counter()
     keys = Counter()
     creative_ids = Counter()
