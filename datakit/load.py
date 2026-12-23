@@ -5,10 +5,11 @@ Per entity: COPY into a temporary table -> check keys (NULL, or duplicates with 
 the model, or rows gone from the source must disappear). Every load writes a load_log row: running -> success/failed.
 """
 
-import io
 import json
 import time
 from pathlib import Path
+
+from common.pg_copy import batch_to_csv
 
 from . import snapshot as snap
 from .conditions import PG_TYPES
@@ -122,16 +123,6 @@ def reader_role():
 
     load_env()
     return os.environ.get("DATAKIT_READER_ROLE") or os.environ.get("MCP_PGUSER")
-
-
-def batch_to_csv(batch):
-    """pyarrow.RecordBatch -> CSV for COPY: values quoted, NULL empty without quotes (so it differs from '')."""
-    import pyarrow.csv as pacsv
-
-    buffer = io.BytesIO()
-    pacsv.write_csv(batch, buffer, write_options=pacsv.WriteOptions(include_header=False,
-                                                                     quoting_style="all_valid"))
-    return buffer.getvalue()
 
 
 def _existing_columns(cur, dataset, entity):

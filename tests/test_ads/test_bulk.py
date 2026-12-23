@@ -3,7 +3,7 @@
 import unittest
 from datetime import date
 
-from ads.crawler.bulk import OK_VIEW, STAGING_DDL, batch_to_csv, conflict_sql, psql_args
+from ads.crawler.bulk import OK_VIEW, STAGING_DDL, conflict_sql, psql_args
 from ads.crawler.load import CREATIVE_COLS, REGION_COLS, upsert_sql
 from ads.crawler.snapshot import SNAPSHOT_COLUMNS, scope_name
 
@@ -60,23 +60,6 @@ class UpsertSqlTest(unittest.TestCase):
         sql = conflict_sql(("creative_id", "advertiser_id", "topic"), ("creative_id",))
         self.assertIn("GROUP BY creative_id", sql)
         self.assertIn("ROW(advertiser_id, topic)", sql)
-
-
-class BatchToCsvTest(unittest.TestCase):
-    def test_null_is_unquoted_and_empty_string_is_quoted(self):
-        import pyarrow as pa
-
-        batch = pa.record_batch({
-            "id": ["CR1", None, ""],
-            "day": pa.array([date(2026, 10, 1), None, date(2026, 10, 31)], pa.date32()),
-            "ok": [True, None, False],
-            "n": pa.array([10, None, 0], pa.int64()),
-        })
-        self.assertEqual(batch_to_csv(batch).decode("utf-8").splitlines(), [
-            '"CR1","2026-10-01","true","10"',
-            ",,,",                              # NULL: empty without quotes -> COPY reads NULL
-            '"","2026-10-31","false","0"',      # empty string: quoted -> COPY keeps ''
-        ])
 
 
 if __name__ == "__main__":
