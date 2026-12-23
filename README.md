@@ -61,7 +61,7 @@ DeepSeek `deepseek-flash` → **Add Tools / MCP Servers** chọn `dac-ads` → *
 | Chatbot trả lời được gì, chưa được gì và vì sao | [docs/week07/scenarios.md](docs/week07/scenarios.md) |
 | Thêm dataset mới bằng bộ công cụ AI (Claude Code `/dataset-onboard`) | [docs/guides/onboard-dataset.md](docs/guides/onboard-dataset.md) |
 | Từng dataset datakit: có gì, không có gì | [thelook](datasets/thelook/README.md), [political_ads](datasets/political_ads/README.md), [sf_bikeshare](datasets/sf_bikeshare/README.md) |
-| Kiến trúc code: phần nào nằm đâu, sửa gì ở đâu, đường dẫn cũ → mới | [docs/guides/architecture.md](docs/guides/architecture.md) |
+| Kiến trúc: sơ đồ hệ thống, vì sao thiết kế như vậy, code nằm đâu, sửa gì ở đâu | [docs/guides/architecture.md](docs/guides/architecture.md) |
 | Bộ công cụ AI (skills, agents, rules, hook) | [docs/week06/ai-kit.md](docs/week06/ai-kit.md) |
 
 ## Cấu trúc repo
