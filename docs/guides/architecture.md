@@ -73,8 +73,9 @@ Tài liệu tuần 1–7 giữ đường dẫn cũ vì là ghi chép tại thờ
 | `scripts/crawl.py`, `reconcile.py`, `check_facts.py`, `check_aggregates.py`, `make_sample.py` | `scripts/ads/` |
 | `scripts/ads_sql.py` | `scripts/ads/sql.py` |
 | `scripts/test_librechat.py`, `ads_eval_independent.json` | `scripts/ads/eval_chatbot.py`, `eval_cases.py`, `eval_independent.json` |
-| `scripts/profile_source.py`, `estimate_scope.py`, `explore_schema.py`, `validate_business_queries.py`, `verify_source.py` | `scripts/source_check/` |
-| `scripts/bench_split.py`, `bench_subpartition.py` | `scripts/bench/split.py`, `subpartition.py` |
+| `scripts/profile_source.py`, `estimate_scope.py`, `validate_business_queries.py`, `verify_source.py` | `scripts/source_check/` |
+| `scripts/bench_split.py` | `scripts/bench/split.py` |
+| `scripts/explore_schema.py`, `scripts/bench_subpartition.py` | đã xóa: thay bằng `profile_source.py`; thử nghiệm bị loại (`docs/week03/tool-design.md`) |
 | `scripts/mcp_smoke.py`, `mcp_client.py`, `gen_librechat_secrets.py`, `discovery_count.py` | `scripts/ops/` |
 | `tests/test_ads_server.py` | `tests/test_ads/` |
 | `tests/test_datakit_*.py` | `tests/test_datakit/` |

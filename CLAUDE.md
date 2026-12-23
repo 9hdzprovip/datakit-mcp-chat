@@ -61,9 +61,6 @@ python -m venv .venv
 # LibreChat test (needs profile `chat` up + LIBRECHAT_TEST_EMAIL/PASSWORD of a test account; spends model tokens)
 .\.venv\Scripts\python.exe -m scripts.ads.eval_chatbot --output data/librechat_test/results.json
 
-# Week 3 benchmark: DE copy of ad_facts sub-partitioned by first_shown (bench_de_fs, ~3.8 GB) vs ad_facts
-.\.venv\Scripts\python.exe -m scripts.bench.subpartition --build | --rounds 3 | --drop
-
 # Tests (unittest, no DB/BigQuery needed)
 .\.venv\Scripts\python.exe -m unittest discover -s tests
 .\.venv\Scripts\python.exe -m unittest tests.test_ads.test_transform.ExtractTest.test_period_overlap_includes_boundaries
