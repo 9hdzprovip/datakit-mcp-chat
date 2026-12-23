@@ -105,6 +105,20 @@ def build_where(f: Filters, advertiser_ids=None):
 
 
 # --- Statistics query --------------------------------------------------------------------
+# build_stats_query runs these steps in order: _check_group_by, _count_plan, _split_mode, then _total_sql (no group) or
+# _grouped_sql + _page_sql/_export_sql, and _overlap to decide whether percentages make sense.
+
+ADVERTISER_DIMS = {"advertiser_location", "verification_status"}    # attributes of the advertiser itself
+
+
+@dataclass
+class CountPlan:
+    """How to compute the measure: value_sql per group, or (distinct=True) SELECT DISTINCT ids first, then COUNT(*)."""
+
+    value_sql: str
+    distinct: bool
+    clauses: list       # WHERE clauses of the filters plus those the plan needs
+
 
 def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, offset=0, split=None, export=False):
     """Return (sql, params, meta).
@@ -117,6 +131,39 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, of
     _choice(measure, tuple(MEASURES), "measure")
     _choice(sort, SORTS, "sort")
     group_by = list(group_by or [])
+    dims = _check_group_by(measure, group_by, export)
+    limit = _limit(limit, MAX_TIME_ROWS if any(d.time_col for d in dims) else MAX_LIMIT)
+
+    plan = _count_plan(measure, group_by, dims, where)
+    mode = _split_mode(measure, group_by, where, plan, split)
+    branches = REGIONS if mode else (None,)
+    params = list(where.params) * len(branches)  # every branch repeats the filter parameters, in order of appearance
+    notes = list(where.notes)
+    meta = {"dims": group_by, "notes": notes, "overlap": False, "share": False, "split": mode,
+            "offset": offset, "limit": limit, "slice": None}
+    if not dims:
+        return _total_sql(measure, plan, mode, branches), params, meta
+
+    overlap, share_overlap = _overlap(measure, group_by, dims, where)
+    if overlap:
+        notes.append("Một ID có thể thuộc nhiều nhóm (vd. chạy ở nhiều vùng), nên tổng các nhóm lớn hơn số ID "
+                     "khác nhau; không cộng các nhóm.")
+    if share_overlap:
+        notes.append("Không có share_percent/total: một ID có thể nằm ở nhiều dòng nên chia cho tổng các dòng "
+                     "không ra tỷ lệ ID.")
+    meta.update(overlap=overlap, share=measure != "avg_duration_days" and not share_overlap,
+                share_overlap=share_overlap)
+
+    grouped = _grouped_sql(measure, dims, plan, mode, branches)
+    if export:
+        sql, params = _export_sql(measure, group_by, grouped, params, sort, meta["share"])
+    else:
+        sql, page_params, meta["slice"] = _page_sql(dims, grouped, sort, limit, offset)
+        params += page_params
+    return sql, params, meta
+
+
+def _check_group_by(measure, group_by, export):
     if len(group_by) > 2:
         raise ToolError("group_by tối đa 2 chiều.")
     for name in group_by:
@@ -130,94 +177,97 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, of
         raise ToolError("Không đếm nhà quảng cáo theo từng nhà quảng cáo; dùng measure=creatives.")
     if export and not dims:
         raise ToolError("ads_export cần group_by (1–2 chiều). Một con số tổng thì dùng ads_stats, không cần xuất file.")
-    is_time = any(d.time_col for d in dims)
-    limit = _limit(limit, MAX_TIME_ROWS if is_time else MAX_LIMIT)
+    return dims
 
+
+def _single_region(where):
+    return where.regions is not None and len(where.regions) == 1
+
+
+def _count_plan(measure, group_by, dims, where):
+    """Cheapest correct way to count distinct creatives:
+
+    - per region (grouped by region or one region filtered): one row per creative and region -> COUNT(*);
+    - full scope, filtered/grouped only by creative attributes: use the is_primary row of each creative;
+    - otherwise (e.g. 2 regions, or date filters on the full scope): SELECT DISTINCT, then count.
+    """
     m = MEASURES[measure]
-    clauses, params = list(where.clauses), list(where.params)
-    single_region = where.regions is not None and len(where.regions) == 1
-    per_region_dims = any(d.per_region for d in dims)
-    notes = list(where.notes)
+    if not m.distinct:
+        return CountPlan(m.sql, False, where.clauses)
+    if measure == "creatives" and ("region" in group_by or _single_region(where)):
+        return CountPlan("COUNT(*)", False, where.clauses)
+    creative_level = where.regions is None and not where.per_region and not any(d.per_region for d in dims)
+    if creative_level:  # advertisers: one row per creative is enough, about 18% fewer rows to read
+        return CountPlan("COUNT(*)", measure != "creatives", [*where.clauses, "is_primary"])
+    return CountPlan("COUNT(*)", True, where.clauses)
 
-    # Cheapest correct way to count distinct creatives:
-    # - per region (grouped by region or one region filtered): one row per creative and region -> COUNT(*);
-    # - full scope, filtered/grouped only by creative attributes: use the is_primary row of each creative;
-    # - otherwise (e.g. 2 regions, or date filters on the full scope): SELECT DISTINCT, then count.
-    strategy = "plain"
-    value_sql = m.sql
-    creative_level = where.regions is None and not where.per_region and not per_region_dims
-    if m.distinct:
-        if measure == "creatives" and ("region" in group_by or single_region):
-            value_sql = "COUNT(*)"
-        elif measure == "creatives" and creative_level:
-            value_sql = "COUNT(*)"
-            clauses.append("is_primary")
-        else:
-            strategy = "distinct"
-            if creative_level:  # advertisers: one row per creative is enough, about 18% fewer rows to read
-                clauses.append("is_primary")
 
-    # Split by region (only without a region filter): each branch reads one partition, groups/deduplicates a smaller
-    # set, then the branches are merged. The result is exact:
-    # - concat: region is a group dimension -> every group belongs to one region, so append the branches (UNION ALL);
-    # - union: distinct IDs over the full scope -> DISTINCT per region, UNION removes duplicates between regions;
-    # - sum: additive values (region records, creatives through is_primary) -> add the regions up.
-    mode = None
-    if where.regions is None and split is not False:
-        if "region" in group_by:
-            mode = "concat"
-        elif strategy == "distinct":
-            mode = "union"
-        elif measure != "avg_duration_days":
-            mode = "sum"
-        if split is None and mode not in AUTO_SPLIT:
-            mode = None
-    branches = REGIONS if mode else (None,)
-    params = params * len(branches)  # every branch repeats the filter parameters, in order of appearance
+def _split_mode(measure, group_by, where, plan, split):
+    """Split by region (only without a region filter): each branch reads one partition, groups/deduplicates a smaller
+    set, then the branches are merged. The result is exact:
 
-    def where_for(region):
-        parts = clauses + ([f"region_code = '{region}'"] if region else [])  # region comes from REGIONS
-        return (" WHERE " + " AND ".join(parts)) if parts else ""
+    - concat: region is a group dimension -> every group belongs to one region, so append the branches (UNION ALL);
+    - union: distinct IDs over the full scope -> DISTINCT per region, UNION removes duplicates between regions;
+    - sum: additive values (region records, creatives through is_primary) -> add the regions up.
+    """
+    if where.regions is not None or split is False:
+        return None
+    if "region" in group_by:
+        mode = "concat"
+    elif plan.distinct:
+        mode = "union"
+    elif measure != "avg_duration_days":
+        mode = "sum"
+    else:
+        mode = None
+    return mode if split or mode in AUTO_SPLIT else None
 
-    distinct_join = " UNION ALL " if mode == "concat" else " UNION "
+
+def _where_sql(plan, region):
+    parts = plan.clauses + ([f"region_code = '{region}'"] if region else [])  # region comes from REGIONS
+    return (" WHERE " + " AND ".join(parts)) if parts else ""
+
+
+def _total_sql(measure, plan, mode, branches):
+    """One number, no group."""
+    if plan.distinct:
+        inner = (" UNION ALL " if mode == "concat" else " UNION ").join(
+            f"SELECT DISTINCT {MEASURES[measure].sql} FROM ad_facts{_where_sql(plan, r)}" for r in branches)
+        return f"SELECT COUNT(*) AS value FROM ({inner}) x"
+    if mode == "sum":
+        inner = " UNION ALL ".join(f"SELECT {plan.value_sql} AS value FROM ad_facts{_where_sql(plan, r)}"
+                                   for r in branches)
+        return f"SELECT SUM(value)::bigint AS value FROM ({inner}) x"
+    return f"SELECT {plan.value_sql} AS value FROM ad_facts{_where_sql(plan, None)}"
+
+
+def _grouped_sql(measure, dims, plan, mode, branches):
+    """One row per group: g1[, g2], value."""
     keys = [f"g{i + 1}" for i in range(len(dims))]
-    meta = {"dims": group_by, "notes": notes, "overlap": False, "share": False, "split": mode,
-            "offset": offset, "limit": limit, "slice": None}
-    if not dims:
-        if strategy == "distinct":
-            inner = distinct_join.join(f"SELECT DISTINCT {m.sql} FROM ad_facts{where_for(r)}" for r in branches)
-            sql = f"SELECT COUNT(*) AS value FROM ({inner}) x"
-        elif mode == "sum":
-            inner = " UNION ALL ".join(f"SELECT {value_sql} AS value FROM ad_facts{where_for(r)}" for r in branches)
-            sql = f"SELECT SUM(value)::bigint AS value FROM ({inner}) x"
-        else:
-            sql = f"SELECT {value_sql} AS value FROM ad_facts{where_for(None)}"
-        return sql, params, meta
-
     select_keys = ", ".join(f"{d.sql} AS {k}" for d, k in zip(dims, keys))
     key_list = ", ".join(keys)
-    if strategy == "distinct":
-        inner = distinct_join.join(f"SELECT DISTINCT {select_keys}, {m.sql} AS id FROM ad_facts{where_for(r)}"
-                                   for r in branches)
-        grouped = f"SELECT {key_list}, COUNT(*) AS value FROM ({inner}) x GROUP BY {key_list}"
-    else:
-        parts = [f"SELECT {select_keys}, {value_sql} AS value FROM ad_facts{where_for(r)} GROUP BY {key_list}"
-                 for r in branches]
-        if mode == "sum":
-            grouped = (f"SELECT {key_list}, SUM(value)::bigint AS value FROM ({' UNION ALL '.join(parts)}) x "
-                       f"GROUP BY {key_list}")
-        else:
-            grouped = " UNION ALL ".join(parts)
+    if plan.distinct:
+        inner = (" UNION ALL " if mode == "concat" else " UNION ").join(
+            f"SELECT DISTINCT {select_keys}, {MEASURES[measure].sql} AS id FROM ad_facts{_where_sql(plan, r)}"
+            for r in branches)
+        return f"SELECT {key_list}, COUNT(*) AS value FROM ({inner}) x GROUP BY {key_list}"
+    parts = " UNION ALL ".join(
+        f"SELECT {select_keys}, {plan.value_sql} AS value FROM ad_facts{_where_sql(plan, r)} GROUP BY {key_list}"
+        for r in branches)
+    if mode == "sum":
+        return f"SELECT {key_list}, SUM(value)::bigint AS value FROM ({parts}) x GROUP BY {key_list}"
+    return parts
 
+
+def _page_sql(dims, grouped, sort, limit, offset):
+    """One page of the groups -> (sql, extra params, slice of the returned rows that is the page or None)."""
     direction = "ASC" if sort == "asc" else "DESC"
 
     def order_for(dim, key, value_col):
         # Time dimensions and fixed-order dimensions sort by key; the others by value.
         return f"{key}" if dim.time_col or dim.order else f"{value_col} {direction}, {key}"
 
-    if export:
-        pass  # the export query is built at the end, once we know whether share_percent applies
-    elif len(dims) == 1:
+    if len(dims) == 1:
         # Fetch the whole PAGE_WINDOW block containing the page: pages of the same block share one (cached) query and
         # the caller cuts out the page with meta["slice"].
         low = offset // PAGE_WINDOW * PAGE_WINDOW
@@ -226,47 +276,38 @@ def build_stats_query(measure, group_by, where: Where, sort="desc", limit=10, of
                   f"ROW_NUMBER() OVER (ORDER BY {order_for(dims[0], 'g1', 'value')}) AS rn FROM g")
         sql = (f"WITH g AS ({grouped}), r AS ({ranked}) "
                f"SELECT g1, value, group_sum, n_groups FROM r WHERE rn > %s AND rn <= %s ORDER BY rn")
-        params.extend([low, high])
-        meta["slice"] = (offset - low, offset - low + limit)
-    else:
-        # Two dimensions: a page holds groups offset+1 ... offset+limit of dimension 1 (by group total), each with its
-        # first `limit` rows of dimension 2. share_percent is computed inside each group of dimension 1.
-        totals = "SELECT g1, g2, value, SUM(value) OVER (PARTITION BY g1) AS group_sum FROM g"
-        ranked = (f"SELECT t.*, DENSE_RANK() OVER (ORDER BY {order_for(dims[0], 'g1', 'group_sum')}) AS rank1, "
-                  f"ROW_NUMBER() OVER (PARTITION BY g1 ORDER BY {order_for(dims[1], 'g2', 'value')}) AS rn2 "
-                  "FROM t")
-        sql = (f"WITH g AS ({grouped}), t AS ({totals}), r AS ({ranked}), "
-               "n AS (SELECT MAX(rank1) AS n_groups FROM r) "
-               "SELECT g1, g2, value, group_sum, n.n_groups FROM r, n "
-               "WHERE rank1 > %s AND rank1 <= %s AND rn2 <= %s ORDER BY rank1, rn2 LIMIT %s")
-        params.extend([offset, offset + limit, limit, MAX_ROWS])
+        return sql, [low, high], (offset - low, offset - low + limit)
+    # Two dimensions: a page holds groups offset+1 ... offset+limit of dimension 1 (by group total), each with its
+    # first `limit` rows of dimension 2. share_percent is computed inside each group of dimension 1.
+    totals = "SELECT g1, g2, value, SUM(value) OVER (PARTITION BY g1) AS group_sum FROM g"
+    ranked = (f"SELECT t.*, DENSE_RANK() OVER (ORDER BY {order_for(dims[0], 'g1', 'group_sum')}) AS rank1, "
+              f"ROW_NUMBER() OVER (PARTITION BY g1 ORDER BY {order_for(dims[1], 'g2', 'value')}) AS rn2 "
+              "FROM t")
+    sql = (f"WITH g AS ({grouped}), t AS ({totals}), r AS ({ranked}), "
+           "n AS (SELECT MAX(rank1) AS n_groups FROM r) "
+           "SELECT g1, g2, value, group_sum, n.n_groups FROM r, n "
+           "WHERE rank1 > %s AND rank1 <= %s AND rn2 <= %s ORDER BY rank1, rn2 LIMIT %s")
+    return sql, [offset, offset + limit, limit, MAX_ROWS], None
 
-    # One ID belongs to several groups when distinct IDs are grouped by a per-region dimension (region included) or, for
-    # advertisers, by anything that is not an attribute of the advertiser.
-    advertiser_dims = {"advertiser_location", "verification_status"}
-    overlap = m.distinct and (
-        (measure == "creatives" and per_region_dims and not single_region)
-        or (measure == "advertisers" and not set(group_by) <= advertiser_dims))
-    # share_percent = value / sum of the rows with the same denominator (the table; with two dimensions, the group of
-    # dimension 1). It reads as "x% of the IDs" only when each ID sits in exactly one row of the denominator, i.e. the
-    # last dimension does not repeat IDs. Otherwise the share (and the one-dimension total) would be misread, so they
-    # are left out and the tool returns percent_of_ids over distinct IDs instead (see tools.ads_stats).
-    last = group_by[-1] if group_by else None
-    region_fixed = single_region or (len(group_by) == 2 and group_by[0] == "region")
-    share_overlap = m.distinct and last is not None and (
-        (measure == "creatives" and DIMENSIONS[last].per_region and not region_fixed)
-        or (measure == "advertisers" and last not in advertiser_dims))
-    if overlap:
-        notes.append("Một ID có thể thuộc nhiều nhóm (vd. chạy ở nhiều vùng), nên tổng các nhóm lớn hơn số ID "
-                     "khác nhau; không cộng các nhóm.")
-    if share_overlap:
-        notes.append("Không có share_percent/total: một ID có thể nằm ở nhiều dòng nên chia cho tổng các dòng "
-                     "không ra tỷ lệ ID.")
-    meta.update(overlap=overlap, share=measure != "avg_duration_days" and not share_overlap,
-                share_overlap=share_overlap)
-    if export:
-        sql, params = _export_sql(measure, group_by, grouped, params, sort, meta["share"])
-    return sql, params, meta
+
+def _overlap(measure, group_by, dims, where):
+    """Can one ID sit in several groups? -> (overlap, share_overlap).
+
+    overlap: distinct IDs grouped by a per-region dimension (region included) or, for advertisers, by anything that is
+    not an attribute of the advertiser.
+
+    share_overlap: share_percent = value / sum of the rows with the same denominator (the table; with two dimensions,
+    the group of dimension 1). It reads as "x% of the IDs" only when each ID sits in exactly one row of the denominator,
+    i.e. the last dimension does not repeat IDs. Otherwise the share (and the one-dimension total) would be misread, so
+    they are left out and the tool returns percent_of_ids over distinct IDs instead (see tools.ads_stats).
+    """
+    if not MEASURES[measure].distinct:
+        return False, False
+    if measure == "advertisers":
+        return not set(group_by) <= ADVERTISER_DIMS, group_by[-1] not in ADVERTISER_DIMS
+    region_fixed = _single_region(where) or (len(group_by) == 2 and group_by[0] == "region")
+    return (any(d.per_region for d in dims) and not _single_region(where),
+            dims[-1].per_region and not region_fixed)
 
 
 def _export_sql(measure, group_by, grouped, params, sort, share):

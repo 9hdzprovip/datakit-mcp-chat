@@ -4,7 +4,6 @@ Conflicts are checked in PostgreSQL because 43.5 million rows do not fit in Pyth
 """
 
 import glob
-import io
 import os
 import shutil
 import subprocess
@@ -12,8 +11,9 @@ import sys
 from pathlib import Path
 
 from ads.crawler.load import TARGETS, upsert_sql
-from common.settings import pg_conninfo
 from ads.crawler.transform import DataConflict
+from common.pg_copy import batch_to_csv
+from common.settings import pg_conninfo
 
 URL_PREFIX = "https://adstransparency.google.com/advertiser/"
 
@@ -90,16 +90,6 @@ JOIN pg_class t ON t.oid = i.indrelid
 WHERE t.relname = ANY(%s) AND t.relnamespace = 'public'::regnamespace
   AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = i.indexrelid)
 """
-
-
-def batch_to_csv(batch):
-    """pyarrow.RecordBatch -> CSV for COPY: values are quoted, NULL is empty without quotes."""
-    import pyarrow.csv as pacsv
-
-    buffer = io.BytesIO()
-    pacsv.write_csv(batch, buffer, write_options=pacsv.WriteOptions(
-        include_header=False, quoting_style="all_valid"))
-    return buffer.getvalue()
 
 
 COPY_COMMAND = r"\copy stg_scope FROM STDIN WITH (FORMAT csv)"

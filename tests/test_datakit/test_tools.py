@@ -7,8 +7,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from mcp.server.mcpserver.exceptions import ToolError
+
 from common.csv_export import MAX_EXPORT_ROWS
 from datakit import db, server, spec, tools
+from datakit.tools.shared import MAX_TEXT
 from tests.test_datakit.test_compiler import MODEL
 
 
@@ -119,14 +122,14 @@ class ExportToolTest(unittest.TestCase):
         calls = []
         with self.fake(calls):
             for kw in ({"group_by": []}, {"group_by": ["country"], "per_group": 2}):
-                with self.assertRaises(tools.ToolError):
+                with self.assertRaises(ToolError):
                     self.export(["orders"], **kw)
         self.assertEqual(calls, [])
 
     def test_timeout_suggests_narrowing(self):
         with mock.patch("datakit.db.export_csv", side_effect=db.QueryTooSlow("quá giờ")), \
                 mock.patch("datakit.db.run", return_value=[]):
-            with self.assertRaises(tools.ToolError) as ctx:
+            with self.assertRaises(ToolError) as ctx:
                 self.export(["orders"], ["country"])
         self.assertIn("Mỗi phần xuất một file", str(ctx.exception))
 
@@ -146,14 +149,14 @@ class RecordsTextCutTest(unittest.TestCase):
             return records("orders", **kw)
 
     def test_long_text_is_cut_when_many_rows(self):
-        long = "x" * (tools.MAX_TEXT + 50)
+        long = "x" * (MAX_TEXT + 50)
         out = self.run_records([{"id": 1, "status": long}, {"id": 2, "status": "done"}])
-        self.assertEqual(out["rows"][0]["status"], "x" * tools.MAX_TEXT + "…(còn 50 ký tự)")
+        self.assertEqual(out["rows"][0]["status"], "x" * MAX_TEXT + "…(còn 50 ký tự)")
         self.assertEqual(out["rows"][1]["status"], "done")
         self.assertIn("status", out["notes"][0])
 
     def test_single_row_keeps_full_text(self):
-        long = "x" * (tools.MAX_TEXT + 50)
+        long = "x" * (MAX_TEXT + 50)
         out = self.run_records([{"id": 1, "status": long}], limit=1)
         self.assertEqual(out["rows"][0]["status"], long)
         self.assertNotIn("notes", out)
