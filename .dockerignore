@@ -1,4 +1,4 @@
-# Không gửi vào build context: dữ liệu vài GB, môi trường ảo, bí mật.
+# Keep out of the build context: gigabytes of data, virtual environments, secrets.
 data/
 .venv/
 .git/

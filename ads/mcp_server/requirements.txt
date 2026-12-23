@@ -1,0 +1,4 @@
+# Minimal libraries for the MCP image (without the crawler's BigQuery/pyarrow).
+# mcp is pinned to the minor version the tests run with: 2.4 changes the tool schemas and the JSON the model reads.
+mcp>=2.3,<2.4
+psycopg[binary]>=3.2,<4

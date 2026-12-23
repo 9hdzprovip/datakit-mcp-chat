@@ -1,10 +1,11 @@
-"""Đọc và kiểm tra mô tả dataset: model.yaml (semantic model) và source.yaml (lấy dữ liệu ở đâu).
+"""Read and validate a dataset description: model.yaml (semantic model) and source.yaml (where the data comes from).
 
-Hai lớp kiểm tra:
-- pydantic: đúng kiểu, không có khóa lạ (gõ sai tên khóa là lỗi, không bị bỏ qua âm thầm).
-- check_model/check_source: tham chiếu chéo (entity, cột, quan hệ, kiểu dữ liệu). Gom hết lỗi rồi báo một lần.
+Two layers of checks:
+- pydantic: types and unknown keys (a misspelled key is an error, never silently ignored).
+- check_model/check_source: cross references (entities, columns, relationships, data types). All errors are collected
+  and reported together.
 
-Lõi datakit không chứa tên bảng/cột của dataset nào: mọi thứ riêng nằm trong datasets/<tên>/.
+The datakit core contains no table/column name of any dataset: everything specific lives in datasets/<name>/.
 """
 
 import re
@@ -15,25 +16,26 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-ROOT = Path(__file__).resolve().parents[1]
+from common.settings import ROOT
+
 DATASETS = ROOT / "datasets"
 
 IDENT = re.compile(r"^[a-z][a-z0-9_]*$")
-SOURCE_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")       # tên bảng/cột ở nguồn
-SOURCE_DATASET = re.compile(r"^[a-z][a-z0-9-]*\.[A-Za-z0-9_]+$")  # <project>.<dataset> của BigQuery
+SOURCE_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")       # table/column names in the source
+SOURCE_DATASET = re.compile(r"^[a-z][a-z0-9-]*\.[A-Za-z0-9_]+$")  # <project>.<dataset> on BigQuery
 ColumnType = Literal["int", "float", "numeric", "text", "bool", "date", "timestamp"]
 NUMERIC = {"int", "float", "numeric"}
 TEMPORAL = {"date", "timestamp"}
 GRAINS = ("day", "week", "month", "quarter", "year", "hour_of_day", "day_of_week")
-# Grain dạng "phần" (lặp lại theo chu kỳ, không cắt mốc): giờ trong ngày 0–23, thứ trong tuần 1–7 (1 = thứ Hai).
+# "Part" grains (cyclic, they do not truncate): hour of day 0-23, day of week 1-7 (1 = Monday).
 PART_GRAINS = ("hour_of_day", "day_of_week")
 Grain = Literal[GRAINS]
-# YAML đọc 2024-01-31 (không ngoặc) thành date, nên nhận cả date/datetime.
+# YAML reads an unquoted 2024-01-31 as a date, so date/datetime are accepted too.
 Scalar = bool | int | float | datetime | date | str
 
 
 class SpecError(ValueError):
-    """Mô tả dataset sai. errors: danh sách lỗi, mỗi lỗi một dòng."""
+    """The dataset description is wrong. errors: list of messages, one per line."""
 
     def __init__(self, source, errors):
         self.errors = list(errors)
@@ -45,12 +47,12 @@ class _Strict(BaseModel):
 
 
 class Entity(_Strict):
-    """Một bảng có khóa chính. Chỉ các cột liệt kê ở đây được nạp về; cột cá nhân thì không liệt kê."""
+    """A table with a primary key. Only the columns listed here are loaded; do not list personal data."""
 
     description: str
-    key: str | list[str]        # một cột, hoặc nhiều cột khi không cột nào duy nhất (vd. [<mã đối tượng>, <tuần>])
+    key: str | list[str]        # one column, or several when no single column is unique (e.g. [<object id>, <week>])
     columns: dict[str, ColumnType]
-    hidden: list[str] = []      # nạp về (vd. để join) nhưng không bao giờ trả cho mô hình
+    hidden: list[str] = []      # loaded (e.g. for joins) but never returned to the model
 
     @property
     def key_columns(self):
@@ -58,7 +60,7 @@ class Entity(_Strict):
 
 
 class Condition(_Strict):
-    """Điều kiện trên một cột của cùng entity, vd. {column: status, op: not_in, value: [Cancelled]}."""
+    """Condition on a column of the same entity, e.g. {column: status, op: not_in, value: [Cancelled]}."""
 
     column: str
     op: Literal["eq", "ne", "in", "not_in", "is_null", "not_null", "gt", "gte", "lt", "lte"]
@@ -66,16 +68,17 @@ class Condition(_Strict):
 
 
 class Measure(_Strict):
-    """Con số tính ra, ở cấp dòng của entity.
+    """A number computed at the row level of the entity.
 
-    count không có column = đếm dòng của entity (cũng là đếm khóa khác nhau).
-    column = '<entity cha>.<cột>': lấy cột của entity đi tới được theo quan hệ nhiều → một (mỗi dòng đúng một
-      giá trị), vd. giá vốn của món hàng tính theo từng dòng bán.
-    derived: tính từ các measure khác cùng entity bằng formula, vd. 'revenue - cogs' (+ - * / ngoặc, số).
-    percentile: phân vị p (0 < p < 1) của cột số, vd. p: 0.5 = trung vị. Không cộng được giữa các nhóm.
-    scope: {<chiều>: <giá trị>} — mọi dòng có giá trị của measure đều thỏa <chiều> = <giá trị> theo đường nối của
-      compiler (vd. measure tiền tệ chỉ có ở một nước). Bộ lọc trùng phạm vi là thừa: compiler bỏ đi cho measure
-      này. `reconcile` kiểm khai báo trên dữ liệu đã nạp (có lọc = không lọc).
+    count without column = count rows of the entity (also its distinct keys).
+    column = '<parent entity>.<column>': a column of an entity reachable many -> one (exactly one value per row), e.g.
+      the cost of a product counted on every line sold.
+    derived: computed from other measures of the same entity with a formula, e.g. 'revenue - cogs' (+ - * /,
+      parentheses, numbers).
+    percentile: percentile p (0 < p < 1) of a numeric column, e.g. p: 0.5 = median. Does not add up across groups.
+    scope: {<dimension>: <value>} - every row with a value for this measure satisfies <dimension> = <value> along the
+      compiler's joins (e.g. a currency used in one country only). A filter implied by the scope is redundant and the
+      compiler drops it for this measure. `reconcile` checks the declaration on loaded data (filtered = unfiltered).
     """
 
     entity: str
@@ -90,10 +93,10 @@ class Measure(_Strict):
 
 
 class Dimension(_Strict):
-    """Thứ để nhóm/lọc.
+    """Something to group or filter by.
 
-    category: giá trị nguyên dạng. boolean: đúng/sai. time: cắt theo grains (day…year).
-    bucket: chia khoảng theo bins tăng dần, vd. [18, 25] → "< 18", "18–24", "25+".
+    category: the raw value. boolean: true/false. time: truncated to its grains (day ... year).
+    bucket: ranges from increasing bins, e.g. [18, 25] -> "< 18", "18–24", "25+".
     """
 
     entity: str
@@ -102,12 +105,12 @@ class Dimension(_Strict):
     description: str
     bins: list[float] | None = None
     grains: list[Grain] | None = None
-    week_start: Literal["monday", "sunday"] | None = None   # time có grain week: tuần bắt đầu thứ mấy (mặc định thứ Hai)
-    searchable: bool = False    # tìm gần đúng theo chữ (tool values, bộ lọc tên)
+    week_start: Literal["monday", "sunday"] | None = None   # week grain: first day of the week (default Monday)
+    searchable: bool = False    # approximate text search (values tool, name filters)
 
 
 class Relationship(_Strict):
-    """Quan hệ nhiều → một: from = '<entity>.<cột khóa ngoại>', to = entity được trỏ tới (theo khóa của nó)."""
+    """Many -> one relationship: from = '<entity>.<foreign key column>', to = the entity it points to (by its key)."""
 
     from_: str = Field(alias="from")
     to: str
@@ -130,16 +133,16 @@ class DataModel(_Strict):
     relationships: list[Relationship] = []
     measures: dict[str, Measure]
     dimensions: dict[str, Dimension] = {}
-    default_time: str | None = None     # chiều thời gian mặc định cho câu "theo tháng", "gần đây"
-    split_by: str | None = None         # chiều dùng để chia câu quá nặng thành từng phần
+    default_time: str | None = None     # default time dimension for "by month", "recently"
+    split_by: str | None = None         # dimension used to split queries that are too heavy into parts
     not_available: list[str] = []
     synonyms: dict[str, list[str]] = {}
 
 
 class SourceTable(_Strict):
     table: str
-    rename: dict[str, str] = {}         # tên cột local → tên cột ở nguồn (khi khác nhau)
-    where: list[Condition] = []         # phạm vi lấy về; cột theo tên local
+    rename: dict[str, str] = {}         # local column name -> source column name (when they differ)
+    where: list[Condition] = []         # rows to download; columns use local names
 
 
 class Source(_Strict):
@@ -147,14 +150,14 @@ class Source(_Strict):
     dataset: str                        # vd. bigquery-public-data.thelook_ecommerce
     max_bytes_billed: int = Field(gt=0)
     tables: dict[str, SourceTable]
-    null_strings: list[str] = []        # chuỗi nguồn dùng thay cho NULL (vd. "null"): đổi thành NULL khi nạp
+    null_strings: list[str] = []        # source strings loaded as NULL (e.g. "null")
 
 
-# --- Kiểm tra tham chiếu chéo -------------------------------------------------------------------------------
+# --- Cross-reference checks ---------------------------------------------------------------------------------
 
 
 def _value_fits(value, col_type):
-    """Giá trị trong điều kiện có hợp với kiểu cột không (vd. không so cột số với chữ)."""
+    """Whether a condition value fits the column type (e.g. no text compared with a number column)."""
     if isinstance(value, bool):
         return col_type == "bool"
     if isinstance(value, (int, float)):
@@ -252,7 +255,7 @@ def _check_relationships(m, errors):
         key_type = _column_type(m, r.to, m.entities[r.to].key_columns[0])
         if key_type is not None and src_type != key_type:
             errors.append(f"{label}: kiểu '{src_type}' khác kiểu khóa của '{r.to}' ('{key_type}')")
-        # Giữa hai entity chỉ được có một đường nối: compiler tự join, nhiều đường thì không biết chọn đường nào.
+        # Only one path may connect two entities: the compiler joins by itself and could not choose between several.
         a, b = root(src), root(r.to)
         if a == b:
             errors.append(f"{label}: tạo đường nối thứ hai giữa '{src}' và '{r.to}' (mỗi cặp entity chỉ được "
@@ -265,7 +268,7 @@ _TOKEN = re.compile(r"\s*(?:(\d+(?:\.\d+)?)|([a-z][a-z0-9_]*)|([-+*/()]))")
 
 
 def formula_tokens(formula):
-    """Tách formula thành token [(loại, giá trị)], loại ∈ num/name/op. Sai cú pháp → ValueError."""
+    """Split a formula into tokens [(kind, value)], kind in num/name/op. Bad syntax -> ValueError."""
     tokens, pos = [], 0
     text = formula.rstrip()
     while pos < len(text):
@@ -275,7 +278,7 @@ def formula_tokens(formula):
         num, name, op = match.groups()
         tokens.append(("num", num) if num else ("name", name) if name else ("op", op))
         pos = match.end()
-    # Kiểm tra xen kẽ toán hạng/toán tử và ngoặc cân bằng.
+    # Check that operands and operators alternate and parentheses balance.
     expect_operand, depth = True, 0
     for kind, value in tokens:
         if expect_operand:
@@ -283,7 +286,7 @@ def formula_tokens(formula):
                 expect_operand = False
             elif value == "(":
                 depth += 1
-            elif value != "-":          # dấu âm một ngôi
+            elif value != "-":          # unary minus
                 raise ValueError(f"thiếu toán hạng trước '{value}'")
         elif value == ")":
             depth -= 1
@@ -299,7 +302,7 @@ def formula_tokens(formula):
 
 
 def upward_path(m, start, target):
-    """Các quan hệ nhiều → một đi từ entity start lên target, hoặc None nếu không đi được theo chiều đó."""
+    """Many -> one relationships from entity start up to target, or None if it cannot be reached that way."""
     frontier, seen = [(start, [])], {start}
     while frontier:
         current, path = frontier.pop()
@@ -313,7 +316,7 @@ def upward_path(m, start, target):
 
 
 def measure_column(m, ms):
-    """(entity, cột) mà measure đọc; column có dạng '<entity>.<cột>' khi lấy cột của entity cha."""
+    """(entity, column) read by a measure; column looks like '<entity>.<column>' when it belongs to a parent entity."""
     if ms.column and "." in ms.column:
         owner, col = ms.column.split(".", 1)
         return owner, col
@@ -447,7 +450,7 @@ def _check_dimensions(m, errors):
 
 
 def check_model(m: DataModel) -> list[str]:
-    """Trả danh sách lỗi tham chiếu chéo (rỗng = hợp lệ)."""
+    """Return the cross-reference errors (empty = valid)."""
     errors = []
     if not IDENT.match(m.name):
         errors.append(f"name '{m.name}': chỉ gồm chữ thường, số, gạch dưới")
@@ -499,11 +502,11 @@ def check_source(s: Source, m: DataModel) -> list[str]:
     return errors
 
 
-# --- Đọc file ------------------------------------------------------------------------------------------------
+# --- Read files ----------------------------------------------------------------------------------------------
 
 
 class _UniqueKeyLoader(yaml.SafeLoader):
-    """SafeLoader nhưng báo lỗi khi một khóa xuất hiện hai lần (mặc định PyYAML lặng lẽ giữ khóa sau)."""
+    """SafeLoader that rejects a key given twice (PyYAML silently keeps the last one by default)."""
 
 
 def _mapping_no_duplicates(loader, node, deep=False):

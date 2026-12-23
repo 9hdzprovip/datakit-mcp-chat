@@ -1,7 +1,7 @@
-# Đối chiếu compiler với SQL viết tay: python -m datakit reconcile thelook
-# {schema} = schema PostgreSQL của dataset. SQL tay viết độc lập, không chép từ compiler.
-# Quy ước cần nhớ khi viết SQL tay: compiler dùng LEFT JOIN (dòng không có liên kết vào nhóm null) và bỏ nhóm mà
-# mọi measure đều rỗng.
+# Compare the compiler with hand-written SQL: python -m datakit reconcile thelook
+# {schema} = the dataset's PostgreSQL schema. The SQL is written independently, never copied from the compiler.
+# Convention for the hand-written SQL: the compiler uses LEFT JOIN (rows without a link go to the null group) and
+# drops groups where every measure is empty.
 
 cases:
   - label: doanh thu theo danh mục (đi lên qua món hàng kho)
@@ -125,8 +125,8 @@ cases:
       WHERE i.status = 'Returned' AND p.brand ILIKE '%levi%'
       GROUP BY 1
 
-  # Thứ trong tuần (grain day_of_week): SQL tay lấy thứ bằng EXTRACT(isodow)/to_char(... 'ID') trên created_at AT TIME
-  # ZONE 'UTC', nhãn tra từ mảng theo ISO 1 = Thứ Hai … 7 = Chủ nhật. Reconcile so TẬP dòng (không kiểm thứ tự dòng).
+  # Day of week (grain day_of_week): the SQL gets the day with EXTRACT(isodow)/to_char(... 'ID') on created_at AT TIME
+  # ZONE 'UTC', labels from an ISO array 1 = Thứ Hai ... 7 = Chủ nhật. Reconcile compares the SET of rows (not order).
   - label: doanh thu và số đơn theo tháng, chỉ đơn đặt thứ Bảy/Chủ nhật nửa đầu 2024 (lọc day_of_week in [6,7] + khoảng ngày, hai entity gốc)
     request:
       measures: [revenue, orders]
@@ -160,10 +160,10 @@ cases:
              COUNT(*), COUNT(DISTINCT session_id), COUNT(*) FILTER (WHERE event_type = 'purchase')
       FROM {schema}.events GROUP BY 1
 
-  # Xếp hạng trong nhóm (per_group N): mỗi giá trị của chiều thứ nhất giữ N dòng có measure đầu lớn nhất (hòa thì
-  # theo chiều 2 tăng dần); nhóm có measure rỗng bị bỏ trước khi xếp. SQL tay dùng row_number() theo chiều 1.
-  # Đã kiểm bằng datakit sql: không có hòa ở ranh giới (khoảng cách hạng 2–3 nhỏ nhất 33,36 ở Pants & Capris;
-  # hạng 1–2 mỗi phòng ban cách nhau > 4000).
+  # Ranking within a group (per_group N): each value of the first dimension keeps the N rows with the largest first
+  # measure (ties by dimension 2 ascending); groups with an empty measure are dropped before ranking. The SQL uses
+  # row_number() per dimension 1. Checked with datakit sql: no ties at the cut-off (smallest gap between rank 2 and 3
+  # is 33.36 at Pants & Capris; ranks 1-2 of each department differ by > 4000).
   - label: top 2 thương hiệu doanh thu cao nhất mỗi danh mục (per_group 2, đi lên qua món hàng kho)
     request: {measures: [revenue], group_by: [category, brand], per_group: 2, limit: 100}
     sql: |

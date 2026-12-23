@@ -1,7 +1,7 @@
-"""Dịch điều kiện (spec.Condition) sang SQL của PostgreSQL và BigQuery. Hàm thuần, test không cần database.
+"""Translate conditions (spec.Condition) to PostgreSQL and BigQuery SQL. Pure functions, no database needed.
 
-Quy ước NULL: ne/not_in coi NULL là "khác" (dòng NULL vẫn được giữ), để "bỏ trạng thái X" không vô tình bỏ luôn
-các dòng chưa có trạng thái. Mọi giá trị đi qua tham số, không ghép vào chuỗi SQL.
+NULL rule: ne/not_in treat NULL as "different" (rows with NULL are kept), so "exclude status X" does not silently drop
+rows without a status. Values always go through parameters, never into the SQL text.
 """
 
 PG_TYPES = {"int": "bigint", "float": "double precision", "numeric": "numeric", "text": "text",
@@ -12,7 +12,7 @@ COMPARE = {"eq": "=", "gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
 
 
 def pg_condition(column_sql, col_type, cond):
-    """→ (sql, params) với placeholder %s, ép kiểu tham số theo kiểu cột."""
+    """-> (sql, params) with %s placeholders, parameters cast to the column type."""
     t, v = PG_TYPES[col_type], cond.value
     if cond.op == "is_null":
         return f"{column_sql} IS NULL", []
@@ -28,7 +28,7 @@ def pg_condition(column_sql, col_type, cond):
 
 
 def bq_condition(column_sql, col_type, cond, name):
-    """→ (sql, params); params là [(tên, kiểu BigQuery, giá trị, là_mảng)] để connector dựng QueryParameter."""
+    """-> (sql, params); params is [(name, BigQuery type, value, is_array)] for the connector's QueryParameters."""
     t, v, p = BQ_TYPES[col_type], cond.value, f"@{name}"
     if cond.op == "is_null":
         return f"{column_sql} IS NULL", []

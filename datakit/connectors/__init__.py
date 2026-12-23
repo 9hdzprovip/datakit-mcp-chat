@@ -1,4 +1,4 @@
-"""Connector: lấy dữ liệu từ nguồn. Hiện có BigQuery; nguồn khác (CSV/Parquet...) thêm cùng giao diện."""
+"""Connectors read data from a source. BigQuery for now; others (CSV, Parquet...) should offer the same interface."""
 
 
 def make_connector(source, model):

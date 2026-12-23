@@ -1,13 +1,14 @@
-# Semantic model của thelook_ecommerce: cửa hàng thời trang online, dữ liệu GIẢ LẬP (Google sinh lại hằng ngày).
-# Kiểm tra: python -m unittest tests.test_datakit_spec
+# Semantic model of thelook_ecommerce: an online fashion store, SYNTHETIC data (regenerated daily by Google).
+# Check: python -m unittest tests.test_datakit.test_spec
 #
-# Cột cá nhân KHÔNG liệt kê nên không bao giờ được nạp về: users (first_name, last_name, email, street_address,
+# Personal columns are NOT listed, so they are never loaded: users (first_name, last_name, email, street_address,
 # postal_code, latitude, longitude, user_geom), events (ip_address, postal_code).
-# Cột lặp lại thông tin bảng khác cũng không nạp: inventory_items.product_* (đã có ở products),
-# distribution_centers (tọa độ).
+# Columns that repeat other tables are not loaded either: inventory_items.product_* (already in products),
+# distribution_centers (coordinates).
 #
-# Đường từ dòng hàng tới sản phẩm: order_items → inventory_items → products (đi qua món hàng trong kho để có giá
-# vốn thật của món đã bán). order_items.product_id vẫn nạp (ẩn) chỉ để kiểm tra hai đường cho cùng sản phẩm.
+# Path from an order line to its product: order_items -> inventory_items -> products (through the stock item, to get
+# the real cost of the item sold). order_items.product_id is still loaded (hidden), only to check that both paths give
+# the same product.
 
 name: thelook
 title: Cửa hàng thời trang online TheLook (dữ liệu giả lập)

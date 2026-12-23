@@ -1,7 +1,7 @@
-"""Snapshot: tải các bảng nguồn về data/datakit/<dataset>/<thời điểm UTC>/<entity>.parquet + manifest.json.
+"""Snapshot: download the source tables to data/datakit/<dataset>/<UTC time>/<entity>.parquet + manifest.json.
 
-Ghi vào thư mục tạm `.partial` rồi đổi tên khi xong hết: thư mục có manifest.json luôn là bản đầy đủ.
-Mọi đối chiếu số về sau làm với snapshot (nguồn có thể đổi hằng ngày).
+Files go to a temporary `.partial` folder that is renamed at the end: a folder with manifest.json is always complete.
+Later comparisons use the snapshot, because the source may change daily.
 """
 
 import hashlib
@@ -46,7 +46,7 @@ def take_snapshot(name, model, source, connector, execute=False, root=DATA, prog
 
 
 def latest_snapshot(name, root=DATA):
-    """Snapshot đầy đủ mới nhất (thư mục có manifest.json), hoặc None."""
+    """Latest complete snapshot (folder with manifest.json), or None."""
     base = Path(root) / name
     done = sorted(p for p in base.glob("*") if p.is_dir() and (p / MANIFEST).exists()) if base.exists() else []
     return done[-1] if done else None
@@ -57,7 +57,7 @@ def read_manifest(path):
 
 
 def check_manifest(manifest, model):
-    """Snapshot có đúng các entity và cột mà model hiện tại cần không → danh sách lỗi."""
+    """Whether the snapshot has the entities and columns the current model needs -> list of errors."""
     errors = []
     for entity, ent in model.entities.items():
         info = manifest["tables"].get(entity)

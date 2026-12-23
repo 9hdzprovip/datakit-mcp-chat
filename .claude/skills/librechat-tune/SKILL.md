@@ -15,12 +15,12 @@ Mỗi lần chạy bộ câu hỏi tốn token mô hình → nói trước với
 | Mô hình/endpoint, `titleModel` | `librechat/librechat.yaml` (`endpoints.custom`) | restart LibreChat |
 | Số bước tối đa của agent (chống gọi tool vòng vòng) | `endpoints.agents.recursionLimit` | restart LibreChat |
 | Timeout gọi MCP, đưa hướng dẫn server vào prompt | `mcpServers.<tên>.timeout`, `serverInstructions` | restart LibreChat |
-| Hướng dẫn chung của server | `mcp_server/ads/instructions.py`, `datakit/instructions.py` (+ `model.yaml`: synonyms, description) | build MCP + restart |
+| Hướng dẫn chung của server | `ads/mcp_server/instructions.py`, `datakit/instructions.py` (+ `model.yaml`: synonyms, description) | build MCP + restart |
 | Tool (tham số, notes, lỗi) | skill `mcp-tool` | build MCP + restart |
 
 ## 1. Đo mốc trước khi sửa
 
-- Ads: `.\.venv\Scripts\python.exe scripts/test_librechat.py --set main --output data/librechat_test/<ngày>_before.json`
+- Ads: `.\.venv\Scripts\python.exe -m scripts.ads.eval_chatbot --set main --output data/librechat_test/<ngày>_before.json`
 - datakit: `.\.venv\Scripts\python.exe -m datakit eval <tên> --set main --output data/datakit/eval/<tên>_main_<n>.json`
 - Cần profile `chat` đang chạy và tài khoản test (`librechat/.env.test`). Lấy kết quả gần nhất nếu chưa đổi gì từ đó.
 

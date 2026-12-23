@@ -1,16 +1,16 @@
-# Semantic model của san_francisco_bikeshare: xe đạp công cộng vùng Vịnh San Francisco (Bay Area Bike Share
-# 2013–2016, Ford GoBike 2017–04/2018).
+# Semantic model of san_francisco_bikeshare: public bikes in the San Francisco Bay Area (Bay Area Bike Share
+# 2013-2016, Ford GoBike 2017-04/2018).
 #
-# Hai thời kỳ ghi khác nhau:
-# - Loại người dùng: 2013–2016 nằm ở c_subscription_type (subscriber_type = 'nan'), từ 2017 nằm ở subscriber_type.
-# - Giới tính, chương trình Bike Share for All chỉ có từ 2017.
-# - MÃ TRẠM BỊ DÙNG LẠI giữa hai thời kỳ (mã 55 năm 2015 khác mã 55 năm 2017) và bảng trạm (station_info) là
-#   danh sách trạm HIỆN NAY (2026) → không nối chuyến đi với trạm theo mã; chuyến đi dùng tên trạm.
+# The two periods are recorded differently:
+# - User type: 2013-2016 is in c_subscription_type (subscriber_type = 'nan'), from 2017 it is in subscriber_type.
+# - Gender and the Bike Share for All program only exist from 2017.
+# - STATION IDS ARE REUSED between the two periods (id 55 in 2015 is not id 55 in 2017) and the station table
+#   (station_info) lists TODAY's stations (2026) -> trips are not joined to stations by id; trips use station names.
 #
-# Không nạp: zip_code (mã bưu chính người đi), member_birth_year (năm sinh), tọa độ trạm và GEOGRAPHY (kiểu chưa hỗ
-# trợ, không cần cho câu hỏi số liệu), start/end_station_id (mã bị dùng lại), end_date (chỉ cần thời lượng).
-# Bỏ bảng bikeshare_station_status: ảnh chụp tức thời số xe/chỗ trống của hệ thống hiện nay, đổi từng phút.
-# Cột trống 100% trong station_info (rental_methods, external_id, eightd_has_key_dispenser) không nạp.
+# Not loaded: zip_code (rider's postal code), member_birth_year, station coordinates and GEOGRAPHY (unsupported type,
+# not needed for number questions), start/end_station_id (reused ids), end_date (only the duration is needed).
+# Table bikeshare_station_status is skipped: a snapshot of bikes/docks available right now, changing every minute.
+# Columns of station_info that are 100% empty (rental_methods, external_id, eightd_has_key_dispenser) are not loaded.
 
 name: sf_bikeshare
 title: Xe đạp công cộng vùng Vịnh San Francisco (2013–2018)

@@ -1,8 +1,8 @@
-"""Hướng dẫn gửi kèm cho mô hình (MCP instructions; LibreChat đưa vào system prompt).
+"""Guidance sent to the model (MCP instructions; LibreChat puts it in the system prompt).
 
-Phần chung (chọn tool, phân trang, đọc số, không bịa) viết một lần ở đây; phần riêng (dataset là gì, những gì không
-có, từ đồng nghĩa) sinh từ model.yaml. Không thêm quy tắc cho riêng một câu test (xem docs/week05: sửa tool, không
-sửa prompt).
+The shared part (choosing tools, paging, reading numbers, not inventing) is written once here; the dataset part (what it
+is, what it lacks, synonyms) comes from model.yaml. Do not add rules for a single test question: fix the tool instead
+(see docs/week05).
 """
 
 COMMON = """\

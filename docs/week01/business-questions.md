@@ -13,8 +13,8 @@ Tham số: `regions` = ARRAY<STRING> DE/FR/ES; `start_date` = DATE 2026-10-01;
 
 ```sql
 WITH scoped AS (
--- GoogleSQL: lấy bản ghi vùng có khoảng first_shown–last_shown giao với kỳ chọn.
--- @start_date và @end_date đều bao gồm ngày biên.
+-- GoogleSQL: read region records whose first_shown-last_shown range overlaps the chosen period.
+-- @start_date and @end_date are both inclusive.
 SELECT
     cs.advertiser_id,
     cs.advertiser_disclosed_name,
@@ -218,7 +218,7 @@ ORDER BY lower_bound_group;
 
 ## Kiểm tra
 
-Chạy `.\.venv\Scripts\python.exe scripts/validate_business_queries.py` để dry run cả 15 câu.
+Chạy `.\.venv\Scripts\python.exe -m scripts.source_check.validate_business_queries` để dry run cả 15 câu.
 Tóm tắt: [kết quả kiểm chứng](verification-results.md).
 Script mặc định hiển thị kết quả; thêm `--output ten-file.json` khi cần xuất file.
 Việc tuần 2: đối chiếu cùng phạm vi/mẫu dữ liệu local sau khi có crawler.

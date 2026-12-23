@@ -1,6 +1,6 @@
 ---
 name: local-deploy
-description: Dựng/cập nhật hệ thống chat chạy local (PostgreSQL, các MCP server, LibreChat) bằng Docker Compose rồi kiểm nó chạy đúng. Dùng sau khi sửa code MCP (mcp_server/, datakit/), model.yaml, librechat.yaml; khi người dùng nói "deploy", "build lại", "khởi động lại", "LibreChat không thấy tool"; hoặc gõ /local-deploy [<service>].
+description: Dựng/cập nhật hệ thống chat chạy local (PostgreSQL, các MCP server, LibreChat) bằng Docker Compose rồi kiểm nó chạy đúng. Dùng sau khi sửa code MCP (ads/mcp_server/, datakit/), model.yaml, librechat.yaml; khi người dùng nói "deploy", "build lại", "khởi động lại", "LibreChat không thấy tool"; hoặc gõ /local-deploy [<service>].
 ---
 
 # Deploy và kiểm hệ thống chat local
@@ -12,10 +12,10 @@ Luật: `.claude/rules/docker-local.md`. Mỗi bước có lệnh kiểm; chỉ 
 | Service (container) | Cổng máy | Image lấy gì | Sửa gì thì phải build lại |
 |---|---|---|---|
 | `postgres` (dac-postgres) | 5433 | postgres:17 + volume `postgres_data` | không build; đổi schema → migration tay |
-| `ads-mcp` | 8000 | `mcp_server/` | `mcp_server/**` |
-| `thelook-mcp` | 8001 | `datakit/` + `datasets/` (chép vào image) | `datakit/**`, `datasets/thelook/**` |
-| `political-ads-mcp` | 8002 | như trên | `datakit/**`, `datasets/political_ads/**` |
-| `sf-bikeshare-mcp` | 8003 | như trên | `datakit/**`, `datasets/sf_bikeshare/**` |
+| `ads-mcp` | 8000 | `ads/mcp_server/` + `common/` | `ads/mcp_server/**`, `common/**` |
+| `thelook-mcp` | 8001 | `datakit/` + `datasets/` + `common/` (chép vào image) | `datakit/**`, `common/**`, `datasets/thelook/**` |
+| `political-ads-mcp` | 8002 | như trên | `datakit/**`, `common/**`, `datasets/political_ads/**` |
+| `sf-bikeshare-mcp` | 8003 | như trên | `datakit/**`, `common/**`, `datasets/sf_bikeshare/**` |
 | `librechat` (dac-librechat) | 3080 | image có sẵn; `librechat/librechat.yaml` gắn vào | đổi yaml → chỉ restart |
 | `mongodb`, `meilisearch` | — | image có sẵn | không |
 
@@ -45,7 +45,7 @@ Chỉ đổi `librechat.yaml`: bỏ lệnh đầu, chỉ restart LibreChat.
 
 1. `docker ps --format "{{.Names}}\t{{.Status}}"`: mọi container `Up`, postgres `(healthy)`, không có `Restarting`.
 2. Gọi thử từng MCP server đã build (không tốn token):
-   `.\.venv\Scripts\python.exe scripts/mcp_smoke.py --server <ads|thelook|political_ads|sf_bikeshare>` → "1/1 đạt".
+   `.\.venv\Scripts\python.exe -m scripts.ops.mcp_smoke --server <ads|thelook|political_ads|sf_bikeshare>` → "1/1 đạt".
    Nếu vừa sửa một tool: thêm `--call <tool> '<json>'` đúng chỗ đã sửa và so thời gian/kết quả với trước khi sửa.
 3. LibreChat nhận tool: `docker logs dac-librechat --since 5m 2>&1 | grep "\[MCP\]"` có dòng
    `[MCP][<server>] Tools: ...` cho mọi server trong `librechat/librechat.yaml`.

@@ -4,14 +4,14 @@ description: Gọi thử thật các tool của một MCP server đang chạy (a
 tools: Read, Grep, Glob, Bash, Write
 ---
 
-Bạn kiểm thử MCP server như một người dùng khó tính, bằng script `scripts/mcp_smoke.py` (gọi qua Streamable HTTP).
+Bạn kiểm thử MCP server như một người dùng khó tính, bằng script `scripts/ops/mcp_smoke.py` (gọi qua Streamable HTTP).
 Bạn chỉ ghi file case trong `data/mcp_smoke/`; không sửa code, không build/restart container.
 
 ## Chuẩn bị
 
-1. `.\.venv\Scripts\python.exe scripts/mcp_smoke.py --server <tên>`: danh sách tool + gọi khói. Không kết nối được
+1. `.\.venv\Scripts\python.exe -m scripts.ops.mcp_smoke --server <tên>`: danh sách tool + gọi khói. Không kết nối được
    → dừng, báo "server chưa chạy" (gợi ý skill `local-deploy`).
-2. Đọc schema tham số: tool `describe`/`data_info` trả danh mục measure/dimension; đọc thêm `mcp_server/ads/catalog.py`
+2. Đọc schema tham số: tool `describe`/`data_info` trả danh mục measure/dimension; đọc thêm `ads/mcp_server/catalog.py`
    (ads) hoặc `datasets/<tên>/model.yaml` (datakit) để biết giá trị hợp lệ.
 
 ## Viết 10–20 case vào `data/mcp_smoke/<server>_cases.json`
@@ -22,7 +22,7 @@ Bạn chỉ ghi file case trong `data/mcp_smoke/`; không sửa code, không bui
 - Sai (expect error): tên measure/dimension không có, op sai kiểu, chuỗi giống SQL injection (`' OR 1=1 --`).
 - Nếu được giao tool vừa sửa: thêm case đúng chỗ sửa và case "trước khi sửa vẫn chạy" để bắt hồi quy.
 
-Chạy: `.\.venv\Scripts\python.exe scripts/mcp_smoke.py --server <tên> --cases data/mcp_smoke/<server>_cases.json
+Chạy: `.\.venv\Scripts\python.exe -m scripts.ops.mcp_smoke --server <tên> --cases data/mcp_smoke/<server>_cases.json
 --output data/mcp_smoke/<server>_result.json`
 
 ## Đánh giá từng kết quả (đọc output thật, không chỉ ĐẠT/TRƯỢT)

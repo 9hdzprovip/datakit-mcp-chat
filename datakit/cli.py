@@ -1,14 +1,14 @@
-"""Dòng lệnh datakit. Chạy từ thư mục gốc repo:
+"""datakit command line. Run it from the repo root:
 
-  python -m datakit profile <dataset> --source <project.dataset> [--tables a,b] [--sample N]   # khảo sát nguồn (miễn phí)
-  python -m datakit check <dataset>                 # kiểm tra model.yaml/source.yaml + so cột với nguồn (metadata, miễn phí)
-  python -m datakit estimate <dataset>              # dry run: số byte nếu phải chạy query (miễn phí)
-  python -m datakit snapshot <dataset> [--execute]  # tải về Parquet; bảng có where cần --execute (tính tiền)
-  python -m datakit load <dataset> [--snapshot DIR] [--replace]   # nạp snapshot (mặc định: mới nhất) vào PostgreSQL
-  python -m datakit reconcile <dataset> [--file F]   # so compiler với SQL viết tay (datasets/<tên>/reconcile.yaml)
-  python -m datakit sql <dataset> "<SELECT...>" [--limit N] [--timeout S]   # SQL chỉ đọc trên dữ liệu đã nạp
-  python -m datakit serve <dataset> [--http] [--host H] [--port P]   # MCP server (stdio, hoặc HTTP cho LibreChat)
-  python -m datakit eval <dataset> [--set main|holdout] [--only M01,M02] [--output F]   # chat thật qua LibreChat
+  python -m datakit profile <dataset> --source <project.dataset> [--tables a,b] [--sample N]   # study the source (free)
+  python -m datakit check <dataset>                 # validate the YAML files and compare columns (metadata, free)
+  python -m datakit estimate <dataset>              # dry run: bytes a query would scan (free)
+  python -m datakit snapshot <dataset> [--execute]  # download to Parquet; tables with `where` need --execute (billed)
+  python -m datakit load <dataset> [--snapshot DIR] [--replace]   # load a snapshot (default: latest) into PostgreSQL
+  python -m datakit reconcile <dataset> [--file F]   # compiler vs hand-written SQL (datasets/<name>/reconcile.yaml)
+  python -m datakit sql <dataset> "<SELECT...>" [--limit N] [--timeout S]   # read-only SQL on the loaded data
+  python -m datakit serve <dataset> [--http] [--host H] [--port P]   # MCP server (stdio, or HTTP for LibreChat)
+  python -m datakit eval <dataset> [--set main|holdout] [--only M01,M02] [--output F]   # real chat through LibreChat
 """
 
 import argparse
@@ -67,7 +67,7 @@ def cmd_snapshot(args):
 
 def cmd_load(args):
     from . import load
-    from .settings import pg_conninfo
+    from common.settings import pg_conninfo
 
     model, source = _load_spec(args.dataset)
     path = args.snapshot or snap.latest_snapshot(args.dataset)
@@ -90,10 +90,10 @@ def cmd_reconcile(args):
     import psycopg
 
     from . import reconcile
-    from .settings import pg_conninfo
+    from common.settings import pg_conninfo
 
     info = pg_conninfo()
-    info["options"] = f"-c statement_timeout={args.timeout * 1000}"   # câu quá giờ báo QUÁ GIỜ, không treo
+    info["options"] = f"-c statement_timeout={args.timeout * 1000}"   # slow queries are reported as QUÁ GIỜ instead of hanging
     with psycopg.connect(**info, autocommit=True) as conn:
         results = reconcile.run(args.dataset, conn, path=args.file, scopes=not args.no_scope,
                                 progress=lambda s: print(s, flush=True))
@@ -103,8 +103,9 @@ def cmd_reconcile(args):
 
 
 def cmd_sql(args):
-    """SQL chỉ đọc trên schema của dataset (để kiểm dữ liệu sau khi nạp): phiên read-only, timeout, search_path =
-    ds_<tên> nên viết tên bảng trần. Ghi/xóa đều bị PostgreSQL từ chối."""
+    """Read-only SQL on the dataset schema, to inspect loaded data: read-only session, timeout, and search_path =
+    ds_<name> so table names need no schema. PostgreSQL rejects any write.
+    """
     import psycopg
 
     from .settings import readonly_conninfo
@@ -126,7 +127,7 @@ def cmd_sql(args):
 def cmd_serve(args):
     from .server import serve
 
-    spec.load_model(args.dataset)       # báo lỗi spec trước khi mở kênh stdio
+    spec.load_model(args.dataset)       # report spec errors before opening the stdio channel
     serve(args.dataset, http=args.http, host=args.host, port=args.port)
     return 0
 

@@ -1,12 +1,12 @@
--- GoogleSQL: lấy phạm vi crawl, quét nguồn đúng 1 lần; kết quả được tải về máy thành Parquet.
--- Điều kiện vùng/kỳ phải khớp sql/source_scope.sql, khác ở 3 điểm:
---   1. Ngày đã đổi sang DATE; chuỗi gốc lưu ở invalid_raw_dates khi có ngày parse lỗi.
---   2. Giữ cả bản ghi vùng có first_shown/last_shown lỗi (dates_valid = FALSE) để đếm dòng lỗi
---      mà không phải quét lại nguồn; crawler bỏ các dòng này khi nạp.
---   3. URL creative gần như luôn là .../advertiser/<advertiser_id>/creative/<creative_id>, nên chỉ
---      giữ URL khác mẫu (creative_page_url_override). NULL = đúng mẫu, '' = nguồn không có URL.
---      Crawler tạo lại URL đầy đủ khi nạp; không mất dữ liệu, kết quả nhỏ hơn khoảng 4 GB.
--- Tham số: @regions ARRAY<STRING>, @start_date DATE, @end_date DATE (bao gồm ngày biên).
+-- GoogleSQL: read the crawl scope, scanning the source exactly once; the result is downloaded as Parquet.
+-- The region/period conditions must match sql/source_scope.sql, with 3 differences:
+--   1. Dates are converted to DATE; the original strings go to invalid_raw_dates when a date fails to parse.
+--   2. Region records with a bad first_shown/last_shown are kept (dates_valid = FALSE) so bad rows can be counted
+--      without scanning the source again; the crawler drops them when loading.
+--   3. Creative URLs are almost always .../advertiser/<advertiser_id>/creative/<creative_id>, so only
+--      URLs that differ are kept (creative_page_url_override). NULL = standard URL, '' = no URL in the source.
+--      The crawler rebuilds the full URL when loading; nothing is lost and the result is about 4 GB smaller.
+-- Parameters: @regions ARRAY<STRING>, @start_date DATE, @end_date DATE (boundary days included).
 WITH parsed AS (
     SELECT
         cs.advertiser_id,

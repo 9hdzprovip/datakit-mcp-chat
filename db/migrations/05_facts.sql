@@ -1,8 +1,8 @@
--- Bảng phẳng cho MCP tool (crawler/facts.py): mỗi dòng là một bản ghi vùng trong phạm vi, kèm sẵn
--- thuộc tính creative và nhà quảng cáo, để tool đếm/lọc/nhóm linh hoạt mà không phải JOIN bảng
--- creatives (9,8 GB). Dữ liệu dựng lại toàn bộ sau mỗi lần nạp, không UPSERT.
--- Chia partition theo vùng vì gần như mọi câu hỏi đều lọc hoặc nhóm theo vùng.
--- Chạy một lần trên database đã có; crawler cũng tự chạy file này trước khi dựng bảng.
+-- Flat table for the MCP tools (ads/crawler/facts.py): one row per in-scope region record, with the creative
+-- and advertiser attributes copied in, so tools can count/filter/group freely without joining creatives
+-- (9.8 GB). Rebuilt completely after each load, never UPSERTed.
+-- Partitioned by region because almost every question filters or groups by region.
+-- Run once on an existing database; the crawler also runs this file before building the table.
 
 CREATE TABLE IF NOT EXISTS ad_facts (
     region_code         TEXT NOT NULL,
@@ -18,11 +18,11 @@ CREATE TABLE IF NOT EXISTS ad_facts (
     last_shown          DATE,
     lower_bound         BIGINT,
     upper_bound         BIGINT,
-    -- Số vùng creative chạy trong phạm vi và tập vùng (vd. 'DE+FR'), để hỏi "chạy ở cả 3 vùng".
+    -- Number of in-scope regions the creative ran in, and the set (e.g. 'DE+FR'), to ask "ran in all 3 regions".
     region_count        SMALLINT NOT NULL,
     region_set          TEXT NOT NULL,
-    -- TRUE ở đúng một dòng của mỗi creative (vùng đầu tiên trong region_set): đếm creative khác nhau
-    -- trên toàn phạm vi bằng COUNT(*) thay vì COUNT(DISTINCT), khi bộ lọc chỉ theo thuộc tính creative.
+    -- TRUE on exactly one row per creative (the first region in region_set): counts distinct creatives over
+    -- the whole scope with COUNT(*) instead of COUNT(DISTINCT) when only creative attributes are filtered.
     is_primary          BOOLEAN NOT NULL,
     PRIMARY KEY (region_code, creative_id)
 ) PARTITION BY LIST (region_code);
@@ -30,10 +30,10 @@ CREATE TABLE IF NOT EXISTS ad_facts (
 CREATE TABLE IF NOT EXISTS ad_facts_de PARTITION OF ad_facts FOR VALUES IN ('DE');
 CREATE TABLE IF NOT EXISTS ad_facts_fr PARTITION OF ad_facts FOR VALUES IN ('FR');
 CREATE TABLE IF NOT EXISTS ad_facts_es PARTITION OF ad_facts FOR VALUES IN ('ES');
--- Vùng khác (nếu sau này mở rộng phạm vi) vào đây thay vì làm lỗi lệnh nạp.
+-- Other regions (if the scope grows later) go here instead of failing the load.
 CREATE TABLE IF NOT EXISTS ad_facts_other PARTITION OF ad_facts DEFAULT;
 
--- Lần dựng gần nhất (một dòng), để data_info báo số liệu đang tính theo lượt crawl nào.
+-- Latest rebuild (one row), so data_info can tell which crawl run the numbers come from.
 CREATE TABLE IF NOT EXISTS ad_facts_refresh (
     id            SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
     crawl_id      INTEGER,

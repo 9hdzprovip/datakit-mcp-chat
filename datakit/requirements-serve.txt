@@ -1,4 +1,5 @@
-# Thư viện tối thiểu cho image MCP của datakit (không gồm BigQuery/pyarrow của bước tải và nạp).
-mcp>=2,<3
+# Minimal libraries for the datakit MCP image (without BigQuery/pyarrow used by snapshot and load).
+# mcp is pinned to the minor version the tests run with: 2.4 changes the tool schemas and the JSON the model reads.
+mcp>=2.3,<2.4
 psycopg[binary]>=3.2,<4
 pyyaml>=6,<7

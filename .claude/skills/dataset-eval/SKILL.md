@@ -34,7 +34,7 @@ nhất một câu trong mỗi vấn đề (đọc câu trả lời thật) trư�
 ## 4. Sửa (→ DỪNG HỎI trước khi sửa)
 
 Báo người dùng: điểm main/holdout, các vấn đề, đề xuất. Người dùng chọn sửa cái nào. Thứ tự ưu tiên:
-- **tool** (`datakit/tools.py`, `compiler.py`...): theo skill `datakit-extend` (tổng quát + test + reconcile mọi
+- **tool** (`datakit/tools.py`, `compiler/`...): theo skill `datakit-extend` (tổng quát + test + reconcile mọi
   dataset).
 - **model.yaml** (mô tả, where, not_available): chỉ ghi điều đúng về dữ liệu, không viết câu trả lời mẫu cho câu
   test.

@@ -1,7 +1,7 @@
--- Bảng tổng hợp sẵn cho MCP tool: dữ liệu chỉ đổi khi crawler nạp lại, nên đếm trước một lần
--- (crawler/aggregates.py) thay vì quét 37–45 triệu dòng mỗi lần gọi tool.
--- region_code = 'ALL' là toàn phạm vi, đếm ID khác nhau nên không bằng tổng các vùng.
--- Chạy một lần trên database đã có; database mới tạo từ 01_schema.sql đã có sẵn.
+-- Precomputed aggregates for the MCP tools: data only changes when the crawler reloads, so count once
+-- (ads/crawler/aggregates.py) instead of scanning 37-45 million rows on every tool call.
+-- region_code = 'ALL' is the whole scope; it counts distinct IDs, so it is not the sum of the regions.
+-- Run once on an existing database; a new database created from 01_schema.sql already has these tables.
 
 CREATE TABLE IF NOT EXISTS agg_refresh (
     id            SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS agg_overview (
     records_with_bounds BIGINT NOT NULL
 );
 
--- Q02, Q11: số creative của từng nhà quảng cáo theo vùng
+-- Q02, Q11: creatives per advertiser and region
 CREATE TABLE IF NOT EXISTS agg_advertiser_creatives (
     region_code     TEXT NOT NULL,
     advertiser_id   TEXT NOT NULL,
@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS agg_creative_dim (
     PRIMARY KEY (region_code, dim, value)
 );
 
--- Q12, Q13: kind = first_shown | last_shown; chỉ theo từng vùng
+-- Q12, Q13: kind = first_shown | last_shown; per region only
 CREATE TABLE IF NOT EXISTS agg_daily (
     region_code     TEXT NOT NULL,
     kind            TEXT NOT NULL,
@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS agg_daily (
     PRIMARY KEY (region_code, kind, day)
 );
 
--- Q15: chỉ theo từng vùng
+-- Q15: per region only
 CREATE TABLE IF NOT EXISTS agg_lower_bound (
     region_code       TEXT NOT NULL,
     lower_bound_group TEXT NOT NULL,

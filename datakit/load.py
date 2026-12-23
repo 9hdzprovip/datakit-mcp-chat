@@ -1,9 +1,8 @@
-"""Nạp snapshot Parquet vào PostgreSQL, schema riêng ds_<dataset>.
+"""Load a Parquet snapshot into PostgreSQL, one schema ds_<dataset> per dataset.
 
-Mỗi entity: COPY vào bảng tạm → kiểm tra khóa (NULL, trùng mà khác giá trị = dừng, không tự chọn) → UPSERT theo
-khóa (cột lấy về ghi đè kể cả NULL). --replace xóa bảng cũ trước (khi model đổi cột hoặc muốn bỏ dòng không còn ở
-nguồn). Mỗi lần nạp ghi một dòng load_log: running → success/failed. Tên bảng/cột đã được spec kiểm tra (IDENT)
-nên bọc ngoặc kép là đủ an toàn; giá trị không bao giờ ghép vào SQL.
+Per entity: COPY into a temporary table -> check keys (NULL, or duplicates with different values = stop, never pick one)
+-> UPSERT by key (fetched columns overwrite, NULL included). --replace drops the old tables first (columns changed in
+the model, or rows gone from the source must disappear). Every load writes a load_log row: running -> success/failed.
 """
 
 import io
@@ -13,28 +12,17 @@ from pathlib import Path
 
 from . import snapshot as snap
 from .conditions import PG_TYPES
+from .naming import q, schema_name, table_sql
 
 LOADED_AT = "_loaded_at"
 
 
 class DataConflict(RuntimeError):
-    """Một khóa có nhiều dòng khác nhau trong snapshot, hoặc khóa NULL."""
+    """One key has several different rows in the snapshot, or a NULL key."""
 
 
 class SchemaDrift(RuntimeError):
-    """Bảng đã có trong database nhưng cột khác model.yaml."""
-
-
-def q(ident):
-    return f'"{ident}"'
-
-
-def schema_name(dataset):
-    return f"ds_{dataset}"
-
-
-def table_sql(dataset, entity):
-    return f"{q(schema_name(dataset))}.{q(entity)}"
+    """The table exists in the database with columns that differ from model.yaml."""
 
 
 def create_table_sql(dataset, entity, ent):
@@ -58,7 +46,7 @@ def staging_sql(entity, ent):
 
 
 def check_sql(entity, ent):
-    """→ (số dòng, số khóa NULL, số khóa có nhiều bộ giá trị khác nhau)."""
+    """-> (rows, NULL keys, keys with several different sets of values)."""
     row = "ROW(" + ", ".join(q(c) for c in ent.columns) + ")"
     stg, key = staging_name(entity), _key_list(ent)
     any_null = " OR ".join(f"{q(c)} IS NULL" for c in ent.key_columns)
@@ -73,7 +61,7 @@ def _literal(text):
 
 
 def upsert_sql(dataset, entity, ent, null_strings=()):
-    """null_strings: chuỗi nguồn dùng thay cho NULL (source.yaml), đổi thành NULL ở các cột chữ."""
+    """null_strings: source strings that stand for NULL (source.yaml), turned into NULL in text columns."""
     cols = ", ".join(q(c) for c in ent.columns)
     nulls = ", ".join(_literal(s) for s in null_strings)
     values = ", ".join(f"CASE WHEN {q(c)} IN ({nulls}) THEN NULL ELSE {q(c)} END" if nulls and t == "text" else q(c)
@@ -85,7 +73,7 @@ def upsert_sql(dataset, entity, ent, null_strings=()):
 
 
 def index_sqls(dataset, model):
-    """Chỉ mục cho cột khóa ngoại (join) và cột của chiều thời gian (lọc theo ngày)."""
+    """Indexes on foreign keys (joins) and on time dimension columns (date filters)."""
     wanted = [(r.from_entity, r.from_column) for r in model.relationships]
     wanted += [(d.entity, d.column) for d in model.dimensions.values() if d.type == "time"]
     out = []
@@ -95,7 +83,7 @@ def index_sqls(dataset, model):
 
 
 def orphan_sql(dataset, model, rel):
-    """Số dòng có khóa ngoại trỏ tới dòng không tồn tại (nguồn tải lệch giờ giữa các bảng, hoặc dữ liệu thiếu)."""
+    """Rows whose foreign key points to a missing row (tables downloaded at different times, or incomplete data)."""
     target = model.entities[rel.to]
     return (f"SELECT COUNT(*) FROM {table_sql(dataset, rel.from_entity)} a WHERE a.{q(rel.from_column)} IS NOT NULL "
             f"AND NOT EXISTS (SELECT 1 FROM {table_sql(dataset, rel.to)} b "
@@ -118,25 +106,26 @@ def log_ddl(dataset):
 
 
 def grant_sqls(dataset, model, role):
-    """Quyền chỉ đọc cho tài khoản của MCP: schema + mọi bảng của dataset (cấp lại sau mỗi lần nạp vì --replace
-    tạo lại bảng)."""
+    """Read-only rights for the MCP role: schema and all tables of the dataset (granted after every load, because
+    --replace recreates the tables).
+    """
     schema = q(schema_name(dataset))
     tables = ", ".join(table_sql(dataset, t) for t in [*model.entities, "load_log"])
     return [f"GRANT USAGE ON SCHEMA {schema} TO {q(role)}", f"GRANT SELECT ON {tables} TO {q(role)}"]
 
 
 def reader_role():
-    """Tài khoản chỉ đọc của MCP: DATAKIT_READER_ROLE, không thì MCP_PGUSER (vd. ads_reader)."""
+    """Read-only MCP role: DATAKIT_READER_ROLE, else MCP_PGUSER (e.g. ads_reader)."""
     import os
 
-    from .settings import load_env
+    from common.settings import load_env
 
     load_env()
     return os.environ.get("DATAKIT_READER_ROLE") or os.environ.get("MCP_PGUSER")
 
 
 def batch_to_csv(batch):
-    """pyarrow.RecordBatch → CSV cho COPY: giá trị bọc ngoặc kép, NULL để trống không ngoặc (phân biệt với '')."""
+    """pyarrow.RecordBatch -> CSV for COPY: values quoted, NULL empty without quotes (so it differs from '')."""
     import pyarrow.csv as pacsv
 
     buffer = io.BytesIO()
@@ -175,7 +164,7 @@ def _load_entity(cur, dataset, entity, ent, parquet_path, null_strings=()):
 
 
 def load(dataset, model, snapshot_dir, conninfo, replace=False, progress=print, null_strings=()):
-    """Nạp một snapshot. Dữ liệu nạp trong một transaction: lỗi giữa chừng thì không bảng nào bị đổi."""
+    """Load one snapshot. Data is loaded in one transaction: if anything fails, no table changes."""
     import psycopg
 
     snapshot_dir = Path(snapshot_dir)
