@@ -15,7 +15,8 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-ROOT = Path(__file__).resolve().parents[1]
+from common.settings import ROOT
+
 DATASETS = ROOT / "datasets"
 
 IDENT = re.compile(r"^[a-z][a-z0-9_]*$")

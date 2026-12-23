@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import snapshot as snap
 from .conditions import PG_TYPES
+from .naming import q, schema_name, table_sql
 
 LOADED_AT = "_loaded_at"
 
@@ -23,18 +24,6 @@ class DataConflict(RuntimeError):
 
 class SchemaDrift(RuntimeError):
     """Bảng đã có trong database nhưng cột khác model.yaml."""
-
-
-def q(ident):
-    return f'"{ident}"'
-
-
-def schema_name(dataset):
-    return f"ds_{dataset}"
-
-
-def table_sql(dataset, entity):
-    return f"{q(schema_name(dataset))}.{q(entity)}"
 
 
 def create_table_sql(dataset, entity, ent):
@@ -129,7 +118,7 @@ def reader_role():
     """Tài khoản chỉ đọc của MCP: DATAKIT_READER_ROLE, không thì MCP_PGUSER (vd. ads_reader)."""
     import os
 
-    from .settings import load_env
+    from common.settings import load_env
 
     load_env()
     return os.environ.get("DATAKIT_READER_ROLE") or os.environ.get("MCP_PGUSER")

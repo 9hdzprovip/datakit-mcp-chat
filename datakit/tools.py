@@ -10,11 +10,14 @@ from typing import Literal
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict, Field
 
+from common.csv_export import EXPORT_TTL_HOURS, MAX_EXPORT_ROWS, ExportStore
+
 from . import db, spec
-from . import export as exporter
-from .compiler import (FILTER_OPS, PART_OPS, CompileError, Filter, GroupBy, Request, _JoinTree, alias,
+from .compiler import (FILTER_OPS, PART_OPS, CompileError, Filter, GroupBy, Request, JoinTree, alias,
                        bucket_labels, compile_stats, dimension_sql, filter_sql, tree_path)
-from .load import q, schema_name
+from .naming import q, schema_name
+
+exports = ExportStore("DATAKIT_EXPORT", "datakit_exports")
 
 MAX_ROWS = 50           # dòng một trang của query (chuỗi thời gian: MAX_TIME_ROWS)
 MAX_TIME_ROWS = 100
@@ -228,7 +231,7 @@ def build_tools(dataset, model=None):
         groups = [GroupBy(*(g.split(":", 1) if ":" in g else (g, None))) for g in (group_by or [])]
         if not groups:
             raise ToolError("export cần group_by (1–2 chiều). Một con số tổng thì dùng query, không cần xuất file.")
-        req = Request(list(measures), groups, _filters(filters), sort, exporter.MAX_EXPORT_ROWS, 0, rank, per_group)
+        req = Request(list(measures), groups, _filters(filters), sort, MAX_EXPORT_ROWS, 0, rank, per_group)
         try:
             comp = compile_stats(m, dataset, req)
         except CompileError as exc:
@@ -236,7 +239,7 @@ def build_tools(dataset, model=None):
         # Câu của query (đã sắp xếp, LIMIT) bọc lại để bỏ cột nội bộ _n_groups; giữ nguyên thứ tự dòng.
         cols = comp.group_columns + comp.measure_columns + list(comp.share_columns.values())
         sql = f"SELECT {', '.join(q(c) for c in cols)} FROM ({comp.sql}) x"
-        path = exporter.new_path(dataset, "_".join(g.dimension for g in groups))
+        path = exports.new_path(dataset, "_".join(g.dimension for g in groups))
         try:
             n_rows = db.export_csv(dataset, sql, comp.params, str(path))
         except db.QueryTooSlow as exc:
@@ -248,12 +251,12 @@ def build_tools(dataset, model=None):
         notes = list(comp.notes)
         if len(groups) == 2 and comp.share_columns:
             notes.append(f"share_percent tính trong từng nhóm của '{groups[0].dimension}'.")
-        notes.append(f"Link dùng được trên máy chạy hệ thống, hết hạn sau {exporter.EXPORT_TTL_HOURS} giờ.")
-        if n_rows >= exporter.MAX_EXPORT_ROWS:
-            notes.append(f"File dừng ở {exporter.MAX_EXPORT_ROWS:,} dòng đầu; thêm bộ lọc để lấy phần còn lại.")
+        notes.append(f"Link dùng được trên máy chạy hệ thống, hết hạn sau {EXPORT_TTL_HOURS} giờ.")
+        if n_rows >= MAX_EXPORT_ROWS:
+            notes.append(f"File dừng ở {MAX_EXPORT_ROWS:,} dòng đầu; thêm bộ lọc để lấy phần còn lại.")
         if not n_rows:
             notes.append("Không có dòng nào khớp bộ lọc.")
-        return {"url": exporter.url_for(path), "rows": n_rows, "columns": columns, "preview": preview,
+        return {"url": exports.url_for(path), "rows": n_rows, "columns": columns, "preview": preview,
                 "measures": {n: _measure_text(m.measures[n]) for n in measures}, "notes": notes}
 
     # --- records --------------------------------------------------------------------------------------------
@@ -275,7 +278,7 @@ def build_tools(dataset, model=None):
         ent = m.entities[entity]
         visible = [c for c in ent.columns if c not in ent.hidden]
         extra = _upward_dims(entity)
-        display = _JoinTree(m, dataset, entity)
+        display = JoinTree(m, dataset, entity)
         select = [f"{alias(entity)}.{q(c)} AS {q(c)}" for c in visible]
         for name in extra:
             label, _, owner = dimension_sql(m, name)
@@ -288,7 +291,7 @@ def build_tools(dataset, model=None):
         except CompileError as exc:
             raise ToolError(str(exc)) from None
         if compiled:
-            keys = _JoinTree(m, dataset, entity)
+            keys = JoinTree(m, dataset, entity)
             for sql, p, owner in compiled:
                 keys.need(owner)
                 where.append(sql)

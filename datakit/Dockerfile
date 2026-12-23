@@ -1,11 +1,12 @@
-# MCP server của datakit cho một dataset, chạy Streamable HTTP cho LibreChat. Build từ thư mục gốc repo
-# (xem compose.yaml); dataset chọn bằng biến DATASET.
+# MCP server of one datakit dataset over Streamable HTTP for LibreChat. Build from the repo root (see compose.yaml);
+# the DATASET variable selects the dataset.
 FROM python:3.13-slim
 
 WORKDIR /app
 COPY datakit/requirements-serve.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
+COPY common/ common/
 COPY datakit/ datakit/
 COPY datasets/ datasets/
 

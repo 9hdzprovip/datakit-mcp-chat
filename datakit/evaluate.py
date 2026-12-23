@@ -13,18 +13,15 @@ import json
 import os
 import re
 import time
-import urllib.error
-import urllib.request
-import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from common.librechat import LibreChat
+from common.settings import ROOT, load_env
+
 from . import spec
 from .compiler import Filter, scope_redundant
-from .settings import ROOT, load_env
 
-NO_PARENT = "00000000-0000-0000-0000-000000000000"
-USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36 datakit-eval"
 TOOLS = ("describe", "query", "export", "records", "values")
 
 
@@ -263,82 +260,7 @@ def expected_values(conn, sql, max_rows=20):
     return [v for row in rows for v in row]
 
 
-# --- LibreChat -------------------------------------------------------------------------------------------------
-
-
-class LibreChat:
-    def __init__(self, base_url, server):
-        self.base, self.server, self.token, self.credentials = base_url.rstrip("/"), server, None, None
-        self.suffix = f"_mcp_{server}"
-
-    def call(self, method, path, body=None, retry=True):
-        headers = {"User-Agent": USER_AGENT, "Content-Type": "application/json"}
-        if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
-        data = json.dumps(body).encode() if body is not None else None
-        request = urllib.request.Request(self.base + path, data=data, headers=headers, method=method)
-        try:
-            with urllib.request.urlopen(request, timeout=60) as response:
-                status, text = response.status, response.read().decode()
-        except urllib.error.HTTPError as exc:
-            status, text = exc.code, exc.read().decode(errors="replace")
-        if status == 401 and retry and self.credentials and "expired" in text:
-            self.login(**self.credentials)
-            return self.call(method, path, body, retry=False)
-        if status not in (200, 201):
-            raise RuntimeError(f"{method} {path} -> {status}: {text[:300]}")
-        return json.loads(text) if text.strip().startswith(("{", "[")) else text
-
-    def login(self, email, password):
-        self.credentials, self.token = {"email": email, "password": password}, None
-        self.token = self.call("POST", "/api/auth/login", self.credentials)["token"]
-
-    def agent(self, name, provider, model):
-        tools = [f"sys__server__sys{self.suffix}", *(t + self.suffix for t in TOOLS)]
-        found = self.call("GET", "/api/agents")
-        for a in found.get("data", found) if isinstance(found, dict) else found:
-            if a.get("name") == name:
-                patch = {}
-                if sorted(a.get("tools") or []) != sorted(tools):
-                    patch["tools"] = tools
-                if a.get("model") != model or a.get("provider") != provider:
-                    patch.update(model=model, provider=provider)
-                if patch:
-                    self.call("PATCH", f"/api/agents/{a['id']}", patch)
-                return a["id"]
-        return self.call("POST", "/api/agents", {"name": name, "provider": provider, "model": model, "tools": tools,
-                                                 "description": f"Agent test tự động của datakit ({self.server})"})["id"]
-
-    def ask(self, agent_id, text, conversation_id=None, parent_id=NO_PARENT, timeout=240):
-        started = self.call("POST", "/api/agents/chat/agents", {
-            "text": text, "sender": "User", "isCreatedByUser": True, "endpoint": "agents", "agent_id": agent_id,
-            "conversationId": conversation_id, "parentMessageId": parent_id, "messageId": str(uuid.uuid4()),
-            "isContinued": False, "isTemporary": False})
-        conversation_id = started["conversationId"]
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            time.sleep(1.5)
-            if self.call("GET", f"/api/agents/chat/status/{conversation_id}").get("active"):
-                continue
-            messages = self.call("GET", f"/api/messages/{conversation_id}")
-            answers = [x for x in messages if not x.get("isCreatedByUser")]
-            if answers and len(answers) * 2 >= len(messages):
-                return conversation_id, max(answers, key=lambda x: x.get("createdAt", ""))
-        raise TimeoutError(f"Quá {timeout} giây chưa có câu trả lời (hội thoại {conversation_id})")
-
-    def parse(self, message):
-        calls, texts = [], []
-        for part in message.get("content") or []:
-            if part.get("type") == "tool_call":
-                c = part["tool_call"]
-                args = c.get("args") or {}
-                calls.append({"tool": c.get("name", "").removesuffix(self.suffix),
-                              "args": json.loads(args) if isinstance(args, str) and args.strip() else args or {},
-                              "output": c.get("output")})
-            elif part.get("type") == "text":
-                v = part.get("text")
-                texts.append(v.get("value", "") if isinstance(v, dict) else v or "")
-        return calls, "\n".join(texts).strip() or (message.get("text") or "")
+# --- Chạy bộ câu ------------------------------------------------------------------------------------------------
 
 
 def run(dataset, case_set="main", only=None, url="http://127.0.0.1:3080", provider="DeepSeek",
@@ -349,9 +271,11 @@ def run(dataset, case_set="main", only=None, url="http://127.0.0.1:3080", provid
     email, password = os.environ.get("LIBRECHAT_TEST_EMAIL"), os.environ.get("LIBRECHAT_TEST_PASSWORD")
     if not email or not password:
         raise RuntimeError("Cần LIBRECHAT_TEST_EMAIL và LIBRECHAT_TEST_PASSWORD (môi trường hoặc librechat/.env.test)")
-    chat = LibreChat(url, server or dataset)
+    server = server or dataset
+    chat = LibreChat(url, server, TOOLS, "datakit-eval")
     chat.login(email, password)
-    agent_id = chat.agent(f"DataKit {dataset} (test)", provider, model_name)
+    agent_id = chat.agent(f"DataKit {dataset} (test)", provider, model_name,
+                          description=f"Agent test tự động của datakit ({server})")
     progress(f"Agent DataKit {dataset} (test) — {provider}/{model_name}")
     db = None
     if any(c.get("answer_sql") for code, c in cases.items() if not only or code in only):

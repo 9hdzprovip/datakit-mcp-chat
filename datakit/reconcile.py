@@ -14,7 +14,7 @@ from psycopg.errors import QueryCanceled
 
 from . import spec
 from .compiler import Filter, Request, compile_stats, parse_request
-from .load import q, schema_name
+from .naming import q, schema_name
 
 
 def _norm(rows):

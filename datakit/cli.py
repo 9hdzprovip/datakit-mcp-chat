@@ -67,7 +67,7 @@ def cmd_snapshot(args):
 
 def cmd_load(args):
     from . import load
-    from .settings import pg_conninfo
+    from common.settings import pg_conninfo
 
     model, source = _load_spec(args.dataset)
     path = args.snapshot or snap.latest_snapshot(args.dataset)
@@ -90,7 +90,7 @@ def cmd_reconcile(args):
     import psycopg
 
     from . import reconcile
-    from .settings import pg_conninfo
+    from common.settings import pg_conninfo
 
     info = pg_conninfo()
     info["options"] = f"-c statement_timeout={args.timeout * 1000}"   # câu quá giờ báo QUÁ GIỜ, không treo
